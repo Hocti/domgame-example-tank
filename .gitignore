@@ -1,0 +1,16 @@
+# This game's own repo. The framework's root .gitignore already hides all of games/tanks/ from
+# the public repo; these rules are for *this* repo, so the game's history stays source-only.
+node_modules/
+dist/
+.turbo/
+*.log
+.DS_Store
+
+# Private ids — see .env.example, which is the tracked one.
+.env
+
+# Written into every package by `pnpm sync-configs` from packages/configs/. They are the
+# framework's copies, not this game's source, and they change whenever the framework does.
+tsconfig.base.json
+.prettierrc.json
+global.d.ts
