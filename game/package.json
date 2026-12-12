@@ -3,7 +3,13 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "game": true,
+  "game": {
+    "title": "Tanks",
+    "shortName": "Tanks",
+    "description": "Grid-arena tank battles for 1-4 players: break the terrain, grab the gear, be the last tank rolling.",
+    "themeColor": "#10141c",
+    "backgroundColor": "#000000"
+  },
   "exports": {
     ".": "./src/index.ts"
   },
@@ -13,9 +19,15 @@
     "clean": "rm -rf .turbo"
   },
   "dependencies": {
+    "controlwrap": "workspace:*",
+    "domgameui": "workspace:*",
+    "gamepad_fonts": "workspace:*",
+    "gamepad_standardizer": "workspace:*",
     "i18n": "workspace:*",
+    "pixi.js": "^8.5.0",
     "platform_env": "workspace:*",
-    "tanks-test-repo": "workspace:*"
+    "settings_store": "workspace:*",
+    "utils": "workspace:*"
   },
   "devDependencies": {
     "@mono/configs": "workspace:*",
