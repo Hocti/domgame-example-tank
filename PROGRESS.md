@@ -25,6 +25,8 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 - **Wrecks drop all picked-up gear and upgrades.** Coins carry over to the next stage.
 - `ONLINE_GAME_ID` → v3. zh-Hant catalog complete (396 / 396).
 
+**Deployed** to <https://tank2004.vercel.app> and pushed.
+
 **Verified** in headless Chrome against a production build (scratch scripts, not kept), desktop
 1280×800 and phone 844×390 with touch: menu / stage select / result centred; stage 1 driven and
 fired with real keys; block wear and frames on screen; the whole 30 s collapse watched to the
