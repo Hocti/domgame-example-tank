@@ -251,7 +251,7 @@ export class TanksRenderer {
 				hull: new Graphics(),
 				turret: new Graphics(),
 				weapon: emojiSprite(WEAPONS[Weapon.cannon]!.emoji, 0.34),
-				tire: emojiSprite(TIRES[Tire.treads]!.emoji, 0.3),
+				tire: emojiSprite(TIRES[Tire.wheels]!.emoji, 0.3),
 				carried: emojiSprite('🪨', 0.5),
 				flame: emojiSprite('🔥', 0.6),
 				bars: new Graphics(),
@@ -412,7 +412,7 @@ export class TanksRenderer {
 			g.ellipse(0, 0, half + 6, half + 2)
 				.fill({ color: 0x2a2f38 })
 				.stroke({ color: 0x9ad0ff, width: 3 });
-		} else if (tire === Tire.omni) {
+		} else if (tire === Tire.wheels) {
 			for (const [x, y] of [
 				[-1, -1],
 				[1, -1],
@@ -593,8 +593,7 @@ export class TanksRenderer {
 			} else if (e.k === 'respawn') {
 				this.ring(e.x, e.y, 1.4, 0x9ad0ff, 30, 6);
 				this.burst(e.x, e.y, 0x9ad0ff, 16, 0.07);
-			}
-			else if (e.k === 'land') this.burst(e.x, e.y, DEBRIS[Tile.rock]!, e.n ? 4 : 12, 0.06);
+			} else if (e.k === 'land') this.burst(e.x, e.y, DEBRIS[Tile.rock]!, e.n ? 4 : 12, 0.06);
 			else if (e.k === 'boom') {
 				this.burst(e.x, e.y, 0xff8a2b, 40, 0.14);
 				this.burst(e.x, e.y, 0xffe066, 24, 0.09);
@@ -818,9 +817,7 @@ export class TanksRenderer {
 			if (t.charge > 0 && t.cannonLv > 0) {
 				const full = CHARGED_SHOTS[0]!.frames;
 				const second = t.cannonLv > 1 && t.charge >= full;
-				const p = second
-					? (t.charge - full) / (CHARGED_SHOTS[1]!.frames - full)
-					: Math.min(1, t.charge / full);
+				const p = second ? (t.charge - full) / (CHARGED_SHOTS[1]!.frames - full) : Math.min(1, t.charge / full);
 				const r = (second ? 10 + p * 12 : 3 + p * 8) * (1 + 0.15 * Math.sin(state.tick * 0.6));
 				const mx = (t.x + ux * 0.55) * PX;
 				const my = (t.y + uy * 0.55) * PX;
@@ -865,7 +862,10 @@ export class TanksRenderer {
 				.lineTo(x1, y1)
 				.stroke({ color, width: wide * (1 - k / bands.length), alpha: 0.35 });
 		}
-		this.gBeams.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: 0xffffff, width: 0.22 * PX });
+		this.gBeams
+			.moveTo(x0, y0)
+			.lineTo(x1, y1)
+			.stroke({ color: 0xffffff, width: 0.22 * PX });
 	}
 
 	private drawShots(state: TanksState): void {

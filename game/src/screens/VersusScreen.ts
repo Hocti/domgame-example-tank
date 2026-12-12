@@ -7,35 +7,26 @@ import { ControlWrap, ControllerId, GamepadMaster, NO, type Input } from 'contro
 import { t, t2 } from '../i18n';
 import { nav } from '../app';
 import { generateMap } from '../game/mapgen';
-import { RECIPES, getRecipe, type Recipe } from '../game/maps';
+import { levelMap, type LevelDef } from '../game/levels';
+import { RECIPES, getRecipe, type MapDef } from '../game/maps';
 import { versusConfig, versusProblem } from '../game/matchSetup';
 import { seatCss } from '../game/palette';
+import { levelShelves } from '../store/levels';
 import { settings, type SeatChoice } from '../store/settings';
 import { touchControlsOn } from '../components/TouchControls';
+import { CELL_COLORS, SPAWN_SEAT } from './cellLook';
 import { AnimScreen } from './transitions';
 import '../components';
 
 const TIME_LIMITS = [0, 120, 180, 300];
 const LIVES = [1, 2, 3];
 const CPU_NAMES = [t2('CPU · Easy'), t2('CPU · Normal'), t2('CPU · Hard')];
-const CELL_COLORS: Record<string, string> = {
-	T: '#2f7d3a',
-	B: '#b5562f',
-	R: '#8d949c',
-	'~': '#3a8ce0',
-	'#': '#434a55',
-	'@': '#c92a2a',
-	$: '#e8d9a8',
-	I: '#d6f3ff',
-	L: '#e8590c',
-	'%': '#6d4c2f',
-	'=': '#d4b82a',
-	'+': '#7a5a36',
-	X: '#cdb892',
-	O: '#7048e8',
-};
-
 type Option = { label: string; choice: SeatChoice };
+
+/** A level's row in a list. Numbered, because two levels may share a name and a selector's values must differ. */
+function levelLabel(level: LevelDef, k: number): string {
+	return `${k + 1}. ${level.name.replaceAll(',', ' ')}`;
+}
 
 function sameChoice(a: SeatChoice, b: SeatChoice): boolean {
 	return JSON.stringify(a) === JSON.stringify(b);
@@ -49,6 +40,9 @@ export class VersusScreen extends AnimScreen {
 	private mapId = RECIPES.some((r) => r.id === settings.get().versus.mapId)
 		? settings.get().versus.mapId
 		: RECIPES[0]!.id;
+	/** 0 = arenas generated from the recipes; k = the k-th shelf of drawn levels. */
+	private shelf = 0;
+	private levelId = '';
 	private timeLimitSec = settings.get().versus.timeLimitSec;
 	private lives = LIVES.includes(settings.get().versus.lives) ? settings.get().versus.lives : 1;
 	private seats: SeatChoice[] = [];
@@ -65,9 +59,7 @@ export class VersusScreen extends AnimScreen {
 		// opened this screen takes the first one.
 		const offered = (c: number) => options.some((o) => sameChoice(o.choice, { kind: 'pad', controllerIndex: c }));
 		const local = settings.get().controls.players.filter((c) => c >= 0 && offered(c));
-		const humans = local.length
-			? local
-			: [touchControlsOn() ? ControllerId.VIRTUAL : nav.mainController()];
+		const humans = local.length ? local : [touchControlsOn() ? ControllerId.VIRTUAL : nav.mainController()];
 		const taken: SeatChoice[] = humans.map((controllerIndex) => ({ kind: 'pad', controllerIndex }));
 		this.seats = this.seats.map((seat, i) =>
 			i < taken.length ? taken[i]! : taken.some((p) => sameChoice(p, seat)) ? { kind: 'off' } : seat
@@ -121,8 +113,26 @@ export class VersusScreen extends AnimScreen {
 		return (this.querySelector(`app-select[name=${name}]`) as unknown as { value: string }).value;
 	}
 
+	private shelfNames(): string[] {
+		return [t('Generated arenas'), ...levelShelves().map((shelf) => shelf.name)];
+	}
+
+	/** The drawn level chosen, when a shelf of them is. */
+	private level(): LevelDef | undefined {
+		const levels = levelShelves()[this.shelf - 1]?.levels;
+		return levels?.find((l) => l.id === this.levelId) ?? levels?.[0];
+	}
+
+	private onShelf = () => {
+		this.shelf = Math.max(0, this.shelfNames().indexOf(this.valueOf('shelf')));
+		this.requestUpdate();
+	};
+
 	private onMap = () => {
-		this.mapId = RECIPES.find((m) => t(m.name) === this.valueOf('map'))?.id ?? this.mapId;
+		const name = this.valueOf('map');
+		const levels = levelShelves()[this.shelf - 1]?.levels;
+		if (levels) this.levelId = levels.find((l, k) => levelLabel(l, k) === name)?.id ?? this.levelId;
+		else this.mapId = RECIPES.find((m) => t(m.name) === name)?.id ?? this.mapId;
 		this.requestUpdate();
 	};
 
@@ -155,13 +165,14 @@ export class VersusScreen extends AnimScreen {
 		settings.set({
 			versus: { mapId: this.mapId, timeLimitSec: this.timeLimitSec, lives: this.lives, seats: this.seats },
 		});
-		nav.toGame(versusConfig(this.mapId, this.timeLimitSec, this.seats, this.lives));
+		nav.toGame(versusConfig(this.mapId, this.timeLimitSec, this.seats, this.lives, this.level()), {
+			kind: 'versus',
+		});
 	};
 
-	/** One sample of the recipe: the real layout is rolled from the match seed. */
-	private renderPreview(recipe: Recipe) {
-		const map = generateMap(recipe, 'preview');
-		const corner = (ch: string): string => seatCss([0, 2, 3, 1][Number(ch) - 1]!);
+	/** The drawn level, or one sample of the recipe: its real layout is rolled from the match seed. */
+	private renderPreview(map: MapDef) {
+		const corner = (ch: string): string => seatCss(SPAWN_SEAT[Number(ch) - 1]!);
 		return html`<div
 			class="grid gap-px rounded-lg bg-black/60 p-2"
 			style="grid-template-columns:repeat(${map.w},1fr);width:22rem;aspect-ratio:${map.w}/${map.h}"
@@ -178,7 +189,12 @@ export class VersusScreen extends AnimScreen {
 	}
 
 	render() {
-		const map = getRecipe(this.mapId);
+		const level = this.level();
+		const levels = levelShelves()[this.shelf - 1]?.levels;
+		const recipe = getRecipe(this.mapId);
+		const maps = levels ? levels.map(levelLabel) : RECIPES.map((m) => t(m.name));
+		const chosen = levels && level ? levelLabel(level, levels.indexOf(level)) : t(recipe.name);
+		const shelves = this.shelfNames();
 		const options = this.seatOptions();
 		const labels = options.map((o) => o.label).join(',');
 		const problem = versusProblem(this.seats);
@@ -186,11 +202,25 @@ export class VersusScreen extends AnimScreen {
 			<h2 class="text-[2.2rem] font-black">${t('Versus')}</h2>
 			<div class="flex items-center gap-10">
 				<app-list class="block w-[34rem] text-[1.1rem]">
+					${
+						shelves.length > 1
+							? html`<app-select
+									dense
+									name="shelf"
+									options=${shelves.join(',')}
+									value=${shelves[this.shelf] ?? shelves[0]!}
+									help=${t2('Arenas the game generates, or levels somebody drew.')}
+									@callback=${this.onShelf}
+									>${t('Levels by')}</app-select
+								>`
+							: ''
+					}
 					<app-select
+						dense
 						name="map"
-						options=${RECIPES.map((m) => t(m.name)).join(',')}
-						value=${t(map.name)}
-						help=${t2('The arena. Everyone starts in a corner, and the layout is new every match.')}
+						options=${maps.join(',')}
+						value=${chosen}
+						help=${t2('The arena. Everyone starts in a corner; a generated one is new every match.')}
 						@callback=${this.onMap}
 						>${t('Map')}</app-select
 					>
@@ -228,7 +258,7 @@ export class VersusScreen extends AnimScreen {
 					>
 					<app-btn name="back" @callback=${() => nav.toMenu()}>${t('Back')}</app-btn>
 				</app-list>
-				${this.renderPreview(map)}
+				${this.renderPreview(level ? levelMap(level) : generateMap(recipe, 'preview'))}
 			</div>
 		</div>`;
 	}

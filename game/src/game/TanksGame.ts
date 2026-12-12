@@ -47,6 +47,7 @@ import {
 } from './constants';
 import { cpuInput } from './ai';
 import { ITEMS, Item, SWORD_PARTS, TIRES, Tire, WEAPONS, WEAPON_COUNT, Weapon } from './items';
+import { levelMap } from './levels';
 import { generateMap } from './mapgen';
 import { ITEM_CHARS, getRecipe, type MapDef } from './maps';
 import { driveTank } from './movement';
@@ -98,7 +99,7 @@ const TILE_CHARS: Record<string, number> = {
 
 export function buildConst(config: MatchConfig, given?: MapDef): TanksConst {
 	const seed = config.seed ?? 'tanks';
-	const map = given ?? generateMap(getRecipe(config.mapId), seed);
+	const map = given ?? (config.level ? levelMap(config.level) : generateMap(getRecipe(config.mapId), seed));
 	const n = map.w * map.h;
 	const stalls: number[] = [];
 	const teleports: number[] = [];
@@ -120,12 +121,8 @@ export function buildConst(config: MatchConfig, given?: MapDef): TanksConst {
 	if (teleports.length % 2) throw new Error(`map "${map.id}": teleporters come in pairs`);
 	const corners: number[] = [];
 	map.rows.forEach((row, y) => {
-		for (let x = 0; x < map.w; x++) if (row[x]! >= '1' && row[x]! <= '4') corners[Number(row[x]) - 1] = y * map.w + x;
-	});
-	const spawns = config.players.map((_, i) => {
-		const cell = corners[SPAWN_ORDER[i]!];
-		if (cell === undefined) throw new Error(`map "${map.id}" has no spawn for seat ${i}`);
-		return cell;
+		for (let x = 0; x < map.w; x++)
+			if (row[x]! >= '1' && row[x]! <= '4') corners[Number(row[x]) - 1] = y * map.w + x;
 	});
 	const lines = railLines(map, stations, track);
 	return {
@@ -138,7 +135,7 @@ export function buildConst(config: MatchConfig, given?: MapDef): TanksConst {
 		lines,
 		teleports,
 		turrets,
-		spawns,
+		corners,
 		walls: map.walls ? [...map.walls] : new Array<number>(n).fill(0),
 		zap: zapPhases(map),
 	};
@@ -222,16 +219,19 @@ export function cartPos(c: TanksConst, line: readonly number[], at: number): [nu
 }
 
 /** A fresh tank at seat `i`'s corner, hull on one of the eight headings, turret on the centre of the map. */
-function newTank(c: TanksConst, i: number, lives: number): TankState {
-	const [x, y] = cellCenter(c, c.spawns[i]!);
+function newTank(c: TanksConst, i: number, lives: number, home: number): TankState {
+	const [x, y] = cellCenter(c, home);
 	const dir = dirOf(c.w / 2 - x, c.h / 2 - y);
 	const body = wrapDir(Math.round(dir / 32) * 32);
-	const hp = maxHpFor(c);
+	const weak = c.config.players[i]!.hp;
+	const hp = weak ?? maxHpFor(c);
 	return {
 		alive: true,
 		lives,
 		respawn: 0,
 		shield: 0,
+		reserve: false,
+		home,
 		x,
 		y,
 		dir,
@@ -241,7 +241,7 @@ function newTank(c: TanksConst, i: number, lives: number): TankState {
 		mp: BASE_MP,
 		maxMp: BASE_MP,
 		regen: BASE_REGEN,
-		sp: BASE_SP,
+		sp: weak === undefined ? BASE_SP : 0,
 		vx: 0,
 		vy: 0,
 		heat: 0,
@@ -254,8 +254,8 @@ function newTank(c: TanksConst, i: number, lives: number): TankState {
 		ammo: new Array<number>(WEAPON_COUNT).fill(0),
 		cannonLv: 0,
 		charge: 0,
-		tires: 1 << Tire.treads,
-		tire: Tire.treads,
+		tires: 1 << Tire.wheels,
+		tire: Tire.wheels,
 		tireBack: -1,
 		cooldown: 0,
 		burstLeft: 0,
@@ -314,7 +314,23 @@ export function buildState(c: TanksConst): TanksState {
 	}
 	c.stalls.forEach((cell, k) => (item[cell] = map.stalls[k] ?? Item.none));
 
-	const tanks = c.config.players.map((_, i) => newTank(c, i, livesOf(c) - 1));
+	let starters = 0;
+	const tanks = c.config.players.map((p, i) => {
+		if (p.after)
+			return {
+				...newTank(
+					c,
+					i,
+					0,
+					c.corners.find((cell) => cell !== undefined)!
+				),
+				alive: false,
+				reserve: true,
+			};
+		const home = c.corners[SPAWN_ORDER[starters++]!];
+		if (home === undefined) throw new Error(`map "${map.id}" has no spawn for seat ${i}`);
+		return newTank(c, i, livesOf(c) - 1, home);
+	});
 
 	return {
 		tick: 0,
@@ -375,6 +391,7 @@ function stepFrame(s: TanksState, c: TanksConst, inputs: readonly TankInput[]): 
 	for (let i = 0; i < s.tanks.length; i++) {
 		const t = s.tanks[i]!;
 		if (!t.alive && t.respawn > 0 && --t.respawn === 0) respawn(s, c, i);
+		else if (t.reserve) deploy(s, c, i);
 	}
 	const frame = s.tanks.map((t, i) => {
 		if (!t.alive) return IDLE_INPUT;
@@ -415,7 +432,7 @@ function stepOvertime(s: TanksState, c: TanksConst): void {
 /** Back at its corner with the starting kit; what it earned (kills, money) it keeps. */
 function respawn(s: TanksState, c: TanksConst, i: number): void {
 	const old = s.tanks[i]!;
-	const t = newTank(c, i, old.lives);
+	const t = newTank(c, i, old.lives, old.home);
 	t.kills = old.kills;
 	t.money = old.money;
 	t.shield = RESPAWN_SHIELD;
@@ -424,11 +441,40 @@ function respawn(s: TanksState, c: TanksConst, i: number): void {
 	ev(s, 'respawn', t.x, t.y, i);
 }
 
+/**
+ * A reinforcement rolls out once enough of its own side has been destroyed for good — at the
+ * corner farthest from every tank on the field, so it neither lands on its target nor on a friend.
+ */
+function deploy(s: TanksState, c: TanksConst, i: number): void {
+	const team = teamOf(c, i);
+	let fallen = 0;
+	s.tanks.forEach((o, j) => {
+		if (teamOf(c, j) === team && !o.alive && !o.reserve && o.respawn === 0) fallen++;
+	});
+	if (fallen < (c.config.players[i]!.after ?? 0)) return;
+	let home = s.tanks[i]!.home;
+	let clear = -1;
+	for (const corner of c.corners) {
+		if (corner === undefined) continue;
+		const [x, y] = cellCenter(c, corner);
+		let nearest = Infinity;
+		for (const o of s.tanks) if (o.alive) nearest = Math.min(nearest, (o.x - x) ** 2 + (o.y - y) ** 2);
+		if (nearest > clear) {
+			clear = nearest;
+			home = corner;
+		}
+	}
+	const t = newTank(c, i, 0, home);
+	t.shield = RESPAWN_SHIELD;
+	s.tanks[i] = t;
+	ev(s, 'respawn', t.x, t.y, i);
+}
+
 function checkWinner(s: TanksState, c: TanksConst): void {
 	let team = -1;
 	for (let i = 0; i < s.tanks.length; i++) {
 		const t = s.tanks[i]!;
-		if (!t.alive && t.respawn === 0) continue;
+		if (!t.alive && t.respawn === 0 && !t.reserve) continue;
 		const mine = teamOf(c, i);
 		if (team >= 0 && team !== mine) return;
 		team = mine;

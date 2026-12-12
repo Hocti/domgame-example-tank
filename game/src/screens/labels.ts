@@ -6,7 +6,7 @@ import type { MatchConfig, TanksState } from '../game/types';
 export function seatLabel(config: MatchConfig, i: number): string {
 	const p = config.players[i]!;
 	if (p.cpu) return t('CPU {{n}}', { n: i + 1 });
-	return config.stage === undefined ? t('Player {{n}}', { n: i + 1 }) : t('You');
+	return config.solo ? t('You') : t('Player {{n}}', { n: i + 1 });
 }
 
 export type Outcome = { text: string; color: string; emoji: string; good: boolean };
@@ -22,7 +22,7 @@ export function outcomeOf(config: MatchConfig, state: TanksState): Outcome {
 		const won = humans[0]!.team === state.winner;
 		if (won)
 			return {
-				text: config.stage === undefined ? t('Victory!') : t('Stage clear!'),
+				text: config.solo ? t('Stage clear!') : t('Victory!'),
 				color: '#ffd43b',
 				emoji: '🏆',
 				good: true,

@@ -1,6 +1,7 @@
 // The rules every other part of the simulation leans on: events, teams, damage to tanks and to
 // the grid, and blasts.
 import { BASE_SP, KILL_REWARD, RESPAWN_FRAMES, TURRET_REWARD } from './constants';
+import { TIRES } from './items';
 import { Tile, type Ev, type EvKind, type TanksConst, type TanksState } from './types';
 import { cellAt, cellCenter, isBlock } from './world';
 
@@ -29,7 +30,7 @@ export function enemyNear(s: TanksState, c: TanksConst, team: number, x: number,
 export function hurtTank(s: TanksState, j: number, dmg: number, by: number, quiet = false): void {
 	const t = s.tanks[j]!;
 	if (!t.alive || t.shield > 0) return;
-	t.hp -= dmg;
+	t.hp -= dmg * TIRES[t.tire]!.armor;
 	if (t.hp < 0) {
 		t.sp += t.hp;
 		t.hp = 0;

@@ -34,6 +34,10 @@ export class PausePanel extends AnimPanel {
 	};
 
 	private quit = () => {
+		if (nav.matchOrigin().kind === 'editor') {
+			nav.toOrigin();
+			return;
+		}
 		AlertPanel.confirm(html`${t('Quit to menu?')}`).then(
 			(ok) => {
 				if (ok) nav.toMenu();
@@ -67,7 +71,9 @@ export class PausePanel extends AnimPanel {
 					>${t('How to play')}</app-btn
 				>
 				<app-btn name="restart" @callback=${this.restart}>${t('Restart')}</app-btn>
-				<app-btn name="quit" @callback=${this.quit}>${t('Quit to menu')}</app-btn>
+				<app-btn name="quit" @callback=${this.quit}
+					>${nav.matchOrigin().kind === 'editor' ? t('Back to the editor') : t('Quit to menu')}</app-btn
+				>
 			</app-list>
 		</div>`;
 	}

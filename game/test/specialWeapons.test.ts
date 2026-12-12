@@ -50,11 +50,11 @@ describe('super aurora cannon', () => {
 		game.fullState.item[1] = weaponItem(Weapon.aurora);
 		game.fullState.item[3] = weaponItem(Weapon.aurora);
 		place(t, 0.5, 0.5);
-		run(game, 20, { my: -4 });
+		run(game, 20, { mx: 4 });
 		expect(t.weapon).toBe(Weapon.aurora);
 		expect(t.ammo[Weapon.aurora]).toBe(100);
 		t.ammo[Weapon.aurora] = 10;
-		run(game, 40, { my: -4 });
+		run(game, 40, { mx: 4 });
 		expect(t.ammo[Weapon.aurora]).toBe(100);
 	});
 });
@@ -75,7 +75,7 @@ describe('upgraded cannon', () => {
 		game.fullState.item[2] = Item.cannonUp;
 		game.fullState.item[3] = Item.cannonUp;
 		place(t, 0.5, 0.5);
-		run(game, 70, { my: -4 });
+		run(game, 70, { mx: 4 });
 		expect(t.cannonLv).toBe(2);
 	});
 
@@ -117,7 +117,7 @@ describe('laser sword', () => {
 		t.weapons |= (1 << Weapon.axe) | (1 << Weapon.hammer);
 		game.fullState.item[1] = weaponItem(Weapon.drillAxe);
 		place(t, 0.5, 0.5);
-		run(game, 25, { my: -4 });
+		run(game, 25, { mx: 4 });
 		expect(t.weapon).toBe(Weapon.laserSword);
 		expect(t.weapons).toBe((1 << Weapon.cannon) | (1 << Weapon.laserSword));
 	});
@@ -141,7 +141,7 @@ describe('laser sword', () => {
 		t.weapons |= 1 << Weapon.laserSword;
 		game.fullState.item[1] = weaponItem(Weapon.axe);
 		place(t, 0.5, 0.5);
-		run(game, 25, { my: -4 });
+		run(game, 25, { mx: 4 });
 		expect(t.weapons & (1 << Weapon.axe)).toBe(0);
 		expect(t.money).toBeGreaterThan(0);
 	});

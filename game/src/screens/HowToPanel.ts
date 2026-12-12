@@ -110,7 +110,7 @@ export class HowToPanel extends AnimPanel {
 						${this.controls().map((line) => html`<div>${renderKeyText(line, ctx)}</div>`)}
 					</div>
 					<p class="mt-4 text-white/70">
-						${t('On a touch screen: drive with the left thumb, aim and fire with the right, tap an icon to change weapon or tyres.')}
+						${t('On a touch screen: drive with the left stick, aim and fire with the right, tap an icon to change weapon or tyres. With treads the left stick steers: up and down drive, left and right turn — faster the further you push.')}
 					</p>`;
 			case 1:
 				return html`<div class="columns-2 gap-x-8">
@@ -125,17 +125,43 @@ export class HowToPanel extends AnimPanel {
 						this.row('🌳', t('Tree — ten cannon shells, or one swing of the axe.')),
 						this.row('🧱', t('Brick wall — ten cannon shells, or one swing of the hammer.')),
 						this.row('🪨', t('Rock — shells bounce off. Drill through it, or lift it with the claw.')),
-						this.row('🪓', t('Fire at a block from up close with the right tool in the boot, and the axe, hammer or drill axe swings by itself. Your weapon stays in hand.')),
+						this.row(
+							'🪓',
+							t(
+								'Fire at a block from up close with the right tool in the boot, and the axe, hammer or drill axe swings by itself. Your weapon stays in hand.'
+							)
+						),
 						this.row('▬', t('Black wall — on the line between two cells. Nothing breaks it.')),
-						this.row('🏪', t('Shop — the door opens only if you can pay the price on the sign. Walking in is buying.')),
+						this.row(
+							'🏪',
+							t('Shop — the door opens only if you can pay the price on the sign. Walking in is buying.')
+						),
 						this.row('🗼', t('Turret — shoots at every tank, yours included. Destroy it for a reward.')),
-						this.row('⚡', t('Electric strip — every few seconds it flickers, then hurts whoever is on it.')),
-						this.row('🟫', t('Mud — slows a tank right down. The best loot hides in the middle.')),
-						this.row('🌊', t('Water — only the hover skirt crosses it, and it goes on by itself when you drive in. Shots fly over.')),
+						this.row(
+							'⚡',
+							t('Electric strip — every few seconds it flickers, then hurts whoever is on it.')
+						),
+						this.row(
+							'🟫',
+							t(
+								'Mud — slows a tank to 40% of its speed; treads keep 80%. The best loot hides in the middle.'
+							)
+						),
+						this.row(
+							'🌊',
+							t(
+								'Water — only the hover skirt crosses it, and it goes on by itself when you drive in. Shots fly over.'
+							)
+						),
 						this.row('🧊', t('Ice — no grip: a tank on it cannot stop.')),
 						this.row('🌋', t('Lava — stay too long and the tank catches fire. Water puts it out.')),
 						this.row('⏩', t('Conveyor — carries a tank the way the arrows point.')),
-						this.row('🚃', t('Rails — pay the fare at a station to ride to the other end. The cart runs over any tank on the track.')),
+						this.row(
+							'🚃',
+							t(
+								'Rails — pay the fare at a station to ride to the other end. The cart runs over any tank on the track.'
+							)
+						),
 						this.row('🌀', t('Teleporter — drive in, come out at its twin.')),
 						this.row('🚙', t('Tanks are no wall to each other: drive through, but slowly.')),
 					].map((row) => html`<div class="break-inside-avoid">${row}</div>`)}

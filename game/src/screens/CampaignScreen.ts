@@ -1,47 +1,113 @@
+// Stage select, in two tabs: the campaign, and the levels drawn on this machine. The tabs are
+// buttons a pad reaches like any other; the shoulder buttons (Tab on a keyboard) switch too.
 import { register, html } from 'domgameui';
-import { NO, type Input } from 'controlwrap';
+import { L1R1, NO, type Input } from 'controlwrap';
+import { sfx } from '../audio/sfx';
 import { t, t2 } from '../i18n';
 import { nav } from '../app';
 import { STAGES, getRecipe } from '../game/maps';
-import { campaignConfig } from '../game/matchSetup';
+import { campaignConfig, levelConfig } from '../game/matchSetup';
+import { myLevels } from '../store/levels';
 import { settings } from '../store/settings';
 import { AnimScreen } from './transitions';
 import '../components';
 
+const TABS = [t2('Campaign'), t2('My levels')];
+
 export class CampaignScreen extends AnimScreen {
 	static readonly tag = 'app-campaign';
 	static suspendOnExit = false;
+	tab = 0;
 
 	captureInput(ip: Input): boolean {
 		if (NO(ip)) {
 			nav.toMenu();
 			return true;
 		}
+		const step = L1R1(ip);
+		if (step) {
+			this.turn(this.tab + step);
+			return true;
+		}
 		return super.captureInput(ip);
 	}
 
-	render() {
+	/** The cursor starts on the tab that is open, so the highlighted tab is the list on show. */
+	async enterAni(): Promise<void> {
+		await super.enterAni();
+		const tabs = this.querySelector('app-hori') as unknown as { setCursor(child: Element, active: boolean): void };
+		const tab = this.querySelector(`app-btn[name=tab-${this.tab}]`);
+		if (tab) tabs.setCursor(tab, true);
+	}
+
+	private turn(tab: number): void {
+		const next = (tab + TABS.length) % TABS.length;
+		if (next === this.tab) return;
+		sfx('select');
+		// A fresh screen, so the cursor is seated on the new list rather than on a row that is gone.
+		nav.toCampaign(next);
+	}
+
+	private renderStages() {
 		const cleared = settings.get().campaign.cleared;
-		return html`<div class="absolute inset-0 flex flex-col items-center justify-center gap-8">
-			<h2 class="text-[3rem] font-black">${t('Campaign')}</h2>
-			<app-list class="block w-[44rem] text-[1.4rem]">
-				${STAGES.map((stage, i) => {
-					const map = getRecipe(stage.mapId);
-					return html`<app-btn
-						name=${`stage-${i}`}
-						?lock=${i > cleared}
-						lockhelp=${t2('Beat the stage before it first.')}
-						help=${t2('Destroy every CPU tank to clear the stage.')}
-						@callback=${() => nav.toGame(campaignConfig(i))}
+		return STAGES.map((stage, i) => {
+			const map = getRecipe(stage.mapId);
+			return html`<app-btn
+				name=${`stage-${i}`}
+				?lock=${i > cleared}
+				lockhelp=${t2('Beat the stage before it first.')}
+				help=${t2('Destroy every enemy tank to clear the stage. Tougher ones roll out as the first fall.')}
+				@callback=${() => nav.toGame(campaignConfig(i), { kind: 'campaign' })}
+			>
+				<span class="flex w-[38rem] items-center justify-between gap-6">
+					<span>${t('Stage {{n}}', { n: i + 1 })}</span>
+					<span class="flex-1 text-left opacity-80">${t(map.name)} · ${map.w}×${map.h}</span>
+					<span>🤖×${stage.foes.length}</span>
+					<span class="w-8">${i < cleared ? '✅' : i > cleared ? '🔒' : ''}</span>
+				</span>
+			</app-btn>`;
+		});
+	}
+
+	private renderLevels() {
+		const levels = myLevels();
+		return html`${levels.map(
+				(level, i) =>
+					html`<app-btn
+						name=${`level-${i}`}
+						help=${t2('Play this level against its own enemies.')}
+						@callback=${() => nav.toGame(levelConfig(level), { kind: 'levels' })}
 					>
 						<span class="flex w-[38rem] items-center justify-between gap-6">
-							<span>${t('Stage {{n}}', { n: i + 1 })}</span>
-							<span class="flex-1 text-left opacity-80">${t(map.name)} · ${map.w}×${map.h}</span>
-							<span>${'🤖'.repeat(stage.cpus.length)}</span>
-							<span class="w-8">${i < cleared ? '✅' : i > cleared ? '🔒' : ''}</span>
+							<span class="flex-1 truncate text-left">${level.name}</span>
+							<span class="opacity-80">${level.w}×${level.h}</span>
+							<span>🤖×${level.foes.length}</span>
 						</span>
-					</app-btn>`;
-				})}
+					</app-btn>`
+			)}
+			${levels.length ? '' : html`<p class="py-6 text-center text-white/70">${t('No levels yet. Draw one in the level editor.')}</p>`}
+			<app-btn name="editor" help=${t2('Draw your own levels.')} @callback=${() => nav.toLevels()}
+				>${t('Level editor')}</app-btn
+			>`;
+	}
+
+	render() {
+		const compact = this.tab === 1 && myLevels().length > 7;
+		return html`<div class="absolute inset-0 flex flex-col items-center justify-center gap-4 pb-20">
+			<h2 class="text-[2.4rem] font-black">${t('Stage select')}</h2>
+			<app-list class="block w-[44rem] ${compact ? 'text-[1rem]' : 'text-[1.3rem]'}">
+				<app-hori class="block">
+					${TABS.map(
+						(name, k) =>
+							html`<app-btn
+								name=${`tab-${k}`}
+								class="block flex-1 ${k === this.tab ? 'underline decoration-accent decoration-4 underline-offset-8' : ''}"
+								@callback=${() => this.turn(k)}
+								>${t(name)}</app-btn
+							>`
+					)}
+				</app-hori>
+				${this.tab === 0 ? this.renderStages() : this.renderLevels()}
 				<app-btn name="back" @callback=${() => nav.toMenu()}>${t('Back')}</app-btn>
 			</app-list>
 		</div>`;

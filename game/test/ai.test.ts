@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { TanksGame } from '../src/game/TanksGame';
 import { RECIPES, STAGES } from '../src/game/maps';
+import { campaignConfig } from '../src/game/matchSetup';
 import { Phase } from '../src/game/types';
 import { DOWN, LEFT, cpu, human, place, run, startGame } from './helpers';
 
@@ -22,20 +23,12 @@ describe('CPU', () => {
 		expect(b.hp).toBeGreaterThan(30);
 	});
 
-	it.each(STAGES.map((stage, i) => [i + 1, stage] as const))(
-		'wins stage %i against a player who never moves',
-		(_, stage) => {
-			const game = new TanksGame({
-				mapId: stage.mapId,
-				players: [human(0), ...stage.cpus.map((level) => ({ ...cpu(1, level) }))],
-				timeLimitSec: 0,
-				seed: 'idle',
-			});
-			run(game, 60 * 150);
-			expect(game.fullState.tanks[0]!.alive).toBe(false);
-			expect(game.fullState.winner).toBe(1);
-		}
-	);
+	it.each(STAGES.map((_, i) => [i + 1, i] as const))('wins stage %i against a player who never moves', (_, stage) => {
+		const game = new TanksGame({ ...campaignConfig(stage), seed: 'idle' });
+		run(game, 60 * 150);
+		expect(game.fullState.tanks[0]!.alive).toBe(false);
+		expect(game.fullState.winner).toBe(1);
+	});
 
 	it.each(RECIPES.map((m) => m.id))('finishes a four-way free-for-all on %s', (mapId) => {
 		const game = new TanksGame({

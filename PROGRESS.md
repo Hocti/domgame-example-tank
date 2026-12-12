@@ -5,56 +5,46 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
-## 2026-12-12 (3) — new weapons, paged how-to, deployed; before that: touch, controls, camera, feel, lives
+## 2026-12-12 (4) — wheels by default, one-stick touch, waves, level editor, phone viewport
 
-**Live:** <https://tank2004.vercel.app> (Vercel project `tank2004`, a static `vite build` of
-`apps/shell-web` with `GAME=tanks`; redeploy with `GAME=tanks npx vite build --outDir <dir>` then
-`vercel deploy <dir>/ --prod --project tank2004`). **Deployed with all the work below**
-(2026-12-12, smoke-tested on the live URL). Deploying after every task is now a standing rule
-(AGENTS.md › Verifying a change).
+**Live:** <https://tank2004.vercel.app> — deployed with everything below. How to redeploy:
+AGENTS.md › Verifying a change.
 
-**Done in (3)** (tests 308 → 321):
+**Done** (tests 321 → 340):
 
-- **Super aurora cannon** 🌈 — premium; held pillar across the arena through every block, 100
-  rounds drained in ~3.3 s, then the gun is gone; picking it up again refills.
-- **Cannon upgrade** 🔧 — level 1 charge shot on release, level 2 a giant shell that breaks
-  through three things.
-- **Laser sword** 🗡️ — forged from axe + hammer + drill axe; one swing clears any block.
-- **Drill axe** is now held (grinds while the trigger is down).
-- **How to play** split into five pages (Controls / Items / Terrain / Weapons / Tyres); tabs,
-  shoulder buttons or Tab turn the page.
-- Checked in the browser: aurora drained and vanished, level-2 charge glow and giant shell broke
-  three blocks, sword forged on pickup and cleared rock, drill ground through rock, all five pages.
+- **Phone viewport.** The web shell sized the game with `100vh`, which on a phone is the height
+  with the browser's bars hidden: the bottom of the screen was cut off and could not be scrolled
+  to. `apps/shell-web/index.html` now uses `100dvh` (a one-line change in the framework repo).
+- **Wheels are the default tyre**: four round wheels, the tank goes where the stick points.
+  **Treads are an upgrade** — a quarter less damage, 80% speed in mud (everything else 40%, the
+  hover skirt unaffected). The omni wheels are gone: the default is what they were.
+- **Touch: one stick.** The throttle slider and turn buttons are gone. With a tank-steered tyre
+  the same stick is throttle + steering (further left = faster turn) and its ring shows turn
+  arrows. The "left thumb" setting went with it.
+- **Waves in single player.** Stages open with up to three weak enemies (20–35 HP, no special
+  supply); tougher ones roll out after one, two… have fallen. The HUD shows the enemies on the
+  field and a count of those to come.
+- **Level editor** (main menu): draw terrain, items, edge walls and the four start corners;
+  size, enemy line-up, "fill with loot", rename, test play, delete. Pad-only, mouse and touch all
+  work. Stage select has a second tab, **My levels**; Versus has **Levels by** › My levels.
+- zh-Hant catalog complete (271 / 271).
 
-**Done in (2)** (uncommitted, on top of the earlier uncommitted work since `9cfc0d4`; tests 294 → 308):
-
-- **Settings › Controls**: up to four players on this machine, each with a controller; versus seats
-  them first. Touch-control mode / left-thumb style / size / opacity; camera zoom.
-- **Touch controls** (`components/TouchControls.ts`): slider + turn buttons for tank steering, a
-  stick otherwise, aim stick, fire, dash, tap-an-icon weapons and tyres. Touch is a versus seat
-  option ("Touch screen") and drives the campaign seat.
-- **Match screen**: full-screen arena under a compact card strip, pause button, camera that follows
-  and zooms (wheel / pinch), screen shake on own shots and hits, red edge glow on a hit,
-  shockwave rings and a white flash on a tank's destruction, a big VICTORY / DEFEAT / "X wins"
-  banner, and a louder result panel.
-- **Lives** (versus option 1–3, less max HP per extra life), respawn with a shield.
-- **Auto tool** and **auto hover skirt** — see the rules table in AGENTS.md.
-- zh-Hant catalog filled for every new string.
-
-**Verified** in headless Chrome over CDP (scripts were scratch, not kept): desktop 1280×720 —
-Controls panel, versus with two keyboard players and lives, a hit (shake value, red glow),
-destruction and respawn, campaign win banner and result, pause button, wheel zoom; phone 844×390
-with touch emulation — slider drove forward, turn button turned the hull, aim stick turned the
-turret, tapping the beam and omni icons switched both, pause button.
+**Verified** in headless Chrome over CDP (scratch scripts, not kept): editor drawn with keyboard
+only and with the mouse (drag, right-click erase), menu, test play and back; stage-select tabs;
+a drawn level in versus; stage 2's reinforcements arriving after a kill and the stage won;
+phone 844×390 with touch emulation — wheels on one finger, treads steering on one finger with the
+turn arrows, whole screen visible.
 
 **Not done.**
 
-- **Online play** — still none. The framework's `libs/netlobby` (WebSocket lobby / relay /
-  signalling) needs a long-running host and cannot run on Vercel; `libs/netdir` (room directory,
-  HTTP + KV) already has a Vercel entry. Waiting for the owner to choose a host before the
-  `MatchGame` / `MatchRunner` path is built here.
-- Real phone and real pads not held; touch layout sizes are a first guess (Settings › Controls).
-- Lives for the campaign (only versus has the option).
+- **Online play** — still none, so "pick a player's levels in a room" is only prepared: a level
+  travels inside `MatchConfig`, and `levelShelves()` is where a room's players will be listed.
+  Still waiting for the owner's choice of lobby host (`libs/netlobby` cannot run on Vercel).
+- **Balance is a guess.** A level-3 CPU standing in for the player wins stages 1–3 most of the
+  time, stage 4–5 a third of the time, 6–7 almost never. Numbers: `STAGES` in `maps.ts`.
+- The editor has no rails, no per-enemy editing (five line-ups to pick from), no undo, and a
+  shelf of 12 levels. Renaming needs a keyboard.
+- Real phone and real pads still not held.
 
-**Next.** Owner's decision on the lobby host, then the online path (following
-`games/multiplay-template`), with lives as a room rule.
+**Next.** Play it on a real phone and tune the stages; then the owner's decision on the lobby
+host and the online path (following `games/multiplay-template`), with levels sent by the host.

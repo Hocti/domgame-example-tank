@@ -7,6 +7,7 @@ import { initGameI18n, changeLanguage } from '../src/i18n';
 import { initInput } from '../src/input';
 import { TanksGame } from '../src/game/TanksGame';
 import { campaignConfig, versusConfig } from '../src/game/matchSetup';
+import { deleteLevel, myLevels, newLevel } from '../src/store/levels';
 import { settings } from '../src/store/settings';
 import '../src/components';
 import '../src/screens';
@@ -40,21 +41,33 @@ beforeAll(() => {
 });
 
 afterEach(async () => {
+	for (const level of [...myLevels()]) deleteLevel(level.id);
 	await UIMaster.instance.closeAllPanel();
 	await UIMaster.instance.showMain(undefined);
 });
 
 describe('every control is reachable on a pad', () => {
 	it('main menu', async () => {
-		await expectNoIslands(await show('main', 'app-mainmenu'), 4);
+		await expectNoIslands(await show('main', 'app-mainmenu'), 5);
 	});
 
-	it('campaign, locked stages included', async () => {
-		await expectNoIslands(await show('main', 'app-campaign'), 8);
+	it('stage select: the campaign, locked stages included, and the drawn levels', async () => {
+		await expectNoIslands(await show('main', 'app-campaign'), 10);
+		newLevel();
+		await expectNoIslands(await show('main', 'app-campaign', { tab: 1 }), 5);
+	});
+
+	it('level editor: the list of levels and the editor menu', async () => {
+		const level = newLevel();
+		await expectNoIslands(await show('main', 'app-levels'), 3);
+		const editor = await show('main', 'app-editor', { levelId: level.id });
+		await expectNoIslands(await show('panel', 'app-editor-menu', { editor }), 8);
 	});
 
 	it('versus setup', async () => {
 		await expectNoIslands(await show('main', 'app-versus'), 9);
+		newLevel();
+		await expectNoIslands(await show('main', 'app-versus'), 10);
 	});
 
 	it('settings', async () => {

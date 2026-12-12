@@ -17,7 +17,7 @@ import {
 } from '../src/game/constants';
 import { ITEMS, Item, Tire, Weapon, weaponItem } from '../src/game/items';
 import { Phase, Tile, Wall } from '../src/game/types';
-import { FORWARD, LEFT, RIGHT, UP, arm, cpu, fit, human, place, run, startGame } from './helpers';
+import { EAST, LEFT, NORTH, RIGHT, UP, WEST, arm, cpu, fit, human, place, run, startGame } from './helpers';
 
 describe('pickups and the shop', () => {
 	it('adds up coins of every size and switches to a weapon the moment it is picked up', () => {
@@ -25,7 +25,7 @@ describe('pickups and the shop', () => {
 		const t = game.fullState.tanks[0]!;
 		game.fullState.item[4] = weaponItem(Weapon.triple);
 		place(t, 0.5, 0.5);
-		run(game, 80, FORWARD);
+		run(game, 80, EAST);
 		expect(t.money).toBe(1 + 5 + 40);
 		expect(t.weapon).toBe(Weapon.triple);
 		expect(game.fullState.item[1]).toBe(Item.none);
@@ -44,17 +44,17 @@ describe('pickups and the shop', () => {
 		const game = startGame(shopRows, [human(0), human(1)], {}, [Item.hpUp], shopWalls());
 		const t = game.fullState.tanks[0]!;
 		place(t, 2.5, 1.5, UP);
-		run(game, 60, FORWARD);
+		run(game, 60, NORTH);
 		expect(t.y).toBeGreaterThan(1.3);
 		expect(t.maxHp).toBe(BASE_HP);
 
 		const price = ITEMS[Item.hpUp]!.price;
 		t.money = price * 3;
-		run(game, 60, FORWARD);
+		run(game, 60, NORTH);
 		expect(t.y).toBeLessThan(1);
 		expect(t.maxHp).toBe(BASE_HP + HP_UP);
 		expect(t.money).toBe(price * 2);
-		run(game, 200, FORWARD);
+		run(game, 200, NORTH);
 		expect(t.money).toBe(price * 2);
 	});
 
@@ -63,7 +63,7 @@ describe('pickups and the shop', () => {
 		const t = game.fullState.tanks[0]!;
 		t.money = 999;
 		place(t, 0.5, 0.5, RIGHT);
-		run(game, 60, FORWARD);
+		run(game, 60, EAST);
 		expect(t.x).toBeLessThan(2);
 		expect(t.maxHp).toBe(BASE_HP);
 	});
@@ -76,7 +76,7 @@ describe('pickups and the shop', () => {
 		place(t, 0.5, 0.5);
 		run(game, 1, { aim: RIGHT, fire: true });
 		expect(game.fullState.item[1]).toBe(Item.gem);
-		run(game, 40, FORWARD);
+		run(game, 40, EAST);
 		expect(t.money).toBe(ITEMS[Item.gem]!.money);
 	});
 
@@ -145,7 +145,7 @@ describe('special terrain', () => {
 		const game = startGame(['1.IIII.', '.......', '3.....4'], [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
 		place(t, 0.5, 0.5);
-		run(game, 36, FORWARD);
+		run(game, 36, EAST);
 		const x = t.x;
 		expect(x).toBeGreaterThan(2);
 		run(game, 30);
@@ -175,7 +175,7 @@ describe('special terrain', () => {
 		const game = startGame(['1O..O.', '......', '3....4'], [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
 		place(t, 0.5, 0.5);
-		run(game, 14, FORWARD);
+		run(game, 14, EAST);
 		expect(t.x).toBeGreaterThan(4);
 		run(game, 20);
 		expect(t.x).toBeGreaterThan(4);
@@ -191,7 +191,7 @@ describe('the transport cart', () => {
 		a!.money = CART_FARE + 3;
 		place(a!, 0.5, 0.5);
 		place(b!, 3.5, 0.5);
-		run(game, 12, FORWARD);
+		run(game, 12, EAST);
 		expect(a!.riding).toBe(true);
 		expect(a!.money).toBe(3);
 		run(game, 20);
@@ -205,7 +205,7 @@ describe('the transport cart', () => {
 		const t = game.fullState.tanks[0]!;
 		t.money = 0;
 		place(t, 0.5, 0.5);
-		run(game, 40, FORWARD);
+		run(game, 40, EAST);
 		expect(t.riding).toBe(false);
 		expect(game.fullState.carts[0]!.at).toBe(0);
 	});
@@ -215,7 +215,7 @@ describe('the transport cart', () => {
 		const t = game.fullState.tanks[0]!;
 		t.money = CART_FARE;
 		place(t, 6.5, 0.5, LEFT);
-		run(game, 15, FORWARD);
+		run(game, 15, WEST);
 		expect(game.fullState.carts[0]!.dir).toBe(1);
 		expect(t.riding).toBe(false);
 		run(game, 60);
@@ -229,7 +229,7 @@ describe('match flow', () => {
 	it('ignores input during the countdown', () => {
 		const game = new TanksGame({ mapId: 'meadow', players: [human(0), human(1)], timeLimitSec: 0, seed: 'a' });
 		const x = game.fullState.tanks[0]!.x;
-		run(game, READY_FRAMES - 1, FORWARD);
+		run(game, READY_FRAMES - 1, EAST);
 		expect(game.fullState.phase).toBe(Phase.ready);
 		expect(game.fullState.tanks[0]!.x).toBe(x);
 		run(game, 1);

@@ -142,7 +142,7 @@ describe('heavy weapons pay for their power', () => {
 		expect(game.fullState.tile[4]).toBe(Tile.floor);
 		expect(a!.mp).toBeLessThan(40);
 		expect(a!.stun).toBeGreaterThan(20);
-		run(game, 10, { my: -4 });
+		run(game, 10, { mx: 4 });
 		expect(a!.x).toBe(0.5);
 	});
 

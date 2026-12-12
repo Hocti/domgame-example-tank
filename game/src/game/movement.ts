@@ -8,7 +8,6 @@ import {
 	ICE_GRIP,
 	ICE_MIN_SPEED,
 	LANE_ASSIST,
-	MUD_SLOW,
 	TANK_HALF,
 	TANK_PUSH_SLOW,
 	TANK_SEPARATE,
@@ -24,8 +23,6 @@ import {
 	LUNGE_SPEED,
 	NITRO_BOOST,
 	NITRO_FRAMES,
-	STEP_FRAMES,
-	STEP_SPEED,
 	TIRES,
 	TIRE_COUNT,
 	type TireDef,
@@ -43,7 +40,7 @@ const BELT: Record<number, readonly [number, number]> = {
 	[Tile.beltLeft]: [-1, 0],
 };
 /** Dashes that take the wheel for their whole length. */
-const FIXED_DASHES = new Set(['lunge', 'step', 'charge']);
+const FIXED_DASHES = new Set(['lunge', 'charge']);
 /** A hull left alone settles onto the nearest of eight headings, so lanes line up. */
 const SETTLE = DIRS / 8;
 
@@ -69,7 +66,7 @@ export function driveTank(s: TanksState, c: TanksConst, i: number, inp: TankInpu
 
 	if (!FIXED_DASHES.has(dash)) {
 		let speed = tire.speed * (t.carrying ? CARRY_SLOWDOWN : 1);
-		if (tile === Tile.mud && !tire.mudProof) speed *= MUD_SLOW;
+		if (tile === Tile.mud) speed *= tire.mud;
 		if (dash === 'nitro') speed *= NITRO_BOOST;
 		if (crowded(s, i) && tire.ram === 0) speed *= TANK_PUSH_SLOW;
 		const [tx, ty] = t.stun > 0 ? [0, 0] : wanted(t, inp, speed);
@@ -188,7 +185,6 @@ function startDash(s: TanksState, c: TanksConst, i: number, inp: TankInput): voi
 	}
 	t.dashCd = tire.dashCd;
 	if (tire.dash === 'lunge') launch(t, dir, LUNGE_SPEED, LUNGE_FRAMES);
-	else if (tire.dash === 'step') launch(t, dir, STEP_SPEED, STEP_FRAMES);
 	else if (tire.dash === 'charge') {
 		launch(t, dir, CHARGE_SPEED, CHARGE_FRAMES);
 		t.dashHit = 0;

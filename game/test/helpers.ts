@@ -7,8 +7,12 @@ export const RIGHT = 0;
 export const DOWN = 64;
 export const LEFT = 128;
 export const UP = 192;
-/** Tank steering: full throttle forward. */
+/** Tank steering (treads, racing, spiked): full throttle forward. */
 export const FORWARD = { my: -4 } as const;
+/** The wheels every tank starts on go where the stick points. */
+export const EAST = { mx: 4 } as const;
+export const WEST = { mx: -4 } as const;
+export const NORTH = { my: -4 } as const;
 
 export function testMap(rows: string[], stalls: number[] = [], walls?: number[]): MapDef {
 	return { id: 'test', name: 'test', rows, stalls, w: rows[0]!.length, h: rows.length, walls };

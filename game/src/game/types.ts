@@ -1,3 +1,4 @@
+import type { LevelDef } from './levels';
 import type { MapDef } from './maps';
 
 export const Tile = {
@@ -72,17 +73,28 @@ export type PlayerSetup = {
 	cpu: number;
 	team: number;
 	color: number;
+	/** Max HP instead of the usual; such a tank has no special supply either. A campaign's weak enemies. */
+	hp?: number;
+	/**
+	 * A reinforcement: held back until this many tanks of its own team have been destroyed for
+	 * good, then rolled out at the quietest corner. Absent or 0: there from the start.
+	 */
+	after?: number;
 };
 
 export type MatchConfig = {
-	/** A `RECIPES` id; the layout itself is generated from `seed`. */
+	/** A `RECIPES` id; the layout itself is generated from `seed`. Ignored when `level` is set. */
 	mapId: string;
+	/** A drawn level to play instead of a generated arena. */
+	level?: LevelDef;
 	players: PlayerSetup[];
 	seed?: string;
 	/** 0 = no sudden death. */
 	timeLimitSec: number;
 	/** Campaign stage index, absent in a versus match. */
 	stage?: number;
+	/** One player against a line-up of enemies — a campaign stage or a drawn level — rather than a free-for-all. */
+	solo?: boolean;
 	/** Tanks per seat; above 1 a destroyed tank comes back at its corner, with less HP each life. Default 1. */
 	lives?: number;
 };
@@ -108,6 +120,10 @@ export type TankState = {
 	respawn: number;
 	/** Frames a freshly respawned tank cannot be hurt. */
 	shield: number;
+	/** A reinforcement that has not rolled out yet (`PlayerSetup.after`). */
+	reserve: boolean;
+	/** The cell it started in, and comes back to. */
+	home: number;
 	x: number;
 	y: number;
 	/** Turret heading. */
@@ -299,6 +315,6 @@ export type TanksConst = {
 	zap: number[];
 	/** Every cell that starts as a turret. */
 	turrets: number[];
-	/** Each seat's starting cell, where it also comes back. */
-	spawns: number[];
+	/** The map's four spawn cells, `1`–`4` in order. */
+	corners: number[];
 };

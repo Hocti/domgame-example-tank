@@ -80,7 +80,7 @@ function cellCost(s: TanksState, t: TankState, cell: number): number {
 	if (tile === Tile.rock)
 		return has(t, Weapon.drillAxe) || has(t, Weapon.claw) ? 4 : has(t, Weapon.heavy) ? 9 : CLOSED;
 	if (tile === Tile.water) return crossesWater(t) || ownsSkirt(t) ? 1.5 : CLOSED;
-	if (tile === Tile.mud) return tire.mudProof ? 1.5 : 4;
+	if (tile === Tile.mud) return 1 / tire.mud + 0.5;
 	if (tile === Tile.zap) return 3;
 	if (tile === Tile.ice || isBelt(tile)) return 1.5;
 	if (tile === Tile.rail) return 2;

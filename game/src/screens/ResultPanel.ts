@@ -38,6 +38,11 @@ export class ResultPanel extends AnimPanel {
 
 	private next = () => nav.toGame(campaignConfig(this.config.stage! + 1));
 
+	private backLabel(): string {
+		const from = nav.matchOrigin().kind;
+		return from === 'versus' ? t('Change setup') : from === 'editor' ? t('Back to the editor') : t('Stage select');
+	}
+
 	render() {
 		const stage = this.config.stage;
 		const hasNext = stage !== undefined && this.won() && stage + 1 < STAGES.length;
@@ -63,24 +68,16 @@ export class ResultPanel extends AnimPanel {
 								>${p.team === this.state.winner ? '🏆 ' : ''}${seatLabel(this.config, i)}</span
 							>
 							<span
-								>${this.state.tanks[i]!.kills === best && best > 0 ? '⭐ ' : ''}💥 ${this.state.tanks[i]!.kills} · 🪙
-								${this.state.tanks[i]!.money}</span
+								>${this.state.tanks[i]!.kills === best && best > 0 ? '⭐ ' : ''}💥
+								${this.state.tanks[i]!.kills} · 🪙 ${this.state.tanks[i]!.money}</span
 							>
 						</div>`
 				)}
 			</div>
 			<app-list class="inline-flex w-[20rem] flex-col text-[1.4rem]">
 				${hasNext ? html`<app-btn name="next" @callback=${this.next}>${t('Next stage')}</app-btn>` : ''}
-				<app-btn name="again" @callback=${this.again}
-					>${stage === undefined ? t('Rematch') : t('Retry')}</app-btn
-				>
-				${
-					stage === undefined
-						? html`<app-btn name="setup" @callback=${() => nav.toVersus()}>${t('Change setup')}</app-btn>`
-						: html`<app-btn name="stages" @callback=${() => nav.toCampaign()}
-								>${t('Stage select')}</app-btn
-							>`
-				}
+				<app-btn name="again" @callback=${this.again}>${this.config.solo ? t('Retry') : t('Rematch')}</app-btn>
+				<app-btn name="back" @callback=${() => nav.toOrigin()}>${this.backLabel()}</app-btn>
 				<app-btn name="menu" @callback=${() => nav.toMenu()}>${t('Quit to menu')}</app-btn>
 			</app-list>
 		</div>`;

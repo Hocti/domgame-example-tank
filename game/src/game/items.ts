@@ -32,17 +32,7 @@ export const Weapon = {
 } as const;
 
 export type WeaponKind =
-	| 'shell'
-	| 'beam'
-	| 'flame'
-	| 'rail'
-	| 'melee'
-	| 'drill'
-	| 'claw'
-	| 'bomb'
-	| 'mine'
-	| 'mortar'
-	| 'aurora';
+	'shell' | 'beam' | 'flame' | 'rail' | 'melee' | 'drill' | 'claw' | 'bomb' | 'mine' | 'mortar' | 'aurora';
 
 export type WeaponDef = {
 	emoji: string;
@@ -456,7 +446,7 @@ export const CHARGED_SHOTS: readonly {
  */
 export type Steering = 'tank' | 'direct';
 /** What the dash button does on this tyre. */
-export type DashKind = 'lunge' | 'nitro' | 'step' | 'hop' | 'boost' | 'charge';
+export type DashKind = 'lunge' | 'nitro' | 'hop' | 'boost' | 'charge';
 
 export type TireDef = {
 	emoji: string;
@@ -469,8 +459,10 @@ export type TireDef = {
 	/** Speed gained per frame; 0 = full speed at once. */
 	accel: number;
 	water: boolean;
-	/** Mud does not slow it. */
-	mudProof: boolean;
+	/** Share of its speed it keeps in mud. */
+	mud: number;
+	/** Share of every hit that gets through the hull. */
+	armor: number;
 	/** Damage per frame to every enemy it drives through. */
 	ram: number;
 	dash: DashKind;
@@ -478,25 +470,42 @@ export type TireDef = {
 	price: number;
 };
 
-export const Tire = { treads: 0, racing: 1, omni: 2, legs: 3, hover: 4, spiked: 5 } as const;
+export const Tire = { wheels: 0, treads: 1, racing: 2, legs: 3, hover: 4, spiked: 5 } as const;
+
+const tyre = { turn: 0, accel: 0, water: false, mud: 0.4, armor: 1, ram: 0 } as const;
 
 export const TIRES: readonly TireDef[] = [
 	{
-		emoji: '⚙️',
-		name: t2('Treads'),
-		help: t2('Left and right turn the tank. Dash: a lunge two cells forward.'),
-		steering: 'tank',
+		...tyre,
+		emoji: '🛞',
+		name: t2('Wheels'),
+		help: t2(
+			'Four round wheels: drive straight in any direction. Dash: a lunge two cells the way you are driving.'
+		),
+		steering: 'direct',
 		speed: 0.055,
-		turn: 4,
-		accel: 0,
-		water: false,
-		mudProof: false,
-		ram: 0,
 		dash: 'lunge',
 		dashCd: 120,
 		price: 0,
 	},
 	{
+		...tyre,
+		emoji: '⚙️',
+		name: t2('Treads'),
+		help: t2(
+			'Armoured: every hit does a quarter less, and mud only slows it to 80%. Left and right turn the tank. Dash: a lunge two cells forward.'
+		),
+		steering: 'tank',
+		speed: 0.055,
+		turn: 4,
+		mud: 0.8,
+		armor: 0.75,
+		dash: 'lunge',
+		dashCd: 120,
+		price: 40,
+	},
+	{
+		...tyre,
 		emoji: '🏎️',
 		name: t2('Racing tyres'),
 		help: t2('Turns slowly, builds up to a very high speed in a straight line. Dash: nitro.'),
@@ -504,68 +513,43 @@ export const TIRES: readonly TireDef[] = [
 		speed: 0.11,
 		turn: 1.6,
 		accel: 0.0025,
-		water: false,
-		mudProof: false,
-		ram: 0,
 		dash: 'nitro',
 		dashCd: 240,
 		price: 45,
 	},
 	{
-		emoji: '🛼',
-		name: t2('Omni wheels'),
-		help: t2('No turning: drive straight in any direction, sideways included. Dash: a quick sidestep.'),
-		steering: 'direct',
-		speed: 0.05,
-		turn: 0,
-		accel: 0,
-		water: false,
-		mudProof: false,
-		ram: 0,
-		dash: 'step',
-		dashCd: 70,
-		price: 40,
-	},
-	{
+		...tyre,
 		emoji: '🦘',
 		name: t2('Spring legs'),
 		help: t2('Slow on foot. Dash: jump two cells, over anything, if the landing spot is clear.'),
 		steering: 'direct',
 		speed: 0.042,
-		turn: 0,
-		accel: 0,
-		water: false,
-		mudProof: false,
-		ram: 0,
 		dash: 'hop',
 		dashCd: 150,
 		price: 45,
 	},
 	{
+		...tyre,
 		emoji: '🛸',
 		name: t2('Hover skirt'),
 		help: t2('Drifts like on ice, but crosses water and mud. Dash: a burst of thrust.'),
 		steering: 'direct',
 		speed: 0.065,
-		turn: 0,
 		accel: 0.0035,
 		water: true,
-		mudProof: true,
-		ram: 0,
+		mud: 1,
 		dash: 'boost',
 		dashCd: 150,
 		price: 50,
 	},
 	{
+		...tyre,
 		emoji: '🦔',
 		name: t2('Spiked treads'),
-		help: t2('Run enemies over to hurt them. Dash: a ramming charge.'),
+		help: t2('Run enemies over to hurt them. Left and right turn the tank. Dash: a ramming charge.'),
 		steering: 'tank',
 		speed: 0.05,
 		turn: 3.5,
-		accel: 0,
-		water: false,
-		mudProof: false,
 		ram: 0.5,
 		dash: 'charge',
 		dashCd: 180,
@@ -579,8 +563,6 @@ export const LUNGE_SPEED = 0.2;
 export const LUNGE_FRAMES = 10;
 export const NITRO_FRAMES = 70;
 export const NITRO_BOOST = 1.7;
-export const STEP_SPEED = 0.19;
-export const STEP_FRAMES = 8;
 export const HOP_CELLS = 2;
 export const HOP_FRAMES = 26;
 export const BOOST_SPEED = 0.17;
@@ -644,7 +626,7 @@ export function weaponItem(w: number): number {
 	return BASIC_ITEMS.length + w - 1;
 }
 
-/** The item that grants tyre `k` (there is none for the treads). */
+/** The item that grants tyre `k` (there is none for the wheels every tank starts on). */
 export function tireItem(k: number): number {
 	return BASIC_ITEMS.length + WEAPON_COUNT - 1 + k - 1;
 }
@@ -654,3 +636,26 @@ export const ITEMS: readonly ItemDef[] = [
 	...WEAPONS.slice(1).map((w, k) => ({ emoji: w.emoji, name: w.name, help: w.help, price: w.price, weapon: k + 1 })),
 	...TIRES.slice(1).map((r, k) => ({ emoji: r.emoji, name: r.name, help: r.help, price: r.price, tire: k + 1 })),
 ];
+
+/**
+ * A name for each item that stays the same when gear is added or removed. A saved level stores
+ * these, because an item's number is only its place in `ITEMS`.
+ */
+const ITEM_KEYS: readonly string[] = [
+	...Object.keys(Item),
+	...Object.keys(Weapon)
+		.slice(1)
+		.map((k) => `w.${k}`),
+	...Object.keys(Tire)
+		.slice(1)
+		.map((k) => `t.${k}`),
+];
+
+export function itemKey(item: number): string {
+	return item > Item.none ? (ITEM_KEYS[item] ?? '') : '';
+}
+
+/** `Item.none` for a key this build does not know. */
+export function itemOfKey(key: string): number {
+	return Math.max(Item.none, ITEM_KEYS.indexOf(key));
+}

@@ -66,7 +66,6 @@ export const BELT_SPEED = 0.03;
 export const ICE_GRIP = 0.004;
 /** A tank on ice never moves slower than this: it cannot stop. */
 export const ICE_MIN_SPEED = 0.03;
-export const MUD_SLOW = 0.35;
 export const LAVA_IGNITE_FRAMES = 50;
 export const BURN_FRAMES = 150;
 export const BURN_DAMAGE = 0.15;

@@ -104,7 +104,8 @@ export class GameScreen extends AnimScreen {
 		this.humans = this.config.players.flatMap((p, i) => (p.cpu ? [] : [i]));
 		this.touchSeat = touchControlsOn()
 			? this.config.players.findIndex(
-					(p) => !p.cpu && (p.controllerIndex === ControllerId.VIRTUAL || p.controllerIndex === ANY_CONTROLLER)
+					(p) =>
+						!p.cpu && (p.controllerIndex === ControllerId.VIRTUAL || p.controllerIndex === ANY_CONTROLLER)
 				)
 			: -1;
 		super.connectedCallback();
@@ -194,7 +195,10 @@ export class GameScreen extends AnimScreen {
 
 	/** The red edge of the screen that says "you were hit". */
 	private glow(strength: number, ms: number): void {
-		this.querySelector('.hurt')?.animate([{ opacity: strength }, { opacity: 0 }], { duration: ms, easing: 'ease-out' });
+		this.querySelector('.hurt')?.animate([{ opacity: strength }, { opacity: 0 }], {
+			duration: ms,
+			easing: 'ease-out',
+		});
 	}
 
 	protected updated(): void {
@@ -306,7 +310,7 @@ export class GameScreen extends AnimScreen {
 			s.overtime,
 			...s.tanks.map(
 				(k) =>
-					`${k.alive}${k.lives}|${Math.ceil(k.respawn / FPS)}|${Math.ceil(k.hp)}/${k.maxHp}|${Math.round(k.mp / 2)}/${k.maxMp}|${k.money}|${k.kills}|${Math.ceil(k.sp)}|${k.burn > 0}|${k.weapons}|${k.weapon}|${k.cannonLv}|${Math.ceil(k.ammo[k.weapon] ?? 0)}|${k.tires}|${k.tire}|${k.dashCd > 0}|${k.carrying}`
+					`${k.alive}${k.reserve}${k.lives}|${Math.ceil(k.respawn / FPS)}|${Math.ceil(k.hp)}/${k.maxHp}|${Math.round(k.mp / 2)}/${k.maxMp}|${k.money}|${k.kills}|${Math.ceil(k.sp)}|${k.burn > 0}|${k.weapons}|${k.weapon}|${k.cannonLv}|${Math.ceil(k.ammo[k.weapon] ?? 0)}|${k.tires}|${k.tire}|${k.dashCd > 0}|${k.carrying}`
 			),
 		].join(';');
 		if (key === this.hudKey) return;
@@ -320,6 +324,18 @@ export class GameScreen extends AnimScreen {
 		return Math.max(0, limit - Math.max(0, Math.floor((this.game.fullState.tick - READY_FRAMES) / FPS)));
 	}
 
+	/**
+	 * Which tanks get a card on each side. A free-for-all has a card per corner; against a line-up
+	 * of enemies the player is on the left, the enemies now on the field on the right, and the
+	 * ones still to come are a number.
+	 */
+	private cardSeats(): { left: number[]; right: number[]; waiting: number } {
+		const tanks = this.game.fullState.tanks;
+		if (!this.config.solo) return { left: [0, 3], right: [2, 1], waiting: 0 };
+		const field = tanks.flatMap((k, i) => (i > 0 && k.alive ? [i] : []));
+		return { left: [0], right: field.slice(0, 3), waiting: tanks.filter((k) => k.reserve).length };
+	}
+
 	private renderCard(i: number) {
 		const tank: TankState | undefined = this.game.fullState.tanks[i];
 		const p = this.config.players[i];
@@ -328,7 +344,7 @@ export class GameScreen extends AnimScreen {
 		const lives = livesOf(this.game.fullConst);
 		const owned = Array.from({ length: WEAPON_COUNT }, (_, w) => w).filter((w) => tank.weapons & (1 << w));
 		const tires = Array.from({ length: TIRE_COUNT }, (_, k) => k).filter((k) => tank.tires & (1 << k));
-		const out = !tank.alive && tank.respawn === 0;
+		const out = !tank.alive && tank.respawn === 0 && !tank.reserve;
 		// The touch player's weapons and tyres are on the touch controls, where a tap picks them.
 		const kit = i !== this.touchSeat;
 		const bar = (value: number, max: number, cls: string, h: string) =>
@@ -346,7 +362,10 @@ export class GameScreen extends AnimScreen {
 				<span>💥${tank.kills}</span>
 			</div>
 			${bar(tank.hp, tank.maxHp, 'bg-emerald-400', 'h-2.5')}
-			<div class="flex gap-1">${bar(tank.mp, tank.maxMp, 'bg-sky-400', 'h-1.5 flex-1')} ${bar(tank.sp, BASE_SP, 'bg-orange-400', 'h-1.5 w-1/4')}</div>
+			<div class="flex gap-1">
+				${bar(tank.mp, tank.maxMp, 'bg-sky-400', 'h-1.5 flex-1')}
+				${bar(tank.sp, BASE_SP, 'bg-orange-400', 'h-1.5 w-1/4')}
+			</div>
 			${
 				kit
 					? html`<div
@@ -381,7 +400,11 @@ export class GameScreen extends AnimScreen {
 							${t('Back in {{n}}', { n: Math.ceil(tank.respawn / FPS) })}
 						</div>`
 					: out
-						? html`<div class="absolute inset-0 grid place-items-center text-[1.6rem] font-black text-red-400">💀</div>`
+						? html`<div
+								class="absolute inset-0 grid place-items-center text-[1.6rem] font-black text-red-400"
+							>
+								💀
+							</div>`
 						: ''
 			}
 		</div>`;
@@ -407,11 +430,10 @@ export class GameScreen extends AnimScreen {
 		const s = this.game.fullState;
 		const left = this.secondsLeft();
 		const count = Math.ceil(s.phaseTimer / FPS);
-		const map = getRecipe(this.config.mapId);
+		const name = this.config.level ? this.config.level.name : t(getRecipe(this.config.mapId).name);
 		const heading =
-			this.config.stage === undefined
-				? t(map.name)
-				: `${t('Stage {{n}}', { n: this.config.stage + 1 })} · ${t(map.name)}`;
+			this.config.stage === undefined ? name : `${t('Stage {{n}}', { n: this.config.stage + 1 })} · ${name}`;
+		const cards = this.cardSeats();
 		const clock = s.overtime
 			? t('Sudden death!')
 			: left >= 0
@@ -421,7 +443,7 @@ export class GameScreen extends AnimScreen {
 			<div class="canvas-host absolute inset-x-0 bottom-0 top-[6.4rem] touch-none"></div>
 			<div class="hurt pointer-events-none absolute inset-0 opacity-0" style="background:${HURT_GLOW}"></div>
 			<div class="pointer-events-none absolute inset-x-2 top-2 flex items-start justify-between gap-2">
-				<div class="flex gap-2">${this.renderCard(0)} ${this.renderCard(3)}</div>
+				<div class="flex gap-2">${cards.left.map((i) => this.renderCard(i))}</div>
 				<div class="flex flex-col items-center gap-1">
 					<button
 						type="button"
@@ -439,7 +461,20 @@ export class GameScreen extends AnimScreen {
 						<span class="truncate text-[0.8rem] font-bold text-white/60">${heading}</span>
 					</div>
 				</div>
-				<div class="flex gap-2">${this.renderCard(2)} ${this.renderCard(1)}</div>
+				<div class="flex items-start gap-2">
+					${
+						cards.waiting
+							? html`<div
+									class="rounded-lg border-2 border-white/25 bg-black/60 px-2 py-1 text-center text-[0.8rem] font-bold leading-tight"
+									title=${t('Enemies still to come')}
+								>
+									<div class="text-[1.4rem] leading-none">🤖</div>
+									+${cards.waiting}
+								</div>`
+							: ''
+					}
+					${cards.right.map((i) => this.renderCard(i))}
+				</div>
 			</div>
 			<div class="touch-host pointer-events-none absolute inset-0"></div>
 			${

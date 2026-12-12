@@ -182,15 +182,53 @@ export function getRecipe(id: string): Recipe {
 	return recipe;
 }
 
-export type Stage = { mapId: string; cpus: readonly number[]; timeLimitSec: number };
+/** One enemy of a campaign stage or of a drawn level. */
+export type Foe = {
+	/** CPU level, 1..3. */
+	level: number;
+	hp: number;
+	/** How many enemies must be destroyed before this one rolls out; 0 = there from the start. */
+	after: number;
+};
 
-/** The campaign: beat every CPU on a map to unlock the next. `cpus` are CPU levels (1..3). */
+export type Stage = { mapId: string; foes: readonly Foe[]; timeLimitSec: number };
+
+const foe = (level: number, hp: number, after = 0): Foe => ({ level, hp, after });
+
+/**
+ * The campaign: destroy every enemy on a map to unlock the next. A stage opens with a few
+ * enemies that fall quickly; tougher ones roll out as they do. At most three start on the field.
+ * **tuning**
+ */
 export const STAGES: readonly Stage[] = [
-	{ mapId: 'meadow', cpus: [1], timeLimitSec: 0 },
-	{ mapId: 'ruins', cpus: [1, 1], timeLimitSec: 0 },
-	{ mapId: 'river', cpus: [2, 2], timeLimitSec: 0 },
-	{ mapId: 'factory', cpus: [2, 2], timeLimitSec: 0 },
-	{ mapId: 'swamp', cpus: [2, 2, 2], timeLimitSec: 0 },
-	{ mapId: 'fortress', cpus: [2, 2, 3], timeLimitSec: 0 },
-	{ mapId: 'inferno', cpus: [3, 3, 3], timeLimitSec: 0 },
+	{ mapId: 'meadow', foes: [foe(1, 20), foe(1, 20), foe(1, 40, 1)], timeLimitSec: 0 },
+	{ mapId: 'ruins', foes: [foe(1, 25), foe(1, 25), foe(2, 40, 1), foe(2, 60, 2)], timeLimitSec: 0 },
+	{ mapId: 'river', foes: [foe(1, 20), foe(1, 20), foe(1, 20), foe(2, 50, 2), foe(2, 70, 3)], timeLimitSec: 0 },
+	{ mapId: 'factory', foes: [foe(1, 25), foe(1, 25), foe(2, 25), foe(2, 60, 2), foe(3, 80, 3)], timeLimitSec: 0 },
+	{ mapId: 'swamp', foes: [foe(1, 25), foe(2, 25), foe(2, 25), foe(2, 50, 1), foe(3, 90, 3)], timeLimitSec: 0 },
+	{
+		mapId: 'fortress',
+		foes: [foe(2, 25), foe(2, 25), foe(2, 25), foe(2, 50, 2), foe(3, 70, 3), foe(3, 110, 4)],
+		timeLimitSec: 0,
+	},
+	{
+		mapId: 'inferno',
+		foes: [foe(2, 30), foe(2, 30), foe(3, 30), foe(3, 60, 1), foe(3, 80, 2), foe(3, 150, 4)],
+		timeLimitSec: 0,
+	},
+];
+
+/**
+ * Ready-made enemy line-ups a drawn level picks from. The names are a selector's values, so they
+ * hold no comma — in any language.
+ */
+export const FOE_PRESETS: readonly { name: string; foes: readonly Foe[] }[] = [
+	{ name: t2('2 weak'), foes: [foe(1, 20), foe(1, 20)] },
+	{ name: t2('3 weak + 1 tough'), foes: [foe(1, 25), foe(1, 25), foe(1, 25), foe(2, 70, 2)] },
+	{ name: t2('5 in waves'), foes: [foe(2, 25), foe(2, 25), foe(2, 40, 1), foe(2, 60, 2), foe(3, 90, 3)] },
+	{
+		name: t2('6 in waves + a boss'),
+		foes: [foe(2, 30), foe(2, 30), foe(2, 30), foe(2, 50, 1), foe(3, 60, 2), foe(3, 80, 3), foe(3, 160, 5)],
+	},
+	{ name: t2('1 boss'), foes: [foe(3, 220)] },
 ];

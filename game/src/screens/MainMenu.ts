@@ -44,7 +44,7 @@ export class MainMenu extends AnimScreen {
 			<app-list class="block w-[26rem] text-[1.5rem]">
 				<app-btn
 					name="campaign"
-					help=${t2('Fight the CPU tanks, one stage after another.')}
+					help=${t2('Fight the CPU tanks, one stage after another — or play the levels you drew.')}
 					@callback=${() => nav.toCampaign()}
 					>${t('Campaign')}</app-btn
 				>
@@ -54,13 +54,19 @@ export class MainMenu extends AnimScreen {
 					@callback=${() => nav.toVersus()}
 					>${t('Versus')}</app-btn
 				>
+				<app-btn name="editor" help=${t2('Draw your own levels.')} @callback=${() => nav.toLevels()}
+					>${t('Level editor')}</app-btn
+				>
 				<app-btn
 					name="howto"
 					help=${t2('Controls, terrain, tools and items.')}
 					@callback=${() => nav.openHowTo()}
 					>${t('How to play')}</app-btn
 				>
-				<app-btn name="settings" help=${t2('Language, sound and controls.')} @callback=${() => nav.openSettings()}
+				<app-btn
+					name="settings"
+					help=${t2('Language, sound and controls.')}
+					@callback=${() => nav.openSettings()}
 					>${t('Settings')}</app-btn
 				>
 				${canQuitApp() ? html`<app-btn name="exit" @callback=${this.exit}>${t('Exit')}</app-btn>` : ''}

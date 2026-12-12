@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { TIRES, Tire, Weapon } from '../src/game/items';
 import { Tile } from '../src/game/types';
-import { FORWARD, RIGHT, fit, human, place, run, startGame } from './helpers';
+import { EAST, RIGHT, fit, human, place, run, startGame } from './helpers';
 
 const fire = { fire: true } as const;
 
@@ -52,26 +52,26 @@ describe('a tool is drawn for one blow on a block', () => {
 describe('the hover skirt goes on at the water', () => {
 	const river = ['1.~~..2', '.......', '3.....4'];
 
-	it('puts the skirt on when driving into water, and the treads back on across it', () => {
+	it('puts the skirt on when driving into water, and the wheels back on across it', () => {
 		const game = startGame(river, [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
 		t.tires |= 1 << Tire.hover;
 		place(t, 1.5, 0.5, RIGHT);
-		run(game, 20, FORWARD);
+		run(game, 20, EAST);
 		expect(t.tire).toBe(Tire.hover);
 		expect(t.y).toBe(0.5);
-		run(game, 140, FORWARD);
+		run(game, 140, EAST);
 		expect(t.x).toBeGreaterThan(4.4);
 		run(game, 20);
-		expect(t.tire).toBe(Tire.treads);
+		expect(t.tire).toBe(Tire.wheels);
 	});
 
 	it('stops at the bank without a skirt', () => {
 		const game = startGame(river, [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
 		place(t, 1.5, 0.5, RIGHT);
-		run(game, 60, FORWARD);
-		expect(t.tire).toBe(Tire.treads);
+		run(game, 60, EAST);
+		expect(t.tire).toBe(Tire.wheels);
 		expect(t.x).toBeLessThan(2);
 	});
 
@@ -100,12 +100,12 @@ describe('picking directly', () => {
 	it('puts on the tyre named by tirePick, but never one that sinks', () => {
 		const game = startGame(['1~..', '....', '3..4'], [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
-		t.tires |= (1 << Tire.omni) | (1 << Tire.hover);
-		run(game, 1, { tirePick: Tire.omni });
-		expect(t.tire).toBe(Tire.omni);
+		t.tires |= (1 << Tire.treads) | (1 << Tire.hover);
+		run(game, 1, { tirePick: Tire.treads });
+		expect(t.tire).toBe(Tire.treads);
 		fit(t, Tire.hover);
 		place(t, 1.5, 0.5);
-		run(game, 1, { tirePick: Tire.treads });
+		run(game, 1, { tirePick: Tire.wheels });
 		expect(TIRES[t.tire]!.water).toBe(true);
 	});
 });

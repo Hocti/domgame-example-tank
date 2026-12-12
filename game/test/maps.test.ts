@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { generateMap } from '../src/game/mapgen';
 import { RECIPES, STAGES, getRecipe } from '../src/game/maps';
 import { ITEMS, Item } from '../src/game/items';
+import { BASE_HP } from '../src/game/constants';
 import { buildConst, buildState } from '../src/game/TanksGame';
 import { Tile } from '../src/game/types';
 import { wallBetween } from '../src/game/world';
@@ -78,11 +79,17 @@ describe.each(cases)('map %s, seed %s', (mapId, seed) => {
 });
 
 describe('campaign', () => {
-	it('names a real map for every stage, never more than three CPUs, and grows more dangerous', () => {
+	it('names a real map for every stage, opens with at most three weak enemies, and grows more dangerous', () => {
 		for (const stage of STAGES) {
 			expect(getRecipe(stage.mapId)).toBeDefined();
-			expect(stage.cpus.length).toBeGreaterThan(0);
-			expect(stage.cpus.length).toBeLessThanOrEqual(3);
+			const starters = stage.foes.filter((f) => f.after === 0);
+			expect(starters.length).toBeGreaterThan(0);
+			expect(starters.length).toBeLessThanOrEqual(3);
+			for (const f of starters) expect(f.hp).toBeLessThanOrEqual(BASE_HP * 0.4);
+			const last = stage.foes[stage.foes.length - 1]!;
+			expect(last.after).toBeGreaterThan(0);
+			expect(last.hp).toBeGreaterThan(starters[0]!.hp);
+			expect(last.after).toBeLessThan(stage.foes.length);
 		}
 		const turrets = STAGES.map((stage) => getRecipe(stage.mapId).turrets);
 		expect(turrets[0]).toBe(0);

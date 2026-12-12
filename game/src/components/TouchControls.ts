@@ -1,10 +1,11 @@
 // On-screen controls for a touch screen. They hold a `TankInput` that the match reads alongside
 // every controller's (`adaptInputs`' `touch`), already quantised.
 //
-// Left thumb: a stick for the tyres that go where the stick points; for tank-steered tyres, a
-// throttle slider and two turn buttons, so driving straight never fights the steering. Right
-// thumb: an aim stick that turns the turret and fires once pushed, a fire button for shooting
-// where the turret points, and dash. Weapons and tyres are picked by tapping their icons.
+// Left thumb: one stick, whatever the tyre. Wheels go where it points; a tank-steered tyre reads
+// it as throttle (up / down) and steering (left / right, faster the further it is pushed), and
+// the ring shows turn arrows while such a tyre is on. Right thumb: an aim stick that turns the
+// turret and fires once pushed, a fire button for shooting where the turret points, and dash.
+// Weapons and tyres are picked by tapping their icons.
 //
 // Each control captures its own pointer, so any number of fingers work at once. Positions are
 // read against the control's own on-screen rect, which already includes the UI root's scale.
@@ -24,7 +25,16 @@ type Steering = 'tank' | 'direct';
 /** Where a finger is on a stick, −1..1 on each axis. */
 type Knob = { x: number; y: number };
 
+/** A sign on a stick's ring, placed by its direction from the middle. */
+type Mark = { x: number; y: number; text: string };
+
 const STICK_TRAVEL = 0.42;
+const TURN_MARKS: readonly Mark[] = [
+	{ x: -1, y: 0, text: '⟲' },
+	{ x: 1, y: 0, text: '⟳' },
+	{ x: 0, y: -1, text: '▲' },
+	{ x: 0, y: 1, text: '▼' },
+];
 
 function el(tag: string, css: string, text = ''): HTMLElement {
 	const e = document.createElement(tag);
@@ -38,8 +48,6 @@ export class TouchControls extends HTMLElement {
 
 	private move: Knob = { x: 0, y: 0 };
 	private aim: Knob = { x: 0, y: 0 };
-	private throttle = 0;
-	private turn = 0;
 	private firing = false;
 	private dashing = false;
 	private weaponPick = -1;
@@ -68,7 +76,7 @@ export class TouchControls extends HTMLElement {
 
 	/** This frame's input. A tapped weapon or tyre is reported once. */
 	sample(): TankInput {
-		const stick = this.steering === 'tank' ? { mx: this.turn * 4, my: Math.round(this.throttle * 4) } : stickAxes(this.move.x, this.move.y);
+		const stick = stickAxes(this.move.x, this.move.y);
 		const aim = aimHeading(this.aim.x, this.aim.y);
 		const out: TankInput = {
 			...IDLE_INPUT,
@@ -84,17 +92,15 @@ export class TouchControls extends HTMLElement {
 		return out;
 	}
 
-	/** Follow the tank this screen drives: its steering decides the left thumb, its kit the icons. */
+	/** Follow the tank this screen drives: its steering decides the marks on the left stick, its kit the icons. */
 	sync(t: TankState, steering: Steering): void {
-		const want: Steering = settings.get().touch.steering === 'stick' ? 'direct' : steering;
-		if (want !== this.steering) {
-			this.steering = want;
+		if (steering !== this.steering) {
+			this.steering = steering;
 			this.release();
-			// A fresh zone, so the listeners of the shape it replaces go with it.
+			// A fresh zone, so the listeners of the stick it replaces go with it.
 			const zone = el('div', 'position:absolute;inset:0');
 			this.left.replaceChildren(zone);
-			if (want === 'tank') this.buildTankDrive(zone);
-			else this.buildStick(zone, this.move, '🕹️');
+			this.buildStick(zone, this.move, steering === 'tank' ? '⇕' : '🕹️', steering === 'tank' ? TURN_MARKS : []);
 		}
 		const kit = `${t.weapons}|${t.weapon}|${t.tires}|${t.tire}|${t.alive}|${t.cannonLv}|${Math.ceil(t.ammo[t.weapon] ?? 0)}`;
 		if (kit !== this.shownKit) {
@@ -103,17 +109,19 @@ export class TouchControls extends HTMLElement {
 		}
 	}
 
-	/** Let go of everything — on pause, and when the left thumb changes shape under a finger. */
+	/** Let go of everything — on pause, and when the left stick changes meaning under a finger. */
 	release(): void {
 		this.move.x = this.move.y = this.aim.x = this.aim.y = 0;
-		this.throttle = this.turn = 0;
 		this.firing = this.dashing = false;
 	}
 
 	//controls======================================================================
 
-	/** A floating stick: it appears where the thumb lands inside `zone` and follows it from there. */
-	private buildStick(zone: HTMLElement, knob: Knob, icon: string): void {
+	/**
+	 * A floating stick: it appears where the thumb lands inside `zone` and follows it from there.
+	 * `marks` are drawn on the ring, to say what each direction does.
+	 */
+	private buildStick(zone: HTMLElement, knob: Knob, icon: string, marks: readonly Mark[] = []): void {
 		const base = el(
 			'div',
 			'position:absolute;left:28%;bottom:22%;width:11em;height:11em;margin:-5.5em;border-radius:50%;' +
@@ -123,7 +131,17 @@ export class TouchControls extends HTMLElement {
 			'div',
 			'width:4.8em;height:4.8em;border-radius:50%;background:rgba(255,255,255,.55);display:grid;place-items:center'
 		);
-		nub.appendChild(el('span', 'font-size:2em;line-height:1', icon));
+		nub.appendChild(el('span', 'font-size:2em;line-height:1;color:#10141c', icon));
+		for (const m of marks) {
+			base.appendChild(
+				el(
+					'span',
+					`position:absolute;left:${50 + m.x * 38}%;top:${50 + m.y * 38}%;transform:translate(-50%,-50%);` +
+						'font-size:1.9em;line-height:1;font-weight:900;color:rgba(255,255,255,.8)',
+					m.text
+				)
+			);
+		}
 		base.appendChild(nub);
 		zone.appendChild(base);
 		const rest = { left: base.style.left, bottom: base.style.bottom };
@@ -166,51 +184,6 @@ export class TouchControls extends HTMLElement {
 		};
 		zone.addEventListener('pointerup', up);
 		zone.addEventListener('pointercancel', up);
-	}
-
-	/** Tank steering: a throttle slider that springs back to a stop, and two turn buttons. */
-	private buildTankDrive(zone: HTMLElement): void {
-		const track = el(
-			'div',
-			'position:absolute;left:6%;bottom:8%;width:6.5em;height:21em;border-radius:3.25em;' +
-				'background:rgba(255,255,255,.08);border:.2em solid rgba(255,255,255,.35)'
-		);
-		const thumb = el(
-			'div',
-			'position:absolute;left:50%;top:50%;width:5.6em;height:5.6em;margin:-2.8em;border-radius:50%;' +
-				'background:rgba(255,255,255,.55);display:grid;place-items:center'
-		);
-		thumb.appendChild(el('span', 'font-size:2.2em;line-height:1;color:#10141c', '⇕'));
-		track.appendChild(thumb);
-		let held = -1;
-		const set = (clientY: number): void => {
-			const r = track.getBoundingClientRect();
-			const v = (clientY - (r.top + r.height / 2)) / (r.height / 2 - r.width / 2);
-			this.throttle = Math.abs(v) < 0.12 ? 0 : Math.max(-1, Math.min(1, v));
-			thumb.style.transform = `translateY(${this.throttle * 7.7}em)`;
-		};
-		track.addEventListener('pointerdown', (e) => {
-			held = e.pointerId;
-			track.setPointerCapture(e.pointerId);
-			set(e.clientY);
-			e.preventDefault();
-		});
-		track.addEventListener('pointermove', (e) => {
-			if (e.pointerId === held) set(e.clientY);
-		});
-		const up = (e: PointerEvent): void => {
-			if (e.pointerId !== held) return;
-			held = -1;
-			this.throttle = 0;
-			thumb.style.transform = '';
-		};
-		track.addEventListener('pointerup', up);
-		track.addEventListener('pointercancel', up);
-
-		const turns = el('div', 'position:absolute;left:34%;bottom:12%;display:flex;gap:1.2em');
-		turns.append(this.holdButton('⟲', (on) => (this.turn = on ? -1 : this.turn === -1 ? 0 : this.turn)));
-		turns.append(this.holdButton('⟳', (on) => (this.turn = on ? 1 : this.turn === 1 ? 0 : this.turn)));
-		zone.append(track, turns);
 	}
 
 	private buildAim(): void {
@@ -276,7 +249,11 @@ export class TouchControls extends HTMLElement {
 				const tag = badge(k);
 				if (tag)
 					b.appendChild(
-						el('span', 'position:absolute;right:.15em;bottom:.05em;font-size:.9em;font-weight:900;color:#ffd43b', tag)
+						el(
+							'span',
+							'position:absolute;right:.15em;bottom:.05em;font-size:.9em;font-weight:900;color:#ffd43b',
+							tag
+						)
 					);
 				b.addEventListener('pointerdown', (e) => {
 					pick(k);
@@ -287,7 +264,14 @@ export class TouchControls extends HTMLElement {
 			return r;
 		};
 		this.kit.append(
-			row(TIRE_COUNT, t.tires, t.tire, (k) => TIRES[k]!.emoji, (k) => (this.tirePick = k), '#74c0fc'),
+			row(
+				TIRE_COUNT,
+				t.tires,
+				t.tire,
+				(k) => TIRES[k]!.emoji,
+				(k) => (this.tirePick = k),
+				'#74c0fc'
+			),
 			row(
 				WEAPON_COUNT,
 				t.weapons,
@@ -295,7 +279,8 @@ export class TouchControls extends HTMLElement {
 				(k) => WEAPONS[k]!.emoji,
 				(k) => (this.weaponPick = k),
 				'#ffd43b',
-				(k) => (k === Weapon.cannon ? '★'.repeat(t.cannonLv) : WEAPONS[k]!.ammo ? String(Math.ceil(t.ammo[k]!)) : '')
+				(k) =>
+					k === Weapon.cannon ? '★'.repeat(t.cannonLv) : WEAPONS[k]!.ammo ? String(Math.ceil(t.ammo[k]!)) : ''
 			)
 		);
 	}

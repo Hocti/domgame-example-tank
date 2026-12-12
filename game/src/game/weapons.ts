@@ -357,7 +357,8 @@ function drill(s: TanksState, c: TanksConst, i: number, w: number): void {
 	for (let j = 0; j < s.tanks.length; j++) {
 		const o = s.tanks[j]!;
 		if (!o.alive || o.air > 0 || teamOf(c, j) === teamOf(c, i)) continue;
-		if ((o.x - px) ** 2 + (o.y - py) ** 2 < MELEE_RADIUS * MELEE_RADIUS) hurtTank(s, j, def.damage, i, s.tick % 12 !== 0);
+		if ((o.x - px) ** 2 + (o.y - py) ** 2 < MELEE_RADIUS * MELEE_RADIUS)
+			hurtTank(s, j, def.damage, i, s.tick % 12 !== 0);
 	}
 }
 

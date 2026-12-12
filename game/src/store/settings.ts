@@ -19,8 +19,6 @@ export type GameSettings = {
 	touch: {
 		/** 'auto' shows the on-screen controls on a touch screen. */
 		mode: 'auto' | 'on' | 'off';
-		/** 'tyre': a throttle slider and turn buttons while a tank-steered tyre is on; 'stick': always a stick. */
-		steering: 'tyre' | 'stick';
 		/** Percent. */
 		size: number;
 		/** Percent. */
@@ -42,7 +40,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
 		seats: [{ kind: 'off' }, { kind: 'cpu', level: 2 }, { kind: 'cpu', level: 2 }, { kind: 'cpu', level: 2 }],
 	},
 	controls: { players: [-1, -1, -1, -1] },
-	touch: { mode: 'auto', steering: 'tyre', size: 100, opacity: 70 },
+	touch: { mode: 'auto', size: 100, opacity: 70 },
 	view: { zoom: 100 },
 };
 

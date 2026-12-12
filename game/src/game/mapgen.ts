@@ -6,7 +6,17 @@
 // ground carries coins of several sizes or a power-up, a block hides one, and the middle of each
 // mud pit — the hardest cell to reach — holds premium gear.
 import { Rng } from 'utils/rng';
-import { Item, MADE_WEAPONS, PREMIUM_WEAPONS, TIRE_COUNT, Tire, WEAPON_COUNT, Weapon, tireItem, weaponItem } from './items';
+import {
+	Item,
+	MADE_WEAPONS,
+	PREMIUM_WEAPONS,
+	TIRE_COUNT,
+	Tire,
+	WEAPON_COUNT,
+	Weapon,
+	tireItem,
+	weaponItem,
+} from './items';
 import type { MapDef, Recipe } from './maps';
 import { Wall } from './types';
 
@@ -314,7 +324,7 @@ function premium(rng: Rng): number {
 }
 
 /** What a cell holds. Never nothing, except where an item could never be reached or seen. */
-function loot(rng: Rng, ch: string, water: boolean): number {
+export function loot(rng: Rng, ch: string, water: boolean): number {
 	if (ch === 'T') return rng.chance(0.15) ? powerUp(rng, water) : coin(rng);
 	if (ch === 'B') return rng.chance(0.35) ? powerUp(rng, water) : coin(rng);
 	if (ch === 'R') return rng.chance(0.5) ? powerUp(rng, water) : rng.chance(0.5) ? Item.bag : Item.gem;

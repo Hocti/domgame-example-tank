@@ -17,7 +17,6 @@ type Option = { label: string; value: number };
 type Touch = GameSettings['touch'];
 
 const TOUCH_MODES: Touch['mode'][] = ['auto', 'on', 'off'];
-const STEERINGS: Touch['steering'][] = ['tyre', 'stick'];
 const SIZES = [80, 100, 120, 140];
 const OPACITIES = [40, 55, 70, 85, 100];
 const ZOOMS = [50, 75, 100, 125, 150, 200];
@@ -90,8 +89,6 @@ export class ControlsPanel extends AnimPanel {
 			auto: t('Auto'),
 			on: t('On'),
 			off: t('Off'),
-			tyre: t('Follow the tyre'),
-			stick: t('Always a stick'),
 		};
 		return labels[key] ?? key;
 	}
@@ -100,7 +97,6 @@ export class ControlsPanel extends AnimPanel {
 		settings.set({
 			touch: {
 				mode: TOUCH_MODES.find((m) => this.touchLabel(m) === this.valueOf('touch-mode')) ?? 'auto',
-				steering: STEERINGS.find((m) => this.touchLabel(m) === this.valueOf('touch-steering')) ?? 'tyre',
 				size: Number(this.valueOf('touch-size').replace('%', '')),
 				opacity: Number(this.valueOf('touch-opacity').replace('%', '')),
 			},
@@ -124,14 +120,14 @@ export class ControlsPanel extends AnimPanel {
 				${[0, 1, 2, 3].map((i) => {
 					const options = this.optionsFor(i);
 					return html`<app-select
-							dense
-							name=${`player-${i}`}
-							options=${options.map((o) => o.label).join(',')}
-							value=${options.find((o) => o.value === players[i])?.label ?? options[0]!.label}
-							help=${t2('Versus seats these players first, in this order. The rest stay CPU or empty.')}
-							@callback=${() => this.onPlayer(i)}
-							>${t('Player {{n}}', { n: i + 1 })}</app-select
-						>`;
+						dense
+						name=${`player-${i}`}
+						options=${options.map((o) => o.label).join(',')}
+						value=${options.find((o) => o.value === players[i])?.label ?? options[0]!.label}
+						help=${t2('Versus seats these players first, in this order. The rest stay CPU or empty.')}
+						@callback=${() => this.onPlayer(i)}
+						>${t('Player {{n}}', { n: i + 1 })}</app-select
+					>`;
 				})}
 				<div class="mt-2 text-[0.85rem] font-bold text-white/60">${t('Touch controls')}</div>
 				<app-select
@@ -145,16 +141,7 @@ export class ControlsPanel extends AnimPanel {
 				>
 				${
 					showTouch
-						? html`<app-select
-									dense
-									name="touch-steering"
-									options=${STEERINGS.map((m) => this.touchLabel(m)).join(',')}
-									value=${this.touchLabel(touch.steering)}
-									help=${t2('With treads: a throttle slider and turn buttons. Or always a stick.')}
-									@callback=${this.onTouch}
-									>${t('Left thumb')}</app-select
-								>
-								<app-select
+						? html` <app-select
 									dense
 									name="touch-size"
 									options=${pct(SIZES)}

@@ -4,5 +4,6 @@ import './List';
 import './Hori';
 import './Select';
 import './Alert';
+import './TextPrompt';
 import './Hud';
 import './TouchControls';

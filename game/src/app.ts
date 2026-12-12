@@ -6,7 +6,12 @@ import { createHud } from './components/Hud';
 import { controlHints } from './components/ControlHintBar';
 import type { MatchConfig } from './game/types';
 
+/** Where a match was set up — and so where "back" leads once it is over. */
+export type MatchOrigin =
+	{ kind: 'campaign' } | { kind: 'levels' } | { kind: 'versus' } | { kind: 'editor'; levelId: string };
+
 let uim: UIMaster;
+let origin: MatchOrigin = { kind: 'versus' };
 let mainTag = '';
 let mainChain: Promise<void> = Promise.resolve();
 
@@ -58,20 +63,43 @@ export const nav = {
 		controlHints.show();
 		setMain('app-mainmenu');
 	},
-	toCampaign(): void {
+	/** The stage list; `tab` 1 opens on the player's own levels. */
+	toCampaign(tab = 0): void {
 		uiMode(UIInputMode.single);
 		controlHints.show();
-		setMain('app-campaign');
+		setMain('app-campaign', { tab }, true);
 	},
 	toVersus(): void {
 		uiMode(UIInputMode.single);
 		controlHints.show();
 		setMain('app-versus');
 	},
-	toGame(config: MatchConfig): void {
+	/** The player's own levels, to draw and redraw. */
+	toLevels(): void {
+		uiMode(UIInputMode.single);
+		controlHints.show();
+		setMain('app-levels', {}, true);
+	},
+	toEditor(levelId: string): void {
+		uiMode(UIInputMode.single);
+		controlHints.show();
+		setMain('app-editor', { levelId }, true);
+	},
+	/** `from` says where the match was set up; a rematch leaves it out and keeps the last one. */
+	toGame(config: MatchConfig, from?: MatchOrigin): void {
+		if (from) origin = from;
 		uiMode(UIInputMode.multi);
 		controlHints.hide();
 		setMain('app-game', { config }, true);
+	},
+	matchOrigin(): MatchOrigin {
+		return origin;
+	},
+	/** Back to the screen the match was set up on. */
+	toOrigin(): void {
+		if (origin.kind === 'editor') nav.toEditor(origin.levelId);
+		else if (origin.kind === 'versus') nav.toVersus();
+		else nav.toCampaign(origin.kind === 'levels' ? 1 : 0);
 	},
 	openSettings(): void {
 		showPanel('app-settings');

@@ -1,8 +1,8 @@
 # tanks — a private game that is its own mono repo
 
 A grid-arena tank battler for 1–4 players, modelled on Bomberman and on the owner's 2004 design
-("TANK WAR"): **no cell of a map is empty**. Every arena is generated from a recipe and the match
-seed: clumps of trees, brick walls and rock (at most half the map), hazards (mud, electric strips,
+("TANK WAR"): **no cell of a map is empty**. An arena is either drawn in the level editor or generated
+from a recipe and the match seed: clumps of trees, brick walls and rock (at most half the map), hazards (mud, electric strips,
 turrets, ice, lava, water, conveyors, rails), walled shops — and loot everywhere, about a fifth of
 it power-ups. Tanks break the terrain to reach each other and the loot inside it, and the last
 tank rolling wins. Published as a web build at <https://tank2004.vercel.app>.
@@ -24,10 +24,11 @@ games/tanks/                 ← .git lives here. Private.
     ├── test/                vitest: simulation, maps, CPU, match setup, pad reachability, mount
     └── src/
         ├── game/            the match — no DOM, no clock, no device (see below)
-        ├── screens/         title, menu, campaign, versus setup, match, pause, result, how-to, settings
+        ├── screens/         title, menu, stage select, versus setup, level editor, match, pause, result, how-to, settings
         ├── components/      owned domgameui components (app-btn, app-select, hint bars…)
         ├── audio/sfx.ts     synthesised placeholder sound effects
         ├── store/settings.ts  language, volume, campaign progress, last versus setup
+        ├── store/levels.ts    the levels drawn on this machine
         ├── input.ts         controlwrap setup: the control scheme
         ├── clock.ts         the frame loop (root AGENTS.md rule 17)
         └── app.ts           the `nav` router
@@ -44,13 +45,14 @@ Run it: `pnpm shell -F shell-web -Game tanks` (web), `pnpm play steam -G tanks` 
 | `weapons.ts` | pulling the trigger and everything that flies afterwards |
 | `rules.ts` | events, teams, damage to tanks and to the grid, blasts, paying for shots |
 | `mapgen.ts` | recipe + seed → an arena (blocks grown from smoothed noise, hazards, shops, loot) |
-| `maps.ts` | the map legend, the `RECIPES` (arena styles) and the campaign's `STAGES` |
+| `maps.ts` | the map legend, the `RECIPES` (arena styles), the campaign's `STAGES` and the enemy line-ups (`Foe`, `FOE_PRESETS`) |
+| `levels.ts` | a drawn level (`LevelDef`): painting, resizing, scattering loot, and `levelMap` — the level as a match reads it |
 | `items.ts` | weapons, tyres, items: emoji, name, price, every number. **tuning** |
 | `constants.ts` | every other **tuning** number |
 | `ai.ts` | the CPU driver — runs inside the simulation, from state only |
 | `world.ts` | grid queries, edge walls; `tables.ts` — the 256 headings; `random.ts` — derived draws |
 | `inputAdapter.ts` | controlwrap input → one quantised `TankInput` per seat (`ANY_CONTROLLER` merges every device) |
-| `matchSetup.ts` | stage / versus seats → `MatchConfig` |
+| `matchSetup.ts` | stage / drawn level / versus seats → `MatchConfig` |
 | `render.ts` | the pixi renderer; reads state, writes nothing |
 
 Rules a change here must keep — they are what will let this match go online through
@@ -73,14 +75,20 @@ Rules a change here must keep — they are what will let this match go online th
   cells, coins of several sizes, nothing empty but spawns / track / teleporters / steel, and every
   spawn joined to every other without crossing rock, water, steel, a turret, a stall or a wall.
 - **A test map is text** (`testMap` in `test/helpers.ts`) and starts with only the items written
-  into it; real maps always come from `mapgen.ts`.
+  into it; real maps come from `mapgen.ts` or from a drawn level.
+- **A drawn level is data in `MatchConfig.level`**, so it travels with the config — a host will
+  send its level to the room that way. It names its items by `itemKey` (`'gem'`, `'w.axe'`,
+  `'t.treads'`), never by number: an item's number is its place in `ITEMS` and moves when gear is
+  added. `levelMap` never throws on a level it cannot fully read; it leaves the odd part out.
 
 ## The rules in one table
 
 | Thing | Rule | Where |
 |---|---|---|
 | HP / energy / supply | Shots cost energy, which regenerates. **Special supply** pays for a shot or absorbs a hit once energy or HP is gone; a tank dies when HP and supply are both gone | `spend`, `hurtTank` |
-| Tyres | Treads, racing and spiked tyres use tank steering (left / right turn, up drives); omni wheels, spring legs and the hover skirt go where the stick points. Picking tyres up puts them on; `gear` cycles the ones owned, `tirePick` (a tapped icon) chooses one | `movement.ts`, `TIRES` |
+| Tyres | Every tank starts on **wheels**: four round wheels that go where the stick points. The rest are pickups. Treads, racing and spiked tyres use tank steering (left / right turn — faster the further the stick is pushed — up drives); spring legs and the hover skirt go where the stick points. Picking tyres up puts them on; `gear` cycles the ones owned, `tirePick` (a tapped icon) chooses one | `movement.ts`, `TIRES` |
+| Treads | An upgrade: every hit does a quarter less (`TireDef.armor`), and mud only slows them to 80% | `hurtTank`, `TIRES` |
+| Waves | A solo match (`MatchConfig.solo`: a campaign stage or a drawn level) opens with up to three weak enemies (`PlayerSetup.hp`, no special supply). A reinforcement (`PlayerSetup.after`) waits as `TankState.reserve` until that many of its side are destroyed, then rolls out shielded at the corner farthest from every tank. The match is not won while one waits | `deploy`, `checkWinner` |
 | Auto skirt | Driving into water with a hover skirt owned puts it on; clear of the water, the old tyre goes back on. While it is on by itself the stick keeps the old tyre's steering (`steeringTire`) | `autoTire` |
 | Auto tool | Firing at a tree / brick / rock right in front swings the owned axe, hammer or drill axe that breaks it best, if it beats the weapon in hand. `weapon` never changes; `swingWith` is what the renderer draws | `toolFor` |
 | Lives | `MatchConfig.lives` (versus: 1–3). Every extra life costs `LIFE_HP_CUT` max HP. A destroyed tank with lives left returns to its corner after `RESPAWN_FRAMES` with the starting kit and a shield; it keeps kills and money, minus the half its killer took | `hurtTank`, `respawn` |
@@ -96,7 +104,7 @@ Rules a change here must keep — they are what will let this match go online th
 | Shop | Stalls behind edge walls, each with one door. The door is shut to a tank that cannot pay; walking in is the purchase | `stallOffer`, `buy` |
 | Turret | Shoots at every tank alike; destroyed for a reward and the loot inside | `stepTurrets` |
 | Electric strip | Each strip flickers, then is live for a while, on a cycle of its own | `zapState`, `stepGround` |
-| Mud | Slows every tyre but the hover skirt | `driveTank` |
+| Mud | Each tyre keeps `TireDef.mud` of its speed: 40%, treads 80%, the hover skirt all of it | `driveTank` |
 | Water | Only the hover skirt crosses it. Puts out a fire | `solidForTank`, `stepGround` |
 | Ice | No grip: the stick only nudges momentum, and the tank never drops below a crawl | `slip` |
 | Lava | 50 frames on it sets the tank alight; the fire outlasts the lava | `stepGround` |
@@ -111,6 +119,10 @@ Rules a change here must keep — they are what will let this match go online th
 - **A weapon** — a row in `WEAPONS` and its `Weapon` id. Its item, price and how-to-play line
   follow from the row. A new *kind* of weapon also needs a branch in `weapons.ts`'s `trigger`.
 - **A tyre** — a row in `TIRES` and its `Tire` id; a new dash needs a branch in `startDash`.
+- **A campaign stage** — a line in `STAGES`: a recipe and its `Foe`s (level, HP, and how many
+  enemies must fall before it rolls out). At most three start on the field.
+- **Something the editor can paint** — terrain: a character in `LEVEL_TILES` and its look in
+  `screens/cellLook.ts`. Items appear in the palette by themselves.
 - **Any player-facing string** goes through `t()` / `t2()`. `pnpm i18n:extract --game tanks`, fill
   the `tc` column of `locales/all.csv`, then `pnpm i18n:import --game tanks`.
 
@@ -121,10 +133,25 @@ player, up to four — and versus seats them first, in order. It also holds the 
 options and the camera zoom.
 
 **Touch** (`components/TouchControls.ts`, a seat with `ControllerId.VIRTUAL`, or the campaign's
-`ANY_CONTROLLER`): left thumb is a stick, or — for a tank-steered tyre — a throttle slider and two
-turn buttons; right thumb is an aim stick that fires once pushed, plus fire and dash; weapons and
-tyres are picked by tapping their icons (`weaponPick` / `tirePick` in `TankInput`). It is a game
-component rather than `domvirtualpad` because that pad drives one stick and has no slider.
+`ANY_CONTROLLER`): the left thumb is one stick whatever the tyre — a tank-steered tyre reads it as
+throttle and steering, and the ring shows turn arrows while one is on, so driving never needs a
+second finger. The right thumb is an aim stick that fires once pushed, plus fire and dash; weapons
+and tyres are picked by tapping their icons (`weaponPick` / `tirePick` in `TankInput`).
+
+## The level editor
+
+Main menu › Level editor (`LevelsScreen` → `EditorScreen`, menu in `EditorMenu`). Levels live in
+`store/levels.ts` (at most `MAX_LEVELS`, what the list shows without scrolling) and every change
+is saved as it is made. They are played from Stage select › My levels against the level's own
+enemies, and from Versus (`Levels by` › `My levels`, then the level) as a free-for-all arena.
+`levelShelves()` is the list of whose levels can be played; online, each player in a room will
+add a shelf.
+
+The editor holds no `domgameui` controls: the grid has its own cursor, read in `captureInput`, so
+a pad draws alone — d-pad moves, confirm paints (held, it draws a line), cancel erases, the
+shoulder buttons pick the brush, `info` the kind of brush, escape opens the menu. A mouse or a
+finger presses cells and palette buttons. Rails are not offered: a rail line has rules a brush
+cannot keep.
 
 **The match screen always has an on-screen pause button** — a touch player has no Start button,
 and a mouse player should not need the keyboard to stop.
@@ -154,7 +181,9 @@ owner plays it. In `apps/shell-web`:
 
 `pnpm --filter tanks typecheck` and `pnpm --filter tanks test`, then play it: campaign stage 1 to
 a win, a four-tank versus match, pause and resume from both a keyboard and a pad — and once with
-the title screen *clicked* and the match played on a pad. A new screen or panel goes into
+the title screen *clicked* and the match played on a pad. Draw a level on a pad alone, test it,
+and play it from both Stage select and Versus. Check a phone-sized touch screen: the whole screen
+must be visible with the browser's bars showing (the web shell sizes itself in `dvh`). A new screen or panel goes into
 `test/padReachability.test.ts`.
 
 ## Why the extra level
