@@ -1,0 +1,388 @@
+// Driving: the tyre decides how the move stick is read and what the dash button does.
+//
+// Tanks are never walls to each other. Driving into one slows both down and eases them apart;
+// spiked treads hurt whatever they drive through.
+import {
+	BELT_SPEED,
+	CARRY_SLOWDOWN,
+	ICE_GRIP,
+	ICE_MIN_SPEED,
+	LANE_ASSIST,
+	MUD_SLOW,
+	TANK_HALF,
+	TANK_PUSH_SLOW,
+	TANK_SEPARATE,
+} from './constants';
+import {
+	BOOST_SPEED,
+	CHARGE_DAMAGE,
+	CHARGE_FRAMES,
+	CHARGE_SPEED,
+	HOP_CELLS,
+	HOP_FRAMES,
+	LUNGE_FRAMES,
+	LUNGE_SPEED,
+	NITRO_BOOST,
+	NITRO_FRAMES,
+	STEP_FRAMES,
+	STEP_SPEED,
+	TIRES,
+	TIRE_COUNT,
+	type TireDef,
+} from './items';
+import { ev, hurtTank, teamOf } from './rules';
+import { DIRS, DIR_X, DIR_Y, dirDelta, dirOf, wrapDir } from './tables';
+import { Tile, type TankInput, type TankState, type TanksConst, type TanksState } from './types';
+import { boxHitsWall, cellAt, cellCenter, solidForTank, tankOverlapsCell, wallBetween } from './world';
+
+/** The push of each conveyor tile, as a unit step. */
+const BELT: Record<number, readonly [number, number]> = {
+	[Tile.beltUp]: [0, -1],
+	[Tile.beltRight]: [1, 0],
+	[Tile.beltDown]: [0, 1],
+	[Tile.beltLeft]: [-1, 0],
+};
+/** Dashes that take the wheel for their whole length. */
+const FIXED_DASHES = new Set(['lunge', 'step', 'charge']);
+/** A hull left alone settles onto the nearest of eight headings, so lanes line up. */
+const SETTLE = DIRS / 8;
+
+export function driveTank(s: TanksState, c: TanksConst, i: number, inp: TankInput): void {
+	const t = s.tanks[i]!;
+	if (inp.gear && !t.prevGear) switchTire(s, c, t);
+	t.prevGear = inp.gear;
+	if (inp.tirePick >= 0 && inp.tirePick !== t.tire) putOn(s, c, t, inp.tirePick);
+	if (t.air > 0) {
+		t.prevDash = inp.dash;
+		stepJump(s, t);
+		return;
+	}
+	if (inp.dash && !t.prevDash && t.dashCd === 0 && t.stun === 0) startDash(s, c, i, inp);
+	t.prevDash = inp.dash;
+	if (t.air > 0) return;
+	if (t.dashT === 0) autoTire(s, c, t, inp);
+
+	const tire = TIRES[t.tire]!;
+	const tile = s.tile[cellAt(c, t.x, t.y)]!;
+	const dash = t.dashT > 0 ? tire.dash : '';
+	if (t.dashT > 0) t.dashT--;
+
+	if (!FIXED_DASHES.has(dash)) {
+		let speed = tire.speed * (t.carrying ? CARRY_SLOWDOWN : 1);
+		if (tile === Tile.mud && !tire.mudProof) speed *= MUD_SLOW;
+		if (dash === 'nitro') speed *= NITRO_BOOST;
+		if (crowded(s, i) && tire.ram === 0) speed *= TANK_PUSH_SLOW;
+		const [tx, ty] = t.stun > 0 ? [0, 0] : wanted(t, inp, speed);
+		if (tile === Tile.ice && !tire.water) slip(t, tx, ty, speed);
+		else if (tire.accel > 0) {
+			const cap = dash === 'boost' ? BOOST_SPEED : speed;
+			approach(t, tx, ty, tire.accel * (dash === 'nitro' ? 3 : 1), cap);
+		} else {
+			t.vx = tx;
+			t.vy = ty;
+		}
+	}
+
+	const x = t.x;
+	const y = t.y;
+	slide(s, c, i, t.vx, 0);
+	slide(s, c, i, 0, t.vy);
+	if (t.x === x) t.vx = 0;
+	if (t.y === y) t.vy = 0;
+
+	const belt = BELT[tile];
+	if (belt && !tire.water) {
+		slide(s, c, i, belt[0] * BELT_SPEED, 0);
+		slide(s, c, i, 0, belt[1] * BELT_SPEED);
+	}
+	jostle(s, c, i, dash === 'charge');
+}
+
+/**
+ * The tyre whose steering reads the stick: a skirt put on by itself at the water's edge keeps the
+ * steering of the tyre it replaced, so the controls do not change under the player's thumbs.
+ */
+export function steeringTire(t: TankState): TireDef {
+	return TIRES[t.tireBack >= 0 ? t.tireBack : t.tire]!;
+}
+
+/** The velocity the stick asks for, turning the hull on the way for tank steering. */
+function wanted(t: TankState, inp: TankInput, speed: number): [number, number] {
+	const tire = steeringTire(t);
+	if (tire.steering === 'tank') {
+		const turn = Math.round((inp.mx / 4) * tire.turn);
+		let delta = turn;
+		if (turn === 0) {
+			const settle = dirDelta(t.body, Math.round(t.body / SETTLE) * SETTLE);
+			delta = Math.max(-1, Math.min(1, settle));
+		}
+		t.body = wrapDir(t.body + delta);
+		// The turret is mounted on the hull: it turns with it.
+		t.dir = wrapDir(t.dir + delta);
+		const throttle = -inp.my / 4;
+		const v = throttle < 0 ? throttle * 0.6 : throttle;
+		return [DIR_X[t.body]! * speed * v, DIR_Y[t.body]! * speed * v];
+	}
+	let mx = inp.mx / 4;
+	let my = inp.my / 4;
+	const len = Math.sqrt(mx * mx + my * my);
+	if (len < 0.1) return [0, 0];
+	if (len > 1) {
+		mx /= len;
+		my /= len;
+	}
+	t.body = dirOf(mx, my);
+	return [mx * speed, my * speed];
+}
+
+/** No grip: the stick only nudges the momentum, and the tank never drops below a crawl. */
+function slip(t: TankState, tx: number, ty: number, speed: number): void {
+	const len = Math.sqrt(tx * tx + ty * ty);
+	if (len > 0) {
+		t.vx += (tx / len) * ICE_GRIP;
+		t.vy += (ty / len) * ICE_GRIP;
+	}
+	let v = Math.sqrt(t.vx * t.vx + t.vy * t.vy);
+	if (v < 0.0001) {
+		t.vx = DIR_X[t.body]!;
+		t.vy = DIR_Y[t.body]!;
+		v = 1;
+	}
+	const scale = Math.max(ICE_MIN_SPEED, Math.min(speed, v)) / v;
+	t.vx *= scale;
+	t.vy *= scale;
+}
+
+/** Move the momentum toward the target by at most `accel`, then hold it under `cap`. */
+function approach(t: TankState, tx: number, ty: number, accel: number, cap: number): void {
+	const dx = tx - t.vx;
+	const dy = ty - t.vy;
+	const d = Math.sqrt(dx * dx + dy * dy);
+	if (d <= accel) {
+		t.vx = tx;
+		t.vy = ty;
+	} else {
+		t.vx += (dx / d) * accel;
+		t.vy += (dy / d) * accel;
+	}
+	const v = Math.sqrt(t.vx * t.vx + t.vy * t.vy);
+	if (v > cap) {
+		t.vx *= cap / v;
+		t.vy *= cap / v;
+	}
+}
+
+/** The direction a dash goes: where the stick points for a direct tyre, else straight ahead. */
+function dashDir(t: TankState, inp: TankInput): number {
+	if (steeringTire(t).steering === 'direct' && (inp.mx !== 0 || inp.my !== 0)) return dirOf(inp.mx, inp.my);
+	return t.body;
+}
+
+function startDash(s: TanksState, c: TanksConst, i: number, inp: TankInput): void {
+	const t = s.tanks[i]!;
+	const tire = TIRES[t.tire]!;
+	const dir = dashDir(t, inp);
+	if (tire.dash === 'hop' && !startHop(s, c, i, dir)) {
+		ev(s, 'deny', t.x, t.y);
+		return;
+	}
+	t.dashCd = tire.dashCd;
+	if (tire.dash === 'lunge') launch(t, dir, LUNGE_SPEED, LUNGE_FRAMES);
+	else if (tire.dash === 'step') launch(t, dir, STEP_SPEED, STEP_FRAMES);
+	else if (tire.dash === 'charge') {
+		launch(t, dir, CHARGE_SPEED, CHARGE_FRAMES);
+		t.dashHit = 0;
+	} else if (tire.dash === 'nitro') t.dashT = NITRO_FRAMES;
+	else if (tire.dash === 'boost') {
+		t.vx += DIR_X[dir]! * BOOST_SPEED;
+		t.vy += DIR_Y[dir]! * BOOST_SPEED;
+		t.dashT = 20;
+	}
+	ev(s, tire.dash === 'hop' ? 'jump' : 'dash', t.x, t.y, i);
+}
+
+function launch(t: TankState, dir: number, speed: number, frames: number): void {
+	t.vx = DIR_X[dir]! * speed;
+	t.vy = DIR_Y[dir]! * speed;
+	t.dashT = frames;
+}
+
+/** Spring legs: two cells along the nearest of eight directions, over anything, onto clear ground. */
+function startHop(s: TanksState, c: TanksConst, i: number, dir: number): boolean {
+	const t = s.tanks[i]!;
+	const octant = wrapDir(Math.round(dir / SETTLE) * SETTLE);
+	const sx = Math.round(DIR_X[octant]!);
+	const sy = Math.round(DIR_Y[octant]!);
+	const [cx, cy] = cellCenter(c, cellAt(c, t.x, t.y));
+	const lx = cx + sx * HOP_CELLS;
+	const ly = cy + sy * HOP_CELLS;
+	const cell = cellAt(c, lx, ly);
+	if (cell < 0) return false;
+	const tile = s.tile[cell]!;
+	if (tile === Tile.stall || solidForTank(s, cell, t)) return false;
+	if (
+		s.tanks.some(
+			(o, j) => j !== i && o.alive && tankOverlapsCell(o, c, cell) && Math.abs(o.x - lx) + Math.abs(o.y - ly) < 1
+		)
+	) {
+		return false;
+	}
+	t.air = HOP_FRAMES;
+	t.jx = t.x;
+	t.jy = t.y;
+	t.lx = lx;
+	t.ly = ly;
+	t.vx = 0;
+	t.vy = 0;
+	return true;
+}
+
+function stepJump(s: TanksState, t: TankState): void {
+	t.air--;
+	const p = 1 - t.air / HOP_FRAMES;
+	t.x = t.jx + (t.lx - t.jx) * p;
+	t.y = t.jy + (t.ly - t.jy) * p;
+	if (t.air > 0) return;
+	t.x = t.lx;
+	t.y = t.ly;
+	// Landing counts as arriving: whatever lies there is picked up.
+	t.cell = -1;
+	ev(s, 'land', t.x, t.y, 1);
+}
+
+/** The next tyre the tank owns. Never one that would sink it where it stands. */
+function switchTire(s: TanksState, c: TanksConst, t: TankState): void {
+	for (let k = 1; k < TIRE_COUNT; k++) {
+		if (putOn(s, c, t, (t.tire + k) % TIRE_COUNT)) return;
+	}
+}
+
+/** A tyre the player chose. Refused when not owned, or when it would sink the tank where it stands. */
+function putOn(s: TanksState, c: TanksConst, t: TankState, tire: number): boolean {
+	if (!(t.tires & (1 << tire)) || (touchesWater(s, c, t) && !TIRES[tire]!.water)) return false;
+	t.tireBack = -1;
+	fitTire(s, t, tire);
+	return true;
+}
+
+function fitTire(s: TanksState, t: TankState, tire: number): void {
+	t.tire = tire;
+	t.dashT = 0;
+	ev(s, 'gear', t.x, t.y, tire);
+}
+
+function touchesWater(s: TanksState, c: TanksConst, t: TankState): boolean {
+	for (const ox of [-TANK_HALF, TANK_HALF]) {
+		for (const oy of [-TANK_HALF, TANK_HALF]) {
+			if (s.tile[cellAt(c, t.x + ox, t.y + oy)] === Tile.water) return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Driving into water with a hover skirt in the bag puts the skirt on; once the tank is clear of
+ * the water again, the tyre it came with goes back on.
+ */
+function autoTire(s: TanksState, c: TanksConst, t: TankState, inp: TankInput): void {
+	if (TIRES[t.tire]!.water) {
+		const back = t.tireBack;
+		if (back < 0 || !(t.tires & (1 << back)) || touchesWater(s, c, t) || drivingIntoWater(s, c, t, inp)) return;
+		t.tireBack = -1;
+		fitTire(s, t, back);
+		return;
+	}
+	const skirt = TIRES.findIndex((k, n) => k.water && t.tires & (1 << n));
+	if (skirt < 0 || t.stun > 0 || !drivingIntoWater(s, c, t, inp)) return;
+	t.tireBack = t.tire;
+	fitTire(s, t, skirt);
+}
+
+function drivingIntoWater(s: TanksState, c: TanksConst, t: TankState, inp: TankInput): boolean {
+	const dir = pushDir(t, inp);
+	if (dir < 0) return false;
+	const reach = TANK_HALF + 0.2;
+	const ahead = cellAt(c, t.x + DIR_X[dir]! * reach, t.y + DIR_Y[dir]! * reach);
+	return ahead >= 0 && s.tile[ahead] === Tile.water && !wallBetween(c, cellAt(c, t.x, t.y), ahead);
+}
+
+/** The heading the stick is driving the tank along, or −1 when it is not driving. */
+function pushDir(t: TankState, inp: TankInput): number {
+	if (steeringTire(t).steering === 'tank') return inp.my < 0 ? t.body : -1;
+	return inp.mx !== 0 || inp.my !== 0 ? dirOf(inp.mx, inp.my) : -1;
+}
+
+function crowded(s: TanksState, i: number): boolean {
+	const t = s.tanks[i]!;
+	return s.tanks.some(
+		(o, j) =>
+			j !== i &&
+			o.alive &&
+			o.air === 0 &&
+			Math.abs(o.x - t.x) < TANK_HALF * 2 &&
+			Math.abs(o.y - t.y) < TANK_HALF * 2
+	);
+}
+
+/**
+ * A tank standing still is shoved out of the way of one driving through it; spikes and a charge
+ * do their damage. A tank that is driving is never pushed back, or neither could get past.
+ */
+function jostle(s: TanksState, c: TanksConst, i: number, charging: boolean): void {
+	const t = s.tanks[i]!;
+	const tire = TIRES[t.tire]!;
+	const still = t.vx === 0 && t.vy === 0;
+	for (let j = 0; j < s.tanks.length; j++) {
+		const o = s.tanks[j]!;
+		if (j === i || !o.alive || o.air > 0) continue;
+		const dx = t.x - o.x;
+		const dy = t.y - o.y;
+		if (Math.abs(dx) >= TANK_HALF * 2 || Math.abs(dy) >= TANK_HALF * 2) continue;
+		if (still && Math.abs(dx) >= Math.abs(dy)) slide(s, c, i, dx >= 0 ? TANK_SEPARATE : -TANK_SEPARATE, 0);
+		else if (still) slide(s, c, i, 0, dy >= 0 ? TANK_SEPARATE : -TANK_SEPARATE);
+		if (teamOf(c, j) === teamOf(c, i)) continue;
+		if (tire.ram > 0) hurtTank(s, j, tire.ram, i, s.tick % 12 !== 0);
+		if (charging && !(t.dashHit & (1 << j))) {
+			t.dashHit |= 1 << j;
+			hurtTank(s, j, CHARGE_DAMAGE, i);
+		}
+	}
+}
+
+function blocked(s: TanksState, c: TanksConst, i: number, x: number, y: number): boolean {
+	const t = s.tanks[i]!;
+	for (const ox of [-TANK_HALF, TANK_HALF]) {
+		for (const oy of [-TANK_HALF, TANK_HALF]) {
+			const cell = cellAt(c, x + ox, y + oy);
+			if (cell < 0) return true;
+			// A stall the tank is already inside never shuts it in.
+			if (s.tile[cell] === Tile.stall && tankOverlapsCell(t, c, cell)) continue;
+			if (solidForTank(s, cell, t)) return true;
+		}
+	}
+	return boxHitsWall(c, x, y, TANK_HALF);
+}
+
+/**
+ * Move along one axis. When a corner is in the way but the lane straight ahead is open, drift
+ * sideways into that lane instead of stopping dead.
+ */
+function slide(s: TanksState, c: TanksConst, i: number, dx: number, dy: number): void {
+	if (dx === 0 && dy === 0) return;
+	const t = s.tanks[i]!;
+	if (!blocked(s, c, i, t.x + dx, t.y + dy)) {
+		t.x += dx;
+		t.y += dy;
+		return;
+	}
+	const cx = Math.floor(t.x);
+	const cy = Math.floor(t.y);
+	const here = cy * c.w + cx;
+	const ahead = cellAt(c, cx + 0.5 + Math.sign(dx), cy + 0.5 + Math.sign(dy));
+	if (ahead < 0 || solidForTank(s, ahead, t) || wallBetween(c, here, ahead)) return;
+	const off = dx !== 0 ? cy + 0.5 - t.y : cx + 0.5 - t.x;
+	const step = Math.max(-LANE_ASSIST, Math.min(LANE_ASSIST, off));
+	if (step === 0) return;
+	if (dx !== 0 && !blocked(s, c, i, t.x, t.y + step)) t.y += step;
+	if (dy !== 0 && !blocked(s, c, i, t.x + step, t.y)) t.x += step;
+}

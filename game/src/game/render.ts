@@ -1,15 +1,30 @@
 // Pixi renderer for a match. It reads `TanksState` and writes nothing back; the art is emoji and
-// flat shapes, drawn in tile units scaled by PX and contain-fitted into the host element.
+// flat shapes, drawn in tile units scaled by PX.
+//
+// The camera shows the whole arena when it fits at a readable cell size, and otherwise follows
+// the tanks in `focus` (this machine's players), zooming out as far as it takes to keep all of
+// them on screen but never past the whole arena. Shake, flash and shockwaves are feedback for
+// those same tanks.
 //
 // `autoStart: false`: the game loop is the only loop, and `draw()` presents the frame it just
 // simulated. Particles and popups are presentation only, so `Math.random()` is fine here.
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
-import { BASE_SP, BEAM_RANGE, BOMB_FUSE_FRAMES, BRICK_HP, CART_FARE, MELEE_REACH, ROCK_HP, TREE_HP } from './constants';
-import { ITEMS, Item, WEAPONS, Weapon, Wheel } from './items';
+import {
+	BASE_SP,
+	BOMB_FUSE_FRAMES,
+	BRICK_HP,
+	CART_FARE,
+	MELEE_REACH,
+	MORTAR_FLIGHT,
+	ROCK_HP,
+	TREE_HP,
+	TURRET_HP,
+} from './constants';
+import { CHARGED_SHOTS, HOP_FRAMES, ITEMS, Item, TIRES, Tire, WEAPONS, Weapon } from './items';
 import { SEAT_COLORS } from './palette';
 import { DIRS, DIR_X, DIR_Y } from './tables';
-import { cartPos } from './TanksGame';
-import { BulletKind, Tile, type Ev, type TanksConst, type TanksState } from './types';
+import { cartPos, zapState } from './TanksGame';
+import { BulletKind, Tile, Wall, type Ev, type TanksConst, type TanksState } from './types';
 import { isGround } from './world';
 
 const PX = 64;
@@ -20,10 +35,26 @@ const TILE_EMOJI: Record<number, string> = {
 	[Tile.tree]: '🌳',
 	[Tile.brick]: '🧱',
 	[Tile.rock]: '🪨',
-	[Tile.shop]: '🏪',
 };
-const TILE_MAX_HP: Record<number, number> = { [Tile.tree]: TREE_HP, [Tile.brick]: BRICK_HP, [Tile.rock]: ROCK_HP };
-const DEBRIS: Record<number, number> = { [Tile.tree]: 0x3f9b4b, [Tile.brick]: 0xc0603a, [Tile.rock]: 0x9aa0a8 };
+const TILE_MAX_HP: Record<number, number> = {
+	[Tile.tree]: TREE_HP,
+	[Tile.brick]: BRICK_HP,
+	[Tile.rock]: ROCK_HP,
+	[Tile.turret]: TURRET_HP,
+};
+const DEBRIS: Record<number, number> = {
+	[Tile.tree]: 0x3f9b4b,
+	[Tile.brick]: 0xc0603a,
+	[Tile.rock]: 0x9aa0a8,
+	[Tile.turret]: 0x5c6470,
+};
+const GROUND_COLORS: Record<string, readonly [number, number]> = {
+	'~': [0x3a8ce0, 0x2f7fd0],
+	I: [0xd6f3ff, 0xc4ecff],
+	L: [0xe8590c, 0xd9480f],
+	'%': [0x6d4c2f, 0x664629],
+	'=': [0x3d434d, 0x373d46],
+};
 
 const textures = new Map<string, Texture>();
 
@@ -52,16 +83,20 @@ function emojiSprite(emoji: string, size: number): Sprite {
 
 type TankView = {
 	root: Container;
-	float: Sprite;
+	shadow: Graphics;
+	body: Container;
 	hull: Graphics;
 	turret: Graphics;
 	weapon: Sprite;
+	tire: Sprite;
 	carried: Sprite;
 	flame: Sprite;
 	bars: Graphics;
 	shownWeapon: number;
-	shownTurbo: boolean;
+	shownTire: number;
 };
+
+type TurretView = { root: Container; barrel: Graphics; cell: number };
 
 type Particle = {
 	x: number;
@@ -74,6 +109,18 @@ type Particle = {
 	size: number;
 };
 type Popup = { sprite: Sprite; life: number };
+type Ring = { x: number; y: number; r: number; life: number; max: number; color: number; width: number };
+
+/** A cell's size on screen at zoom 1, in CSS pixels of the host. **tuning** */
+const CELL_PX = 64;
+/** Cells kept clear around the tanks the camera follows. **tuning** */
+const FOCUS_MARGIN = 3.5;
+/** How far the camera moves toward its target each frame. **tuning** */
+const CAMERA_EASE = 0.12;
+/** The largest shake, in CSS pixels, at full trauma. **tuning** */
+const SHAKE_PX = 22;
+const SHAKE_DECAY = 0.035;
+type Streak = { x: number; y: number; x2: number; y2: number; life: number };
 
 export class TanksRenderer {
 	private app = new Application();
@@ -84,6 +131,8 @@ export class TanksRenderer {
 	private tankLayer = new Container();
 	private toolLayer = new Container();
 	private popupLayer = new Container();
+	private gZap = new Graphics();
+	private gWalls = new Graphics();
 	private gBeams = new Graphics();
 	private gShots = new Graphics();
 	private gParticles = new Graphics();
@@ -93,12 +142,23 @@ export class TanksRenderer {
 	private shownTile: number[] = [];
 	private shownItem: number[] = [];
 	private tanks: TankView[] = [];
-	private rocks: Sprite[] = [];
-	private bombs: Sprite[] = [];
+	private turrets: TurretView[] = [];
+	private pool = new Map<string, Sprite[]>();
+	private used = new Map<string, number>();
 	private carts: Sprite[] = [];
-	private tools: Sprite[] = [];
 	private particles: Particle[] = [];
 	private popups: Popup[] = [];
+	private streaks: Streak[] = [];
+	private rings: Ring[] = [];
+	private zapCells: number[] = [];
+	private flash = new Graphics();
+	private flashAlpha = 0;
+	private trauma = 0;
+	private cam = { x: 0, y: 0, scale: 0 };
+	/** Seats the camera follows and whose shots and hits shake the screen. */
+	focus: number[] = [];
+	/** Multiplies the default cell size. */
+	zoom = 1;
 	readonly ready: Promise<void>;
 
 	constructor(
@@ -118,12 +178,11 @@ export class TanksRenderer {
 		const { w, h, map, config } = this.cnst;
 		const ground = new Graphics();
 		for (let y = 0; y < h; y++) {
-			for (let x = 0; x < w; x++) {
-				this.drawGroundCell(ground, map.rows[y]![x]!, x * PX, y * PX, (x + y) & 1);
-			}
+			for (let x = 0; x < w; x++) this.drawGroundCell(ground, x, y);
 		}
 		this.drawRails(ground);
 		ground.rect(0, 0, w * PX, h * PX).stroke({ color: 0x1c2430, width: 6 });
+		this.drawWalls();
 
 		for (let cell = 0; cell < w * h; cell++) {
 			const x = ((cell % w) + 0.5) * PX;
@@ -144,6 +203,7 @@ export class TanksRenderer {
 			this.shownItem.push(-1);
 
 			const ch = map.rows[Math.floor(cell / w)]![cell % w];
+			if (ch === '=') this.zapCells.push(cell);
 			if (ch !== 'O' && ch !== 'X') continue;
 			const mark = emojiSprite(ch === 'O' ? '🌀' : '🚉', ch === 'O' ? 0.8 : 0.56);
 			mark.position.set(x, ch === 'O' ? y : y - 0.08 * PX);
@@ -156,6 +216,24 @@ export class TanksRenderer {
 			if (item) this.itemLayer.addChild(this.priceTag(ITEMS[item]!.price, cell));
 		});
 
+		for (const cell of this.cnst.turrets) {
+			const root = new Container();
+			root.position.set(((cell % w) + 0.5) * PX, (Math.floor(cell / w) + 0.5) * PX);
+			const base = new Graphics()
+				.roundRect(-0.42 * PX, -0.42 * PX, 0.84 * PX, 0.84 * PX, 10)
+				.fill({ color: 0x4a515c })
+				.stroke({ color: 0x1c2430, width: 4 });
+			const barrel = new Graphics()
+				.roundRect(0, -6, 0.55 * PX, 12, 3)
+				.fill({ color: 0x1c2430 })
+				.circle(0, 0, 0.22 * PX)
+				.fill({ color: 0xc92a2a })
+				.stroke({ color: 0x1c2430, width: 3 });
+			root.addChild(base, barrel);
+			this.tileLayer.addChild(root);
+			this.turrets.push({ root, barrel, cell });
+		}
+
 		for (let k = 0; k < this.cnst.lines.length; k++) {
 			const cart = emojiSprite('🚃', 1.2);
 			this.carts.push(cart);
@@ -166,34 +244,41 @@ export class TanksRenderer {
 			const color = SEAT_COLORS[p.color % SEAT_COLORS.length]!;
 			const view: TankView = {
 				root: new Container(),
-				float: emojiSprite('🛟', 1.05),
+				shadow: new Graphics()
+					.ellipse(0, 0.3 * PX, 0.36 * PX, 0.14 * PX)
+					.fill({ color: 0x000000, alpha: 0.35 }),
+				body: new Container(),
 				hull: new Graphics(),
 				turret: new Graphics(),
 				weapon: emojiSprite(WEAPONS[Weapon.cannon]!.emoji, 0.34),
+				tire: emojiSprite(TIRES[Tire.treads]!.emoji, 0.3),
 				carried: emojiSprite('🪨', 0.5),
 				flame: emojiSprite('🔥', 0.6),
 				bars: new Graphics(),
 				shownWeapon: -1,
-				shownTurbo: false,
+				shownTire: -1,
 			};
-			this.drawHull(view.hull, color, false);
 			view.turret
 				.roundRect(0, -5, 0.52 * PX, 10, 3)
 				.fill({ color: 0x1c2430 })
 				.circle(0, 0, 0.2 * PX)
 				.fill({ color })
 				.stroke({ color: 0x1c2430, width: 3 });
+			view.tire.position.set(-0.3 * PX, 0.3 * PX);
 			view.carried.position.set(0, -0.55 * PX);
 			view.flame.position.set(0, -0.22 * PX);
-			view.root.addChild(view.float, view.hull, view.turret, view.weapon, view.flame, view.carried, view.bars);
+			view.body.addChild(view.hull, view.turret, view.weapon, view.tire, view.flame, view.carried);
+			view.root.addChild(view.shadow, view.body, view.bars);
 			this.tanks.push(view);
 			this.tankLayer.addChild(view.root);
 		});
 
 		this.world.addChild(
 			ground,
+			this.gZap,
 			this.itemLayer,
 			this.tileLayer,
+			this.gWalls,
 			this.cartLayer,
 			this.gBeams,
 			this.tankLayer,
@@ -202,25 +287,25 @@ export class TanksRenderer {
 			this.gParticles,
 			this.popupLayer
 		);
-		this.app.stage.addChild(this.world);
+		this.flash.alpha = 0;
+		this.app.stage.addChild(this.world, this.flash);
+	}
+
+	private charAt(x: number, y: number): string {
+		return this.cnst.map.rows[y]?.[x] ?? '';
 	}
 
 	/** The part of a cell that never changes during a match. */
-	private drawGroundCell(g: Graphics, ch: string, x: number, y: number, odd: number): void {
+	private drawGroundCell(g: Graphics, cx: number, cy: number): void {
+		const ch = this.charAt(cx, cy);
+		const x = cx * PX;
+		const y = cy * PX;
+		const odd = (cx + cy) & 1;
 		const belt = BELT_ARROWS[ch];
-		const base =
-			ch === '~'
-				? [0x3a8ce0, 0x2f7fd0]
-				: ch === 'I'
-					? [0xd6f3ff, 0xc4ecff]
-					: ch === 'L'
-						? [0xe8590c, 0xd9480f]
-						: belt
-							? [0x545a66, 0x4a4f5a]
-							: [0x58994f, 0x4e8f4a];
+		const base = GROUND_COLORS[ch] ?? (belt ? [0x545a66, 0x4a4f5a] : [0x58994f, 0x4e8f4a]);
 		g.rect(x, y, PX, PX).fill({ color: base[odd]! });
-		const cx = x + PX / 2;
-		const cy = y + PX / 2;
+		const mx = x + PX / 2;
+		const my = y + PX / 2;
 		if (ch === '~') {
 			g.moveTo(x + 10, y + 24)
 				.quadraticCurveTo(x + 22, y + 12, x + 34, y + 24)
@@ -236,11 +321,22 @@ export class TanksRenderer {
 		} else if (ch === 'L') {
 			g.circle(x + 20, y + 22, 7).fill({ color: 0xffd43b, alpha: 0.85 });
 			g.circle(x + 44, y + 42, 5).fill({ color: 0xffd43b, alpha: 0.85 });
+		} else if (ch === '%') {
+			g.ellipse(x + 20, y + 24, 11, 7).fill({ color: 0x4f3620, alpha: 0.8 });
+			g.ellipse(x + 44, y + 44, 9, 6).fill({ color: 0x4f3620, alpha: 0.8 });
+			g.circle(x + 46, y + 18, 3).fill({ color: 0x8a6a48 });
+		} else if (ch === '=') {
+			const across = this.charAt(cx - 1, cy) === '=' || this.charAt(cx + 1, cy) === '=';
+			for (let k = 0; k < 2; k++) {
+				const o = k * 32 + 8;
+				if (across) g.rect(x + o, my - 3, 18, 6).fill({ color: 0xd4b82a, alpha: 0.6 });
+				else g.rect(mx - 3, y + o, 6, 18).fill({ color: 0xd4b82a, alpha: 0.6 });
+			}
 		} else if (belt) {
 			const [dx, dy] = belt;
 			for (const o of [-12, 28]) {
-				const tx = cx + dx * o;
-				const ty = cy + dy * o;
+				const tx = mx + dx * o;
+				const ty = my + dy * o;
 				g.moveTo(tx - dx * 12 - dy * 14, ty - dy * 12 + dx * 14)
 					.lineTo(tx, ty)
 					.lineTo(tx - dx * 12 + dy * 14, ty - dy * 12 - dx * 14)
@@ -251,14 +347,27 @@ export class TanksRenderer {
 				.fill({ color: 0x59606c })
 				.stroke({ color: 0x2c313a, width: 4 });
 		} else if (ch === '$') {
-			g.roundRect(x + 4, y + 4, PX - 8, PX - 8, 10)
+			g.rect(x, y, PX, PX).fill({ color: 0x3a3226 });
+			g.roundRect(x + 6, y + 6, PX - 12, PX - 12, 10)
 				.fill({ color: 0xe8d9a8 })
 				.stroke({ color: 0x9b7a3c, width: 3 });
 		} else if (ch === 'X') {
 			g.roundRect(x + 4, y + 4, PX - 8, PX - 8, 10)
 				.fill({ color: 0xcdb892 })
 				.stroke({ color: 0x6b5637, width: 3 });
-		} else if (ch === 'O') g.circle(cx, cy, 26).fill({ color: 0x7048e8, alpha: 0.45 });
+		} else if (ch === 'O') g.circle(mx, my, 26).fill({ color: 0x7048e8, alpha: 0.45 });
+	}
+
+	/** Edge walls: a thick black line along the border between two cells. */
+	private drawWalls(): void {
+		const { w, h, walls } = this.cnst;
+		for (let cell = 0; cell < w * h; cell++) {
+			const x = (cell % w) * PX;
+			const y = Math.floor(cell / w) * PX;
+			if (walls[cell]! & Wall.north) this.gWalls.moveTo(x - 3, y).lineTo(x + PX + 3, y);
+			if (walls[cell]! & Wall.west) this.gWalls.moveTo(x, y - 3).lineTo(x, y + PX + 3);
+		}
+		this.gWalls.stroke({ color: 0x0b0d10, width: 9, cap: 'round' });
 	}
 
 	/** Sleepers and two rails along every line, drawn over the ground. */
@@ -287,36 +396,165 @@ export class TanksRenderer {
 
 	private priceTag(price: number, cell: number): Text {
 		const tag = new Text({
-			text: String(price),
+			text: `${price}`,
 			style: { fontFamily: 'system-ui,sans-serif', fontSize: 17, fontWeight: '800', fill: 0x4a3310 },
 		});
 		tag.anchor.set(0.5, 1);
-		tag.position.set(((cell % this.cnst.w) + 0.5) * PX, (Math.floor(cell / this.cnst.w) + 1) * PX - 5);
+		tag.position.set(((cell % this.cnst.w) + 0.5) * PX, (Math.floor(cell / this.cnst.w) + 1) * PX - 7);
 		return tag;
 	}
 
-	/** Hull pointing along +x: two treads and a body. Turbo wheels get orange treads. */
-	private drawHull(g: Graphics, color: number, turbo: boolean): void {
+	/** Hull pointing along +x, dressed for its tyre. */
+	private drawHull(g: Graphics, color: number, tire: number): void {
 		const half = 0.34 * PX;
-		const tread = turbo ? 0xff9c2b : 0x2a2f38;
 		g.clear();
-		g.roundRect(-half, -half, half * 2, 9, 3).fill({ color: tread });
-		g.roundRect(-half, half - 9, half * 2, 9, 3).fill({ color: tread });
+		if (tire === Tire.hover) {
+			g.ellipse(0, 0, half + 6, half + 2)
+				.fill({ color: 0x2a2f38 })
+				.stroke({ color: 0x9ad0ff, width: 3 });
+		} else if (tire === Tire.omni) {
+			for (const [x, y] of [
+				[-1, -1],
+				[1, -1],
+				[-1, 1],
+				[1, 1],
+			] as const) {
+				g.circle(x * (half - 6), y * (half - 6), 9)
+					.fill({ color: 0x2a2f38 })
+					.stroke({ color: 0xbfc5cf, width: 2 });
+			}
+		} else if (tire === Tire.legs) {
+			for (const [x, y] of [
+				[-1, -1],
+				[1, -1],
+				[-1, 1],
+				[1, 1],
+			] as const) {
+				g.moveTo(x * 6, y * 6)
+					.lineTo(x * (half + 4), y * (half + 4))
+					.stroke({ color: 0x2a2f38, width: 6, cap: 'round' });
+			}
+		} else {
+			const tread = tire === Tire.racing ? 0xe03131 : 0x2a2f38;
+			g.roundRect(-half, -half, half * 2, 9, 3).fill({ color: tread });
+			g.roundRect(-half, half - 9, half * 2, 9, 3).fill({ color: tread });
+			if (tire === Tire.spiked) {
+				for (let k = -2; k <= 2; k++) {
+					for (const side of [-1, 1]) {
+						const x = k * 8;
+						const y = side * half;
+						g.moveTo(x - 4, y)
+							.lineTo(x, y + side * 8)
+							.lineTo(x + 4, y)
+							.fill({ color: 0xdee2e6 });
+					}
+				}
+			}
+		}
 		g.roundRect(-half + 3, -half + 6, half * 2 - 6, half * 2 - 12, 5)
 			.fill({ color })
 			.stroke({ color: 0x1c2430, width: 3 });
+		if (tire === Tire.racing) g.rect(-half + 4, -3, half * 2 - 8, 6).fill({ color: 0xffffff, alpha: 0.85 });
 	}
 
 	resize(): void {
 		if (!this.app.renderer) return;
+		this.flash.clear().rect(0, 0, this.host.clientWidth, this.host.clientHeight).fill({ color: 0xffffff });
+		this.cam.scale = 0;
+	}
+
+	/** Where the camera wants to be: the scale, and the world point at the centre of the view. */
+	private cameraTarget(state: TanksState): { x: number; y: number; scale: number } {
 		const { w, h } = this.cnst;
 		const cw = this.host.clientWidth;
 		const ch = this.host.clientHeight;
 		// Half a tile of margin: the bars over a tank in the top row are drawn above the map.
-		const scale = Math.min(cw / ((w + 0.5) * PX), ch / ((h + 0.5) * PX));
-		this.world.scale.set(scale);
-		this.world.position.set((cw - w * PX * scale) / 2, (ch - h * PX * scale) / 2);
-		this.app.render();
+		const whole = Math.min(cw / ((w + 0.5) * PX), ch / ((h + 0.5) * PX));
+		const wanted = (CELL_PX * this.zoom) / PX;
+		if (whole >= wanted) return { x: (w * PX) / 2, y: (h * PX) / 2, scale: whole };
+
+		const alive = state.tanks.filter((t) => t.alive);
+		const followed = this.focus.map((i) => state.tanks[i]!).filter((t) => t.alive);
+		const points = followed.length ? followed : alive;
+		let x0 = w / 2;
+		let x1 = w / 2;
+		let y0 = h / 2;
+		let y1 = h / 2;
+		if (points.length) {
+			x0 = Math.min(...points.map((t) => t.x)) - FOCUS_MARGIN;
+			x1 = Math.max(...points.map((t) => t.x)) + FOCUS_MARGIN;
+			y0 = Math.min(...points.map((t) => t.y)) - FOCUS_MARGIN;
+			y1 = Math.max(...points.map((t) => t.y)) + FOCUS_MARGIN;
+		}
+		const scale = Math.max(whole, Math.min(wanted, cw / ((x1 - x0) * PX), ch / ((y1 - y0) * PX)));
+		const clamp = (mid: number, view: number, size: number): number =>
+			view >= size ? size / 2 : Math.max(view / 2, Math.min(size - view / 2, mid));
+		return {
+			x: clamp(((x0 + x1) / 2) * PX, cw / scale, w * PX),
+			y: clamp(((y0 + y1) / 2) * PX, ch / scale, h * PX),
+			scale,
+		};
+	}
+
+	private moveCamera(state: TanksState): void {
+		const goal = this.cameraTarget(state);
+		const ease = this.cam.scale === 0 ? 1 : CAMERA_EASE;
+		this.cam.x += (goal.x - this.cam.x) * ease;
+		this.cam.y += (goal.y - this.cam.y) * ease;
+		this.cam.scale += (goal.scale - this.cam.scale) * ease;
+		const shake = this.trauma * this.trauma * SHAKE_PX;
+		this.trauma = Math.max(0, this.trauma - SHAKE_DECAY);
+		this.world.scale.set(this.cam.scale);
+		this.world.position.set(
+			this.host.clientWidth / 2 - this.cam.x * this.cam.scale + (Math.random() * 2 - 1) * shake,
+			this.host.clientHeight / 2 - this.cam.y * this.cam.scale + (Math.random() * 2 - 1) * shake
+		);
+		this.flash.alpha = this.flashAlpha;
+		this.flashAlpha = Math.max(0, this.flashAlpha - 0.05);
+	}
+
+	/** Add screen shake, 0..1; it adds up and dies away by itself. */
+	kick(amount: number): void {
+		this.trauma = Math.min(1, this.trauma + amount);
+	}
+
+	private flashScreen(alpha: number): void {
+		this.flashAlpha = Math.max(this.flashAlpha, alpha);
+	}
+
+	private ring(x: number, y: number, r: number, color: number, life = 22, width = 6): void {
+		this.rings.push({ x, y, r, life, max: life, color, width });
+	}
+
+	/** How close a point is to the nearest followed tank, in cells. */
+	private nearFocus(state: TanksState, x: number, y: number): number {
+		let best = Infinity;
+		for (const i of this.focus) {
+			const t = state.tanks[i];
+			if (t?.alive) best = Math.min(best, Math.hypot(t.x - x, t.y - y));
+		}
+		return best;
+	}
+
+	/** Shake and flash for what happened to — or was done by — the tanks this machine plays. */
+	feel(events: readonly Ev[], state: TanksState): void {
+		for (const e of events) {
+			const mine = this.focus.includes(e.n);
+			if (e.k === 'shot' && mine) this.kick(0.22);
+			else if (e.k === 'charged' && mine) this.kick(e.x2 ? 0.75 : 0.4);
+			else if (e.k === 'swing' && mine) this.kick(0.18);
+			else if (e.k === 'rail' && this.nearFocus(state, e.x, e.y) < 0.5) this.kick(0.45);
+			else if (e.k === 'hit' && mine) this.kick(0.6);
+			else if (e.k === 'boom') {
+				this.kick(mine ? 1 : 0.5);
+				this.flashScreen(mine ? 0.75 : 0.35);
+			} else if (e.k === 'blast') {
+				const r = e.n / 10;
+				const d = this.nearFocus(state, e.x, e.y);
+				if (d < r + 4) this.kick(Math.min(1, 0.25 + r * 0.2) * (1 - d / (r + 4)));
+				if (r >= 2.5) this.flashScreen(0.6);
+			}
+		}
 	}
 
 	/** Turn one simulated frame's events into particles and popups. */
@@ -325,20 +563,77 @@ export class TanksRenderer {
 			if (e.k === 'break') this.burst(e.x, e.y, DEBRIS[e.n] ?? 0xffffff, 10, 0.07);
 			else if (e.k === 'chip') this.burst(e.x, e.y, DEBRIS[e.n] ?? 0xffffff, 1, 0.05);
 			else if (e.k === 'clink') this.burst(e.x, e.y, 0xd0d6de, 2, 0.04);
-			else if (e.k === 'hit') this.burst(e.x, e.y, 0xffffff, 3, 0.05);
+			else if (e.k === 'hit') {
+				this.burst(e.x, e.y, 0xffffff, 6, 0.07);
+				this.burst(e.x, e.y, 0xffd43b, 6, 0.05);
+				this.ring(e.x, e.y, 0.7, 0xffffff, 12, 4);
+			} else if (e.k === 'shot') {
+				const t = this.lastState?.tanks[e.n];
+				if (t) {
+					const mx = t.x + DIR_X[t.dir]! * 0.55;
+					const my = t.y + DIR_Y[t.dir]! * 0.55;
+					this.burst(mx, my, 0xffe066, 4, 0.04);
+					this.ring(mx, my, 0.3, 0xfff3bf, 8, 3);
+				}
+			} else if (e.k === 'charged') {
+				const t = this.lastState?.tanks[e.n];
+				if (t) {
+					const mx = t.x + DIR_X[t.dir]! * 0.6;
+					const my = t.y + DIR_Y[t.dir]! * 0.6;
+					this.ring(mx, my, e.x2 ? 1.2 : 0.6, e.x2 ? 0xf783ac : 0xffe066, 16, e.x2 ? 8 : 5);
+					this.burst(mx, my, e.x2 ? 0xf783ac : 0xffe066, e.x2 ? 16 : 8, 0.07);
+				}
+			} else if (e.k === 'spent') {
+				this.popup('💨', e.x, e.y - 0.4, 0.7);
+				this.burst(e.x, e.y, 0xb197fc, 12, 0.06);
+			} else if (e.k === 'fuse') {
+				this.popup(WEAPONS[e.n]!.emoji, e.x, e.y - 0.5, 1.2);
+				this.ring(e.x, e.y, 1.6, 0x66d9ff, 30, 8);
+				this.burst(e.x, e.y, 0x66d9ff, 24, 0.08);
+			} else if (e.k === 'respawn') {
+				this.ring(e.x, e.y, 1.4, 0x9ad0ff, 30, 6);
+				this.burst(e.x, e.y, 0x9ad0ff, 16, 0.07);
+			}
 			else if (e.k === 'land') this.burst(e.x, e.y, DEBRIS[Tile.rock]!, e.n ? 4 : 12, 0.06);
 			else if (e.k === 'boom') {
-				this.burst(e.x, e.y, 0xff8a2b, 26, 0.11);
-				this.burst(e.x, e.y, 0xffe066, 14, 0.07);
-				this.popup('💥', e.x, e.y, 1.3);
+				this.burst(e.x, e.y, 0xff8a2b, 40, 0.14);
+				this.burst(e.x, e.y, 0xffe066, 24, 0.09);
+				this.burst(e.x, e.y, 0x495057, 18, 0.05);
+				this.ring(e.x, e.y, 2.6, 0xffe066, 30, 10);
+				this.ring(e.x, e.y, 1.6, 0xff8a2b, 22, 8);
+				this.popup('💥', e.x, e.y, 2);
 			} else if (e.k === 'pickup' || e.k === 'buy') this.popup(ITEMS[e.n]!.emoji, e.x, e.y - 0.4, 0.5);
 			else if (e.k === 'deny') this.popup('🚫', e.x, e.y - 0.4, 0.5);
+			else if (e.k === 'gear') this.popup(TIRES[e.n]!.emoji, e.x, e.y - 0.4, 0.55);
 			else if (e.k === 'blast') {
-				this.burst(e.x, e.y, 0xff8a2b, 40, 0.16);
-				this.burst(e.x, e.y, 0xffe066, 20, 0.1);
-				this.popup('💥', e.x, e.y, 2.6);
+				const r = Math.max(0.5, e.n / 10);
+				this.burst(e.x, e.y, 0xff8a2b, Math.round(20 * r), 0.1 * r);
+				this.burst(e.x, e.y, 0xffe066, Math.round(10 * r), 0.06 * r);
+				this.popup(r >= 2.5 ? '☢️' : '💥', e.x, e.y, 1.6 * r);
+				this.ring(e.x, e.y, r + 0.4, 0xffe066, 20, 6);
 			} else if (e.k === 'warp') this.burst(e.x, e.y, 0x9775fa, 14, 0.07);
 			else if (e.k === 'burn') this.burst(e.x, e.y, 0xff922b, 3, 0.04);
+			else if (e.k === 'zap') this.burst(e.x, e.y, 0xfff3a0, 8, 0.09);
+			else if (e.k === 'dash' || e.k === 'jump') this.burst(e.x, e.y, 0xe9ecef, 10, 0.06);
+			else if (e.k === 'turret') this.burst(e.x + DIR_X[e.n]! * 0.6, e.y + DIR_Y[e.n]! * 0.6, 0xffd43b, 5, 0.05);
+			else if (e.k === 'rail') this.streaks.push({ x: e.x, y: e.y, x2: e.x2, y2: e.y2, life: 18 });
+			else if (e.k === 'flame') {
+				for (let k = 0; k < 6; k++) {
+					const spread = (Math.random() - 0.5) * 0.7;
+					const a = (e.n / DIRS) * Math.PI * 2 + spread;
+					const v = 0.06 + Math.random() * 0.06;
+					this.particles.push({
+						x: e.x + Math.cos(a) * 0.4,
+						y: e.y + Math.sin(a) * 0.4,
+						vx: Math.cos(a) * v,
+						vy: Math.sin(a) * v,
+						life: 26,
+						max: 26,
+						color: Math.random() < 0.5 ? 0xff922b : 0xffd43b,
+						size: 7 + Math.random() * 6,
+					});
+				}
+			}
 		}
 	}
 
@@ -367,13 +662,42 @@ export class TanksRenderer {
 		this.popups.push({ sprite, life: 40 });
 	}
 
+	private lastState?: TanksState;
+
 	draw(state: TanksState): void {
 		if (!this.app.renderer) return;
+		this.lastState = state;
+		this.moveCamera(state);
+		this.used.clear();
 		this.drawCells(state);
+		this.drawZap(state);
+		this.drawTurrets(state);
 		this.drawTanks(state);
 		this.drawShots(state);
 		this.drawEffects();
+		for (const [emoji, sprites] of this.pool) {
+			for (let k = this.used.get(emoji) ?? 0; k < sprites.length; k++) sprites[k]!.visible = false;
+		}
 		this.app.render();
+	}
+
+	/** A pooled emoji sprite on the tool layer, valid for this frame. */
+	private sprite(emoji: string, size: number): Sprite {
+		const list = this.pool.get(emoji) ?? [];
+		this.pool.set(emoji, list);
+		const k = this.used.get(emoji) ?? 0;
+		this.used.set(emoji, k + 1);
+		let sprite = list[k];
+		if (!sprite) {
+			sprite = emojiSprite(emoji, size);
+			list.push(sprite);
+			this.toolLayer.addChild(sprite);
+		}
+		sprite.visible = true;
+		sprite.alpha = 1;
+		sprite.rotation = 0;
+		sprite.setSize(size * PX);
+		return sprite;
 	}
 
 	private drawCells(state: TanksState): void {
@@ -391,7 +715,7 @@ export class TanksRenderer {
 				}
 			}
 			const maxHp = TILE_MAX_HP[tile];
-			if (maxHp) sprite.alpha = 0.5 + (0.5 * state.hp[cell]!) / maxHp;
+			if (maxHp && tile !== Tile.turret) sprite.alpha = 0.5 + (0.5 * state.hp[cell]!) / maxHp;
 
 			const lying = isGround(tile) || tile === Tile.stall ? state.item[cell]! : Item.none;
 			const item = this.itemSprites[cell]!;
@@ -402,37 +726,71 @@ export class TanksRenderer {
 			}
 			if (!item.visible) continue;
 			if (tile === Tile.stall) {
-				item.setSize(0.56 * PX);
-				item.y = (Math.floor(cell / this.cnst.w) + 0.42) * PX;
-				item.alpha = state.cd[cell]! > 0 ? 0.25 : 1;
+				item.setSize(0.5 * PX);
+				item.y = (Math.floor(cell / this.cnst.w) + 0.4) * PX;
+				item.alpha = state.cd[cell]! > 0 ? 0.2 : 1;
 			} else item.setSize(pulse * PX);
+		}
+	}
+
+	/** Electric strips: a flicker before they go live, then a crackle along the whole strip. */
+	private drawZap(state: TanksState): void {
+		this.gZap.clear();
+		for (const cell of this.zapCells) {
+			const zap = zapState(this.cnst, cell, state.tick);
+			if (zap === 0 || (zap === 1 && (state.tick >> 2) % 2 === 0)) continue;
+			const x = (cell % this.cnst.w) * PX;
+			const y = Math.floor(cell / this.cnst.w) * PX;
+			if (zap === 1) {
+				this.gZap.rect(x + 4, y + 4, PX - 8, PX - 8).stroke({ color: 0xfff3a0, width: 3, alpha: 0.6 });
+				continue;
+			}
+			this.gZap.rect(x, y, PX, PX).fill({ color: 0x74c0fc, alpha: 0.35 });
+			this.gZap.moveTo(x + 4, y + PX / 2);
+			for (let k = 1; k <= 6; k++) this.gZap.lineTo(x + 4 + k * 9.5, y + PX / 2 + (Math.random() - 0.5) * 30);
+			this.gZap.stroke({ color: 0xffffff, width: 3 });
+		}
+	}
+
+	private drawTurrets(state: TanksState): void {
+		for (const view of this.turrets) {
+			const alive = state.tile[view.cell] === Tile.turret;
+			view.root.visible = alive;
+			if (!alive) continue;
+			view.barrel.rotation = (state.aim[view.cell]! / DIRS) * Math.PI * 2;
+			view.root.alpha = 0.55 + (0.45 * state.hp[view.cell]!) / TURRET_HP;
 		}
 	}
 
 	private drawTanks(state: TanksState): void {
 		this.gBeams.clear();
-		let tool = 0;
 		state.tanks.forEach((t, i) => {
 			const view = this.tanks[i]!;
 			view.root.visible = t.alive;
 			if (!t.alive) return;
+			const color = SEAT_COLORS[this.cnst.config.players[i]!.color % SEAT_COLORS.length]!;
 			view.root.position.set(t.x * PX, t.y * PX);
 			view.root.alpha = t.hurt > 0 && t.hurt % 4 < 2 ? 0.45 : 1;
+			const hop = t.air > 0 ? Math.sin((1 - t.air / HOP_FRAMES) * Math.PI) : 0;
+			view.body.scale.set(1 + hop * 0.45);
+			view.body.y = -hop * 0.5 * PX;
+			view.shadow.visible = t.air > 0 || t.tire === Tire.hover;
 			view.hull.rotation = (t.body / DIRS) * Math.PI * 2;
 			view.turret.rotation = (t.dir / DIRS) * Math.PI * 2;
-			view.float.visible = t.wheel === Wheel.float;
 			view.carried.visible = t.carrying;
 			view.flame.visible = t.burn > 0;
 
-			const turbo = t.wheel === Wheel.turbo;
-			if (turbo !== view.shownTurbo) {
-				view.shownTurbo = turbo;
-				this.drawHull(view.hull, SEAT_COLORS[this.cnst.config.players[i]!.color % SEAT_COLORS.length]!, turbo);
+			if (t.tire !== view.shownTire) {
+				view.shownTire = t.tire;
+				this.drawHull(view.hull, color, t.tire);
+				view.tire.texture = emojiTexture(TIRES[t.tire]!.emoji);
 			}
 			if (t.weapon !== view.shownWeapon) {
 				view.shownWeapon = t.weapon;
 				view.weapon.texture = emojiTexture(WEAPONS[t.weapon]!.emoji);
 			}
+			if (t.dashT > 0 && state.tick % 2 === 0) this.burst(t.x, t.y, 0xe9ecef, 1, 0.02);
+			if (t.stun > 0 && state.tick % 6 === 0) this.burst(t.x, t.y - 0.3, 0xadb5bd, 1, 0.02);
 
 			const bw = 0.8 * PX;
 			view.bars.clear();
@@ -447,22 +805,48 @@ export class TanksRenderer {
 			const ux = DIR_X[t.dir]!;
 			const uy = DIR_Y[t.dir]!;
 			if (t.beamLen > 0) {
-				const len = Math.min(t.beamLen, BEAM_RANGE) * PX;
 				const x0 = (t.x + ux * 0.5) * PX;
 				const y0 = (t.y + uy * 0.5) * PX;
-				const x1 = t.x * PX + ux * len;
-				const y1 = t.y * PX + uy * len;
-				this.gBeams.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: 0xfff2a8, width: 16, alpha: 0.35 });
-				this.gBeams.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: 0xffffff, width: 5 });
+				const x1 = (t.x + ux * t.beamLen) * PX;
+				const y1 = (t.y + uy * t.beamLen) * PX;
+				if (WEAPONS[t.weapon]!.kind === 'aurora') this.drawAurora(x0, y0, x1, y1, state.tick);
+				else {
+					this.gBeams.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: 0xfff2a8, width: 16, alpha: 0.35 });
+					this.gBeams.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: 0xffffff, width: 5 });
+				}
 			}
-			if (t.swing > 0 || t.drilling) {
-				const sprite = this.toolSprite(tool++);
-				sprite.texture = emojiTexture(WEAPONS[t.weapon]!.emoji);
+			if (t.charge > 0 && t.cannonLv > 0) {
+				const full = CHARGED_SHOTS[0]!.frames;
+				const second = t.cannonLv > 1 && t.charge >= full;
+				const p = second
+					? (t.charge - full) / (CHARGED_SHOTS[1]!.frames - full)
+					: Math.min(1, t.charge / full);
+				const r = (second ? 10 + p * 12 : 3 + p * 8) * (1 + 0.15 * Math.sin(state.tick * 0.6));
+				const mx = (t.x + ux * 0.55) * PX;
+				const my = (t.y + uy * 0.55) * PX;
+				const color = second ? 0xf783ac : 0xffe066;
+				this.gBeams.circle(mx, my, r + 6).fill({ color, alpha: 0.3 });
+				this.gBeams.circle(mx, my, r).fill({ color: second && p >= 1 ? 0xffffff : color });
+			}
+			if (t.shield > 0 && (t.shield > 40 || state.tick % 8 < 5)) {
+				this.gBeams
+					.circle(t.x * PX, t.y * PX, 0.56 * PX)
+					.fill({ color: 0x9ad0ff, alpha: 0.18 })
+					.stroke({ color: 0xd0ebff, width: 3, alpha: 0.8 });
+			}
+			if (t.swing > 0) {
+				const tool = WEAPONS[t.swingWith]!;
+				const sprite = this.sprite(tool.emoji, 0.7);
 				sprite.position.set((t.x + ux * MELEE_REACH) * PX, (t.y + uy * MELEE_REACH) * PX);
-				sprite.rotation = t.drilling ? Math.sin(state.tick * 1.3) * 0.3 : (t.swing - 5) * 0.16;
+				sprite.rotation = tool.kind === 'drill' ? state.tick * 0.9 : (t.swing - 5) * 0.16;
+				if (t.swingWith === Weapon.laserSword) {
+					const a = (t.dir / DIRS) * Math.PI * 2;
+					this.gBeams
+						.arc(t.x * PX, t.y * PX, MELEE_REACH * PX, a - 0.9 + t.swing * 0.08, a + 0.4 + t.swing * 0.08)
+						.stroke({ color: 0x66d9ff, width: 10, alpha: t.swing / 10 });
+				}
 			}
 		});
-		for (let k = tool; k < this.tools.length; k++) this.tools[k]!.visible = false;
 
 		state.carts.forEach((cart, k) => {
 			const [x, y] = cartPos(this.cnst, this.cnst.lines[k]!, cart.at);
@@ -470,60 +854,97 @@ export class TanksRenderer {
 		});
 	}
 
-	private toolSprite(k: number): Sprite {
-		let sprite = this.tools[k];
-		if (!sprite) {
-			sprite = emojiSprite('🪓', 0.7);
-			this.tools.push(sprite);
-			this.toolLayer.addChild(sprite);
+	/** The aurora's pillar: bands of colour that ripple along it, round a white-hot core. */
+	private drawAurora(x0: number, y0: number, x1: number, y1: number, tick: number): void {
+		const bands = [0xff6b6b, 0xffd43b, 0x69db7c, 0x4dabf7, 0xb197fc];
+		const wide = 0.95 * PX * (1 + 0.08 * Math.sin(tick * 0.5));
+		for (let k = 0; k < bands.length; k++) {
+			const color = bands[(k + Math.floor(tick / 4)) % bands.length]!;
+			this.gBeams
+				.moveTo(x0, y0)
+				.lineTo(x1, y1)
+				.stroke({ color, width: wide * (1 - k / bands.length), alpha: 0.35 });
 		}
-		sprite.visible = true;
-		return sprite;
+		this.gBeams.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: 0xffffff, width: 0.22 * PX });
 	}
 
 	private drawShots(state: TanksState): void {
 		this.gShots.clear();
-		let rock = 0;
-		let bomb = 0;
 		for (const b of state.bullets) {
+			const x = b.x * PX;
+			const y = b.y * PX;
 			if (b.kind === BulletKind.bomb) {
-				let sprite = this.bombs[bomb];
-				if (!sprite) {
-					sprite = emojiSprite('💣', 0.6);
-					this.bombs.push(sprite);
-					this.toolLayer.addChild(sprite);
-				}
-				sprite.visible = true;
-				sprite.position.set(b.x * PX, b.y * PX);
-				// The fuse: the bomb swells faster as it runs out.
 				const urgency = 1 - b.life / BOMB_FUSE_FRAMES;
-				sprite.setSize((0.6 + 0.12 * Math.sin(b.life * (0.2 + urgency * 0.6))) * PX);
-				bomb++;
-				continue;
-			}
-			if (b.kind === BulletKind.rock) {
-				let sprite = this.rocks[rock];
-				if (!sprite) {
-					sprite = emojiSprite('🪨', 0.7);
-					this.rocks.push(sprite);
-					this.toolLayer.addChild(sprite);
-				}
-				sprite.visible = true;
-				sprite.position.set(b.x * PX, b.y * PX);
+				this.sprite('💣', 0.6 + 0.12 * Math.sin(b.life * (0.2 + urgency * 0.6))).position.set(x, y);
+			} else if (b.kind === BulletKind.mine) {
+				const sprite = this.sprite('🧨', 0.45);
+				sprite.position.set(x, y);
+				sprite.alpha = b.life > 0 ? 1 : 0.45 + 0.15 * Math.sin(state.tick / 6);
+			} else if (b.kind === BulletKind.rock) {
+				const sprite = this.sprite('🪨', 0.7);
+				sprite.position.set(x, y);
 				sprite.rotation = b.life * 0.3;
-				rock++;
-				continue;
+			} else if (b.kind === BulletKind.mortar) {
+				const p = 1 - b.life / MORTAR_FLIGHT;
+				const lift = Math.sin(p * Math.PI) * 1.4 * PX;
+				this.gShots.ellipse(x, y, 10, 5).fill({ color: 0x000000, alpha: 0.35 });
+				this.gShots
+					.circle(x, y - lift, 9)
+					.fill({ color: 0x343a40 })
+					.stroke({ color: 0x10141c, width: 3 });
+			} else if (b.kind === BulletKind.charged) {
+				this.gShots.circle(x, y, 15).fill({ color: 0xffe066, alpha: 0.35 });
+				this.gShots.circle(x, y, 9).fill({ color: 0xfff3bf });
+			} else if (b.kind === BulletKind.giant) {
+				const pulse = 1 + 0.12 * Math.sin(state.tick * 0.7);
+				this.gShots.circle(x, y, 30 * pulse).fill({ color: 0xf783ac, alpha: 0.3 });
+				this.gShots.circle(x, y, 20).fill({ color: 0xf06595 }).stroke({ color: 0xffffff, width: 4 });
+				this.gShots.circle(x, y, 9).fill({ color: 0xffffff });
+			} else if (b.kind === BulletKind.shrapnel) {
+				this.gShots.circle(x, y, 3.5).fill({ color: 0xffd43b });
+			} else if (b.weapon === Weapon.missile && b.owner >= 0) {
+				const sprite = this.sprite('🚀', 0.5);
+				sprite.position.set(x, y);
+				sprite.rotation = (b.dir / DIRS) * Math.PI * 2 + Math.PI / 4;
+			} else if (b.weapon === Weapon.nuke && b.owner >= 0) {
+				const sprite = this.sprite('☢️', 0.55);
+				sprite.position.set(x, y);
+				sprite.rotation = state.tick * 0.15;
+			} else {
+				const big = b.owner >= 0 && (b.weapon === Weapon.heavy || b.weapon === Weapon.cluster);
+				const color =
+					b.owner < 0
+						? 0xc92a2a
+						: SEAT_COLORS[this.cnst.config.players[b.owner]!.color % SEAT_COLORS.length]!;
+				this.gShots.circle(x, y, big ? 10 : 7).fill({ color: 0x10141c });
+				this.gShots.circle(x, y, big ? 7.5 : 5).fill({ color });
 			}
-			const color = SEAT_COLORS[this.cnst.config.players[b.owner]!.color % SEAT_COLORS.length]!;
-			this.gShots.circle(b.x * PX, b.y * PX, 7).fill({ color: 0x10141c });
-			this.gShots.circle(b.x * PX, b.y * PX, 5).fill({ color });
 		}
-		for (let k = rock; k < this.rocks.length; k++) this.rocks[k]!.visible = false;
-		for (let k = bomb; k < this.bombs.length; k++) this.bombs[k]!.visible = false;
 	}
 
 	private drawEffects(): void {
 		this.gParticles.clear();
+		this.streaks = this.streaks.filter((s) => {
+			s.life--;
+			const a = s.life / 18;
+			this.gParticles
+				.moveTo(s.x * PX, s.y * PX)
+				.lineTo(s.x2 * PX, s.y2 * PX)
+				.stroke({ color: 0x74c0fc, width: 18 * a, alpha: 0.5 * a });
+			this.gParticles
+				.moveTo(s.x * PX, s.y * PX)
+				.lineTo(s.x2 * PX, s.y2 * PX)
+				.stroke({ color: 0xffffff, width: 5 * a });
+			return s.life > 0;
+		});
+		this.rings = this.rings.filter((r) => {
+			r.life--;
+			const p = 1 - r.life / r.max;
+			this.gParticles
+				.circle(r.x * PX, r.y * PX, (0.2 + p * r.r) * PX)
+				.stroke({ color: r.color, width: r.width * (1 - p) + 1, alpha: 1 - p });
+			return r.life > 0;
+		});
 		this.particles = this.particles.filter((p) => p.life > 0);
 		for (const p of this.particles) {
 			p.x += p.vx;

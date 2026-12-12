@@ -50,19 +50,23 @@ describe('every control is reachable on a pad', () => {
 	});
 
 	it('campaign, locked stages included', async () => {
-		await expectNoIslands(await show('main', 'app-campaign'), 6);
+		await expectNoIslands(await show('main', 'app-campaign'), 8);
 	});
 
 	it('versus setup', async () => {
-		await expectNoIslands(await show('main', 'app-versus'), 8);
+		await expectNoIslands(await show('main', 'app-versus'), 9);
 	});
 
 	it('settings', async () => {
-		await expectNoIslands(await show('panel', 'app-settings'), 3);
+		await expectNoIslands(await show('panel', 'app-settings'), 4);
+	});
+
+	it('controls', async () => {
+		await expectNoIslands(await show('panel', 'app-controls'), 7);
 	});
 
 	it('how to play', async () => {
-		await expectNoIslands(await show('panel', 'app-howto', { controllerIndex: 0 }), 1);
+		await expectNoIslands(await show('panel', 'app-howto', { controllerIndex: 0 }), 6);
 	});
 
 	it('pause menu', async () => {
@@ -70,14 +74,14 @@ describe('every control is reachable on a pad', () => {
 	});
 
 	it('result, after a campaign win and after a versus match', async () => {
-		const campaign = campaignConfig(0, 0);
+		const campaign = campaignConfig(0);
 		const won = new TanksGame(campaign).fullState;
 		won.winner = 0;
 		await expectNoIslands(await show('panel', 'app-result', { config: campaign, state: won }), 4);
 		expect(settings.get().campaign.cleared).toBe(1);
 		await UIMaster.instance.closeAllPanel();
 
-		const versus = versusConfig('field', 0, [
+		const versus = versusConfig('meadow', 0, [
 			{ kind: 'pad', controllerIndex: 0 },
 			{ kind: 'cpu', level: 1 },
 		]);

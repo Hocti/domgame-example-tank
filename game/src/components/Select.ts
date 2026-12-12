@@ -13,7 +13,7 @@ export class Select extends DguSelector {
 	render() {
 		const dim = this.lock ? 'opacity-40 grayscale pointer-events-none' : '';
 		return html`<div
-			class="flex w-full items-center justify-between gap-4 rounded-xl border px-4 py-2.5 transition-all duration-150 ${dim}
+			class="flex w-full items-center justify-between gap-4 rounded-xl border px-4 ${this.hasAttribute('dense') ? 'py-1' : 'py-2.5'} transition-all duration-150 ${dim}
 				${this.activeAny ? 'dgu-selected bg-accent/15 border-accent/70' : 'bg-white/5 border-white/10 hover:bg-white/[0.08]'}"
 		>
 			<span class="flex items-center gap-3 ${this.activeAny ? 'text-white' : 'text-white/80'}">

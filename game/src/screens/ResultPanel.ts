@@ -9,7 +9,7 @@ import { campaignConfig } from '../game/matchSetup';
 import { seatCss } from '../game/palette';
 import type { MatchConfig, TanksState } from '../game/types';
 import { settings } from '../store/settings';
-import { seatLabel } from './labels';
+import { outcomeOf, seatLabel } from './labels';
 import { PANEL_STYLE } from './panelStyle';
 import { AnimPanel } from './transitions';
 import '../components';
@@ -26,7 +26,7 @@ export class ResultPanel extends AnimPanel {
 		if (stage !== undefined && this.won()) {
 			settings.set({ campaign: { cleared: Math.max(settings.get().campaign.cleared, stage + 1) } });
 		}
-		sfx(stage === undefined || this.won() ? 'win' : 'lose');
+		sfx(outcomeOf(this.config, this.state).good ? 'win' : 'lose');
 		super.connectedCallback();
 	}
 
@@ -34,32 +34,36 @@ export class ResultPanel extends AnimPanel {
 		return this.state.winner === this.config.players[0]!.team;
 	}
 
-	private headline(): string {
-		if (this.config.stage !== undefined) return this.won() ? t('Stage clear!') : t('Defeated');
-		const winner = this.config.players.findIndex((p) => p.team === this.state.winner);
-		return winner < 0 ? t('Draw') : t('{{who}} wins!', { who: seatLabel(this.config, winner) });
-	}
-
 	private again = () => nav.toGame({ ...this.config, seed: randomSeed() });
 
-	private next = () => nav.toGame(campaignConfig(this.config.stage! + 1, this.config.players[0]!.controllerIndex));
+	private next = () => nav.toGame(campaignConfig(this.config.stage! + 1));
 
 	render() {
 		const stage = this.config.stage;
 		const hasNext = stage !== undefined && this.won() && stage + 1 < STAGES.length;
 		const allClear = stage !== undefined && this.won() && stage + 1 === STAGES.length;
-		return html`<div class="w-[30rem] text-center">
-			<h2 class="mb-2 text-[2.6rem] font-black">${this.headline()}</h2>
+		const o = outcomeOf(this.config, this.state);
+		const best = Math.max(...this.state.tanks.map((k) => k.kills));
+		return html`<div class="w-[34rem] text-center">
+			<div class="text-[4.5rem] leading-none">${o.emoji}</div>
+			<h2
+				class="mb-2 text-[3.6rem] font-black uppercase leading-tight tracking-[0.05em]"
+				style="color:${o.color};text-shadow:0 0 28px ${o.color}"
+			>
+				${o.text}
+			</h2>
 			${allClear ? html`<p class="mb-2 text-[1.2rem] text-accent">${t('You cleared the whole campaign!')}</p>` : ''}
 			<div class="my-5 flex flex-col gap-1 text-[1.1rem]">
 				${this.config.players.map(
 					(p, i) =>
-						html`<div class="flex justify-between rounded bg-white/5 px-4 py-1.5">
+						html`<div
+							class="flex justify-between rounded px-4 py-1.5 ${p.team === this.state.winner ? 'bg-accent/20 ring-2 ring-accent' : 'bg-white/5'}"
+						>
 							<span class="font-bold" style="color:${seatCss(p.color)}"
-								>${seatLabel(this.config, i)}</span
+								>${p.team === this.state.winner ? '🏆 ' : ''}${seatLabel(this.config, i)}</span
 							>
 							<span
-								>${this.state.tanks[i]!.alive ? '🏆' : '💀'} · 💥 ${this.state.tanks[i]!.kills} · 🪙
+								>${this.state.tanks[i]!.kills === best && best > 0 ? '⭐ ' : ''}💥 ${this.state.tanks[i]!.kills} · 🪙
 								${this.state.tanks[i]!.money}</span
 							>
 						</div>`

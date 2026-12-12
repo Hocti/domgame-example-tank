@@ -5,45 +5,56 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
-## 2026-12-12 — first playable, then reworked against the 2004 design document
+## 2026-12-12 (3) — new weapons, paged how-to, deployed; before that: touch, controls, camera, feel, lives
 
-**Done.** The whole game loop exists and was played end to end in a browser (keyboard, and a
-simulated standard gamepad).
+**Live:** <https://tank2004.vercel.app> (Vercel project `tank2004`, a static `vite build` of
+`apps/shell-web` with `GAME=tanks`; redeploy with `GAME=tanks npx vite build --outDir <dir>` then
+`vercel deploy <dir>/ --prod --project tank2004`). **Deployed with all the work below**
+(2026-12-12, smoke-tested on the live URL). Deploying after every task is now a standing rule
+(AGENTS.md › Verifying a change).
 
-- **Simulation** (`game/src/game/`): 60 Hz, deterministic, snapshot/restore.
-- **No cell is empty**: every block hides loot and all open ground — water, ice and lava
-  included — carries an item. Coins are worth 1 to match.
-- **Terrain**: tree, brick, rock, water, steel, ice (cannot stop), lava (catches fire), conveyor,
-  rails with a transport cart (fare, runs tanks over), teleporters, shop stalls.
-- **Tank**: HP, regenerating energy, and special supply that stands in for either.
-- **Gear**: cannon, triple shot, burst, heavy cannon, beam, bomb; axe, hammer, drill, claw; floats
-  and turbo wheels. Permanent upgrades: energy regen, max energy, max HP (shop only).
-- **CPU** with three levels: routes through breakable terrain, digs, fights, dodges, picks up
-  items and shops. It avoids lava and never spends its special supply on a shot.
-- **Modes**: a five-stage campaign with saved progress; versus for up to four tanks (controllers
-  on this machine and CPUs) on any of five maps, with a sudden-death time limit.
-- **UI**: title, menu, campaign, versus setup, match HUD, pause, result, how-to, settings
-  (language, volume). English and Traditional Chinese.
-- 74 tests: simulation, maps, CPU, match setup, pad reachability, mount.
+**Done in (3)** (tests 308 → 321):
+
+- **Super aurora cannon** 🌈 — premium; held pillar across the arena through every block, 100
+  rounds drained in ~3.3 s, then the gun is gone; picking it up again refills.
+- **Cannon upgrade** 🔧 — level 1 charge shot on release, level 2 a giant shell that breaks
+  through three things.
+- **Laser sword** 🗡️ — forged from axe + hammer + drill axe; one swing clears any block.
+- **Drill axe** is now held (grinds while the trigger is down).
+- **How to play** split into five pages (Controls / Items / Terrain / Weapons / Tyres); tabs,
+  shoulder buttons or Tab turn the page.
+- Checked in the browser: aurora drained and vanished, level-2 charge glow and giant shell broke
+  three blocks, sword forged on pickup and cleared rock, drill ground through rock, all five pages.
+
+**Done in (2)** (uncommitted, on top of the earlier uncommitted work since `9cfc0d4`; tests 294 → 308):
+
+- **Settings › Controls**: up to four players on this machine, each with a controller; versus seats
+  them first. Touch-control mode / left-thumb style / size / opacity; camera zoom.
+- **Touch controls** (`components/TouchControls.ts`): slider + turn buttons for tank steering, a
+  stick otherwise, aim stick, fire, dash, tap-an-icon weapons and tyres. Touch is a versus seat
+  option ("Touch screen") and drives the campaign seat.
+- **Match screen**: full-screen arena under a compact card strip, pause button, camera that follows
+  and zooms (wheel / pinch), screen shake on own shots and hits, red edge glow on a hit,
+  shockwave rings and a white flash on a tank's destruction, a big VICTORY / DEFEAT / "X wins"
+  banner, and a louder result panel.
+- **Lives** (versus option 1–3, less max HP per extra life), respawn with a shield.
+- **Auto tool** and **auto hover skirt** — see the rules table in AGENTS.md.
+- zh-Hant catalog filled for every new string.
+
+**Verified** in headless Chrome over CDP (scripts were scratch, not kept): desktop 1280×720 —
+Controls panel, versus with two keyboard players and lives, a hit (shake value, red glow),
+destruction and respawn, campaign win banner and result, pause button, wheel zoom; phone 844×390
+with touch emulation — slider drove forward, turn button turned the hull, aim stick turned the
+turret, tapping the beam and omni icons switched both, pause button.
 
 **Not done.**
 
-- **Online play.** The simulation follows the rules `@hocti/netplay` needs, but no `MatchGame`
-  descriptor, lobby or room screens exist. Versus is one machine only.
-- **A real gamepad has not been held.** The pad path was driven by a simulated standard gamepad
-  in headless Chrome; a physical pad and the Steam shell are untested.
-- Only **Ironworks** uses ice, lava, conveyors, rails and teleporters; the older four maps have
-  not been redrawn around them. The CPU never uses the bomb, the cart or a teleporter on purpose.
-- From the design document, still missing: the minimap, a score, and the phone control layout.
-- No touch / virtual pad, no remapping screen, no music, no art beyond emoji and flat shapes.
-  `hit-effect/` is not wired in.
-- Balance is a first guess — every number is marked **tuning** in `items.ts`, `constants.ts`
-  and `ai.ts`.
+- **Online play** — still none. The framework's `libs/netlobby` (WebSocket lobby / relay /
+  signalling) needs a long-running host and cannot run on Vercel; `libs/netdir` (room directory,
+  HTTP + KV) already has a Vercel entry. Waiting for the owner to choose a host before the
+  `MatchGame` / `MatchRunner` path is built here.
+- Real phone and real pads not held; touch layout sizes are a first guess (Settings › Controls).
+- Lives for the campaign (only versus has the option).
 
-**Found.** One press of Escape / Start is a UI tap on several frames (down, up, and again when
-input switches between UI-only and full), so the pause menu closed itself and reopened. Both sides
-now wait for the key to be released — `game/src/screens/pauseKey.ts`.
-
-**Next.** Play it with real pads and tune; redraw the older maps with the new terrain; then the
-online path: a `MatchGame` descriptor and `MatchRunner` in `GameScreen`, following
-`games/multiplay-template`.
+**Next.** Owner's decision on the lobby host, then the online path (following
+`games/multiplay-template`), with lives as a room rule.

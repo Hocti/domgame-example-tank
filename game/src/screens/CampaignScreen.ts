@@ -2,7 +2,7 @@ import { register, html } from 'domgameui';
 import { NO, type Input } from 'controlwrap';
 import { t, t2 } from '../i18n';
 import { nav } from '../app';
-import { STAGES, getMap } from '../game/maps';
+import { STAGES, getRecipe } from '../game/maps';
 import { campaignConfig } from '../game/matchSetup';
 import { settings } from '../store/settings';
 import { AnimScreen } from './transitions';
@@ -26,13 +26,13 @@ export class CampaignScreen extends AnimScreen {
 			<h2 class="text-[3rem] font-black">${t('Campaign')}</h2>
 			<app-list class="block w-[44rem] text-[1.4rem]">
 				${STAGES.map((stage, i) => {
-					const map = getMap(stage.mapId);
+					const map = getRecipe(stage.mapId);
 					return html`<app-btn
 						name=${`stage-${i}`}
 						?lock=${i > cleared}
 						lockhelp=${t2('Beat the stage before it first.')}
 						help=${t2('Destroy every CPU tank to clear the stage.')}
-						@callback=${() => nav.toGame(campaignConfig(i, nav.mainController()))}
+						@callback=${() => nav.toGame(campaignConfig(i))}
 					>
 						<span class="flex w-[38rem] items-center justify-between gap-6">
 							<span>${t('Stage {{n}}', { n: i + 1 })}</span>

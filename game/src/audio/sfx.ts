@@ -10,6 +10,8 @@ export type SfxName =
 	| 'go'
 	| 'shot'
 	| 'beam'
+	| 'flame'
+	| 'rail'
 	| 'swing'
 	| 'hit'
 	| 'chip'
@@ -24,6 +26,11 @@ export type SfxName =
 	| 'boom'
 	| 'blast'
 	| 'burn'
+	| 'zap'
+	| 'dash'
+	| 'jump'
+	| 'gear'
+	| 'turret'
 	| 'ride'
 	| 'warp'
 	| 'overtime'
@@ -40,6 +47,8 @@ const TONES: Record<SfxName, Tone> = {
 	go: { wave: 'sine', from: 880, to: 880, ms: 300, gain: 0.15 },
 	shot: { wave: 'square', from: 420, to: 140, ms: 70, gain: 0.07 },
 	beam: { wave: 'sawtooth', from: 900, to: 860, ms: 110, gain: 0.04 },
+	flame: { wave: 'noise', from: 1, to: 1, ms: 120, gain: 0.06 },
+	rail: { wave: 'sawtooth', from: 2400, to: 200, ms: 380, gain: 0.14 },
 	swing: { wave: 'noise', from: 1, to: 1, ms: 90, gain: 0.1 },
 	hit: { wave: 'triangle', from: 220, to: 90, ms: 90, gain: 0.14 },
 	chip: { wave: 'noise', from: 1, to: 1, ms: 40, gain: 0.05 },
@@ -54,6 +63,11 @@ const TONES: Record<SfxName, Tone> = {
 	boom: { wave: 'noise', from: 1, to: 1, ms: 520, gain: 0.3 },
 	blast: { wave: 'noise', from: 1, to: 1, ms: 420, gain: 0.3 },
 	burn: { wave: 'noise', from: 1, to: 1, ms: 80, gain: 0.05 },
+	zap: { wave: 'square', from: 90, to: 120, ms: 140, gain: 0.08 },
+	dash: { wave: 'triangle', from: 300, to: 700, ms: 140, gain: 0.1 },
+	jump: { wave: 'sine', from: 300, to: 900, ms: 220, gain: 0.12 },
+	gear: { wave: 'square', from: 700, to: 500, ms: 90, gain: 0.07 },
+	turret: { wave: 'square', from: 300, to: 110, ms: 90, gain: 0.07 },
 	ride: { wave: 'square', from: 300, to: 600, ms: 260, gain: 0.1 },
 	warp: { wave: 'sine', from: 300, to: 1500, ms: 260, gain: 0.12 },
 	overtime: { wave: 'sawtooth', from: 300, to: 600, ms: 500, gain: 0.1 },

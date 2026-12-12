@@ -1,10 +1,11 @@
 # tanks — a private game that is its own mono repo
 
 A grid-arena tank battler for 1–4 players, modelled on Bomberman and on the owner's 2004 design
-("TANK WAR"): **no cell of a map is empty**. Every cell is a tree, a brick wall, a rock, a shop
-stall, a rail, a teleporter — or open ground with something lying on it, water, ice and lava
-included. Tanks break the terrain to reach each other and the loot inside it, and the last tank
-rolling wins.
+("TANK WAR"): **no cell of a map is empty**. Every arena is generated from a recipe and the match
+seed: clumps of trees, brick walls and rock (at most half the map), hazards (mud, electric strips,
+turrets, ice, lava, water, conveyors, rails), walled shops — and loot everywhere, about a fifth of
+it power-ups. Tanks break the terrain to reach each other and the loot inside it, and the last
+tank rolling wins. Published as a web build at <https://tank2004.vercel.app>.
 
 `games/tanks/` is a **git root**, not a package. It holds no `package.json`; its packages sit one
 level deeper. The framework's public repo ignores this whole folder (root `.gitignore` → `/games/*`
@@ -38,13 +39,17 @@ Run it: `pnpm shell -F shell-web -Game tanks` (web), `pnpm play steam -G tanks` 
 
 | File | Holds |
 |---|---|
-| `TanksGame.ts` | `TanksGame` (`fullState` / `processFrame(inputs)` / `restore(state)`) and every rule: movement, weapons, bullets, pickups, the shop, win and sudden death |
-| `ai.ts` | the CPU driver — runs inside the simulation, from state only |
-| `items.ts` | weapons, wheels and items: emoji, name, price, damage. **tuning** |
-| `maps.ts` | the maps as text, and the campaign's stage list |
+| `TanksGame.ts` | `TanksGame` (`fullState` / `processFrame(inputs)` / `restore(state)`), building a match, the frame order, turrets, ground hazards, pickups, shops, the cart |
+| `movement.ts` | driving: how each tyre reads the stick, dashes, jumps, tank-through-tank, collisions |
+| `weapons.ts` | pulling the trigger and everything that flies afterwards |
+| `rules.ts` | events, teams, damage to tanks and to the grid, blasts, paying for shots |
+| `mapgen.ts` | recipe + seed → an arena (blocks grown from smoothed noise, hazards, shops, loot) |
+| `maps.ts` | the map legend, the `RECIPES` (arena styles) and the campaign's `STAGES` |
+| `items.ts` | weapons, tyres, items: emoji, name, price, every number. **tuning** |
 | `constants.ts` | every other **tuning** number |
-| `tables.ts` | the 256 headings; `random.ts` — derived draws; `world.ts` — grid queries |
-| `inputAdapter.ts` | controlwrap input → one quantised `TankInput` per seat |
+| `ai.ts` | the CPU driver — runs inside the simulation, from state only |
+| `world.ts` | grid queries, edge walls; `tables.ts` — the 256 headings; `random.ts` — derived draws |
+| `inputAdapter.ts` | controlwrap input → one quantised `TankInput` per seat (`ANY_CONTROLLER` merges every device) |
 | `matchSetup.ts` | stage / versus seats → `MatchConfig` |
 | `render.ts` | the pixi renderer; reads state, writes nothing |
 
@@ -53,60 +58,104 @@ Rules a change here must keep — they are what will let this match go online th
 
 - **The simulation is a pure function of the seed and the inputs.** No `Math.random`, no clock,
   no radians (`Math.sin`/`atan2` differ across machines): headings are integers into `tables.ts`,
-  draws come from `random.ts`'s `frameDraw` (root AGENTS.md rule 16), and the map is rolled once
-  from the seed in `buildState`. `test/sim.test.ts` replays a match and compares the whole state.
+  draws come from `random.ts`'s `frameDraw` (root AGENTS.md rule 16), and the map is generated
+  once from the seed in `buildConst`. `test/sim.test.ts` replays a match and compares the whole
+  state.
 - **`TankInput` is integers and booleans only**, quantised in `inputAdapter.ts`.
 - **A CPU seat is driven by the simulation** (`cpuInput`), never by an input. Its memory is the
   small `AiState` on its own tank, which is part of the snapshot.
 - **Events are presentation.** `state.events` is rebuilt every frame for sound and particles and
   is never read back.
-- **Rocks and water are never random** (`?` cells roll tree / brick / floor only): they are what a
-  starting tank cannot shoot through, and `test/maps.test.ts` checks every map still joins all
-  four spawns without crossing one.
-- **No cell starts empty.** `buildState` fills whatever open ground a map leaves bare and puts
-  loot in every block; `test/sim.test.ts` ("nothing starts empty") holds every map to it. A new
-  kind of open ground belongs in `world.ts`'s `isGround`, or items cannot lie on it.
+- **Terrain and items are separate layers.** Any open ground — mud, ice, lava, water, a strip —
+  carries an item; the middle of every mud pit holds premium gear.
+- **The generator's promises are tested** (`test/maps.test.ts`, every recipe × several seeds):
+  blocks (tree, brick, rock, steel, turret) at most half the map, power-ups in at least 15% of
+  cells, coins of several sizes, nothing empty but spawns / track / teleporters / steel, and every
+  spawn joined to every other without crossing rock, water, steel, a turret, a stall or a wall.
+- **A test map is text** (`testMap` in `test/helpers.ts`) and starts with only the items written
+  into it; real maps always come from `mapgen.ts`.
 
 ## The rules in one table
 
 | Thing | Rule | Where |
 |---|---|---|
 | HP / energy / supply | Shots cost energy, which regenerates. **Special supply** pays for a shot or absorbs a hit once energy or HP is gone; a tank dies when HP and supply are both gone | `spend`, `hurtTank` |
-| Tree, brick, rock | Shells wear down trees and bricks; the axe, hammer and drill each open one in a blow; the claw lifts a rock and throws it | `hitTile`, `strike`, `grabRock` |
-| Water | Needs floats, which switch on by themselves. Puts out a fire | `solidForTank`, `stepHeat` |
-| Ice | No grip: the stick only nudges momentum, and the tank never drops below a crawl | `moveTank` |
-| Lava | 50 frames on it sets the tank alight; the fire outlasts the lava | `stepHeat` |
-| Conveyor | Pushes whatever stands on it | `moveTank` (`BELT`) |
+| Tyres | Treads, racing and spiked tyres use tank steering (left / right turn, up drives); omni wheels, spring legs and the hover skirt go where the stick points. Picking tyres up puts them on; `gear` cycles the ones owned, `tirePick` (a tapped icon) chooses one | `movement.ts`, `TIRES` |
+| Auto skirt | Driving into water with a hover skirt owned puts it on; clear of the water, the old tyre goes back on. While it is on by itself the stick keeps the old tyre's steering (`steeringTire`) | `autoTire` |
+| Auto tool | Firing at a tree / brick / rock right in front swings the owned axe, hammer or drill axe that breaks it best, if it beats the weapon in hand. `weapon` never changes; `swingWith` is what the renderer draws | `toolFor` |
+| Lives | `MatchConfig.lives` (versus: 1–3). Every extra life costs `LIFE_HP_CUT` max HP. A destroyed tank with lives left returns to its corner after `RESPAWN_FRAMES` with the starting kit and a shield; it keeps kills and money, minus the half its killer took | `hurtTank`, `respawn` |
+| Dash | Each tyre's own move: lunge, nitro, sidestep, two-cell jump (clear landing only), thrust, ramming charge | `startDash` |
+| Tank vs tank | Never a wall: driving through another tank slows the driver; a still tank is shoved aside; spiked treads hurt what they cross | `jostle` |
+| Tree, brick, rock | 10 cannon shells for a tree or a brick wall; shells cannot touch rock. The axe, hammer and drill axe each clear their block in one blow; the claw lifts a rock | `hitTile`, `strike` |
+| Weapons | Sidegrades of each other; only the starting cannon is plainly weakest. Very strong ones pay with energy, reload, recoil (`stun`) or a blast that hits the owner | `WEAPONS` |
+| Rounds | A weapon with `ammo` (the super aurora cannon: 100, `AURORA_DRAIN` per held frame) is gone when they run out; picking it up again refills it | `fireAurora`, `owns` |
+| Cannon upgrade | 🔧 item, twice at most (`cannonLv`). Level 1: the press fires a shell, holding charges, the release fires a charged shell. Level 2 adds a second charge stage: a giant shell that keeps going through each thing it breaks, three at most (`Bullet.pierce`) | `chargeCannon`, `CHARGED_SHOTS` |
+| Laser sword | Owning the axe, hammer and drill axe forges them into it (`SWORD_PARTS`); the parts found later are coins. One swing clears any block | `forgeSword` |
+| Drill axe | Held, like the beam: wears down what is in front every frame the trigger is down | `drill` |
+| Edge wall | A black line between two cells. Stops tanks, shells, beams and blows; nothing breaks it | `world.ts` walls |
+| Shop | Stalls behind edge walls, each with one door. The door is shut to a tank that cannot pay; walking in is the purchase | `stallOffer`, `buy` |
+| Turret | Shoots at every tank alike; destroyed for a reward and the loot inside | `stepTurrets` |
+| Electric strip | Each strip flickers, then is live for a while, on a cycle of its own | `zapState`, `stepGround` |
+| Mud | Slows every tyre but the hover skirt | `driveTank` |
+| Water | Only the hover skirt crosses it. Puts out a fire | `solidForTank`, `stepGround` |
+| Ice | No grip: the stick only nudges momentum, and the tank never drops below a crawl | `slip` |
+| Lava | 50 frames on it sets the tank alight; the fire outlasts the lava | `stepGround` |
+| Conveyor | Pushes whatever stands on it | `driveTank` (`BELT`) |
 | Rails | Driving onto a station boards the cart for a fare, or calls it over. The cart runs over any tank on the track, but not one on a platform | `enterStation`, `stepCarts` |
 | Teleporter | Entering one pad puts the tank on its twin | `warp` |
-| Shop stall | Sells on the frame a tank drives onto it | `buy` |
-| Bomb | A fuse, then every block around it and every tank in reach — the owner included | `explode` |
 
 ## Adding content
 
-- **A map** — add a `def(...)` to `MAPS` in `maps.ts` (the legend is at the top of the file). It
-  needs spawns `1`–`4`, one `stalls` entry per `$`, teleporters in pairs, and every rail line as
-  one unbroken run of `+` between two `X`. Versus offers every map by itself; a
-  campaign stage is a line in `STAGES`.
-- **A weapon or tool** — a row in `WEAPONS` and its `Weapon` id (bump `WEAPON_COUNT`), an `ITEMS`
-  row that grants it, and a letter in `ITEM_CHARS` if maps should place it. A new *kind* of weapon
-  also needs a branch in `TanksGame.trigger`.
+- **An arena style** — a `Recipe` in `RECIPES` (`maps.ts`): size, block share and mix, and how
+  many of each hazard. Versus offers every recipe; a campaign stage is a line in `STAGES`.
+- **A weapon** — a row in `WEAPONS` and its `Weapon` id. Its item, price and how-to-play line
+  follow from the row. A new *kind* of weapon also needs a branch in `weapons.ts`'s `trigger`.
+- **A tyre** — a row in `TIRES` and its `Tire` id; a new dash needs a branch in `startDash`.
 - **Any player-facing string** goes through `t()` / `t2()`. `pnpm i18n:extract --game tanks`, fill
   the `tc` column of `locales/all.csv`, then `pnpm i18n:import --game tanks`.
 
 ## Controls
 
+Settings › Controls (`ControlsPanel.ts`) lists **the players on this machine** — a controller per
+player, up to four — and versus seats them first, in order. It also holds the touch-control
+options and the camera zoom.
+
+**Touch** (`components/TouchControls.ts`, a seat with `ControllerId.VIRTUAL`, or the campaign's
+`ANY_CONTROLLER`): left thumb is a stick, or — for a tank-steered tyre — a throttle slider and two
+turn buttons; right thumb is an aim stick that fires once pushed, plus fire and dash; weapons and
+tyres are picked by tapping their icons (`weaponPick` / `tirePick` in `TankInput`). It is a game
+component rather than `domvirtualpad` because that pad drives one stick and has no slider.
+
+**The match screen always has an on-screen pause button** — a touch player has no Start button,
+and a mouse player should not need the keyboard to stop.
+
+The camera (`render.ts`) shows the whole arena when it fits at `CELL_PX × zoom`; otherwise it
+follows this machine's tanks and zooms out only as far as keeping all of them on screen takes.
+Mouse wheel and pinch change the zoom. Shots and hits of this machine's tanks shake the screen;
+a hit also glows red at the screen's edge.
+
 Both ways of aiming are live at once on every device (`input.ts`), so there is no mode setting:
-twin-stick (right stick, or keyboard 1's arrow keys, aims *and* fires) and tank controls
-(`turnL` / `turnR` swing the turret, `fire` shoots). `swap` cycles weapons; wheels switch by
-themselves. Keyboard 2 moves on the arrow keys, so keyboard 1 loses arrow aiming in a match
-keyboard 2 is seated in.
+twin-stick (right stick, or keyboard 1's arrow keys, aims *and* fires) and turret buttons
+(`turnL` / `turnR` swing the turret, `fire` shoots). With tank steering the turret turns with the
+hull. `swap` cycles weapons, `dash` is the tyre's move, `gear` changes tyres. Keyboard 2 moves on
+the arrow keys, so keyboard 1 loses arrow aiming in a match keyboard 2 is seated in.
+
+The campaign's one human seat is `ANY_CONTROLLER`: every keyboard and pad on the machine drives
+it. A browser window needs a click before it has focus, so the title is often claimed by the
+mouse (keyboard 1) and then played on a pad — a seat bound to the title's controller could not be
+driven.
 
 ## Verifying a change
 
+**When a task is finished, deploy it to Vercel** (owner, 2026-12-12) — the live build is how the
+owner plays it. In `apps/shell-web`:
+`GAME=tanks npx vite build --outDir <dir>`, then
+`vercel deploy <dir>/ --prod --project tank2004` → <https://tank2004.vercel.app>.
+
 `pnpm --filter tanks typecheck` and `pnpm --filter tanks test`, then play it: campaign stage 1 to
-a win, a four-tank versus match, pause and resume from both a keyboard and a pad. A new screen or
-panel goes into `test/padReachability.test.ts`.
+a win, a four-tank versus match, pause and resume from both a keyboard and a pad — and once with
+the title screen *clicked* and the match played on a pad. A new screen or panel goes into
+`test/padReachability.test.ts`.
 
 ## Why the extra level
 

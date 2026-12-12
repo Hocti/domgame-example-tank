@@ -60,7 +60,7 @@ export class MainMenu extends AnimScreen {
 					@callback=${() => nav.openHowTo()}
 					>${t('How to play')}</app-btn
 				>
-				<app-btn name="settings" help=${t2('Language and sound.')} @callback=${() => nav.openSettings()}
+				<app-btn name="settings" help=${t2('Language, sound and controls.')} @callback=${() => nav.openSettings()}
 					>${t('Settings')}</app-btn
 				>
 				${canQuitApp() ? html`<app-btn name="exit" @callback=${this.exit}>${t('Exit')}</app-btn>` : ''}

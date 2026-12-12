@@ -6,14 +6,17 @@ import { register, html } from 'domgameui';
 import { ControlWrap, ControllerId, GamepadMaster, NO, type Input } from 'controlwrap';
 import { t, t2 } from '../i18n';
 import { nav } from '../app';
-import { MAPS, getMap, type MapDef } from '../game/maps';
+import { generateMap } from '../game/mapgen';
+import { RECIPES, getRecipe, type Recipe } from '../game/maps';
 import { versusConfig, versusProblem } from '../game/matchSetup';
 import { seatCss } from '../game/palette';
 import { settings, type SeatChoice } from '../store/settings';
+import { touchControlsOn } from '../components/TouchControls';
 import { AnimScreen } from './transitions';
 import '../components';
 
 const TIME_LIMITS = [0, 120, 180, 300];
+const LIVES = [1, 2, 3];
 const CPU_NAMES = [t2('CPU · Easy'), t2('CPU · Normal'), t2('CPU · Hard')];
 const CELL_COLORS: Record<string, string> = {
 	T: '#2f7d3a',
@@ -21,9 +24,15 @@ const CELL_COLORS: Record<string, string> = {
 	R: '#8d949c',
 	'~': '#3a8ce0',
 	'#': '#434a55',
-	S: '#e0b040',
+	'@': '#c92a2a',
 	$: '#e8d9a8',
-	'?': '#6f8f55',
+	I: '#d6f3ff',
+	L: '#e8590c',
+	'%': '#6d4c2f',
+	'=': '#d4b82a',
+	'+': '#7a5a36',
+	X: '#cdb892',
+	O: '#7048e8',
 };
 
 type Option = { label: string; choice: SeatChoice };
@@ -36,8 +45,12 @@ export class VersusScreen extends AnimScreen {
 	static readonly tag = 'app-versus';
 	static suspendOnExit = false;
 
-	private mapId = settings.get().versus.mapId;
+	/** A saved id from an older version may name a map that no longer exists. */
+	private mapId = RECIPES.some((r) => r.id === settings.get().versus.mapId)
+		? settings.get().versus.mapId
+		: RECIPES[0]!.id;
 	private timeLimitSec = settings.get().versus.timeLimitSec;
+	private lives = LIVES.includes(settings.get().versus.lives) ? settings.get().versus.lives : 1;
 	private seats: SeatChoice[] = [];
 	private onPads = () => this.requestUpdate();
 
@@ -48,9 +61,17 @@ export class VersusScreen extends AnimScreen {
 			const seat = saved[i] ?? { kind: 'off' as const };
 			return options.some((o) => sameChoice(o.choice, seat)) ? seat : { kind: 'off' as const };
 		});
-		// Whoever opened this screen is playing: their controller takes the first seat.
-		this.seats[0] = { kind: 'pad', controllerIndex: nav.mainController() };
-		this.seats = this.seats.map((seat, i) => (i > 0 && sameChoice(seat, this.seats[0]!) ? { kind: 'off' } : seat));
+		// The players set up in Settings › Controls take the first seats; without them, whoever
+		// opened this screen takes the first one.
+		const offered = (c: number) => options.some((o) => sameChoice(o.choice, { kind: 'pad', controllerIndex: c }));
+		const local = settings.get().controls.players.filter((c) => c >= 0 && offered(c));
+		const humans = local.length
+			? local
+			: [touchControlsOn() ? ControllerId.VIRTUAL : nav.mainController()];
+		const taken: SeatChoice[] = humans.map((controllerIndex) => ({ kind: 'pad', controllerIndex }));
+		this.seats = this.seats.map((seat, i) =>
+			i < taken.length ? taken[i]! : taken.some((p) => sameChoice(p, seat)) ? { kind: 'off' } : seat
+		);
 		const pads = GamepadMaster.getInstance();
 		pads.addListener('add', this.onPads);
 		pads.addListener('remove', this.onPads);
@@ -77,6 +98,8 @@ export class VersusScreen extends AnimScreen {
 		const cw = ControlWrap.getInstance();
 		const options: Option[] = [{ label: t('Empty'), choice: { kind: 'off' } }];
 		CPU_NAMES.forEach((name, k) => options.push({ label: t(name), choice: { kind: 'cpu', level: k + 1 } }));
+		if (touchControlsOn())
+			options.push({ label: t('Touch screen'), choice: { kind: 'pad', controllerIndex: ControllerId.VIRTUAL } });
 		let pad = 0;
 		for (const index of cw.getIndexs()) {
 			if (ControllerId.isKeyboard(index)) {
@@ -99,13 +122,21 @@ export class VersusScreen extends AnimScreen {
 	}
 
 	private onMap = () => {
-		this.mapId = MAPS.find((m) => t(m.name) === this.valueOf('map'))?.id ?? this.mapId;
+		this.mapId = RECIPES.find((m) => t(m.name) === this.valueOf('map'))?.id ?? this.mapId;
 		this.requestUpdate();
 	};
 
 	private onTime = () => {
 		this.timeLimitSec = TIME_LIMITS.find((sec) => this.timeLabel(sec) === this.valueOf('time')) ?? 0;
 	};
+
+	private onLives = () => {
+		this.lives = LIVES.find((n) => this.livesLabel(n) === this.valueOf('lives')) ?? 1;
+	};
+
+	private livesLabel(n: number): string {
+		return n === 1 ? t('1 (no respawn)') : t('{{n}} tanks', { n });
+	}
 
 	private onSeat = (i: number) => {
 		const picked = this.seatOptions().find((o) => o.label === this.valueOf(`seat-${i}`));
@@ -121,11 +152,15 @@ export class VersusScreen extends AnimScreen {
 	private start = () => {
 		// The Start button is locked while the setup is invalid, but a mouse can still press it.
 		if (versusProblem(this.seats)) return;
-		settings.set({ versus: { mapId: this.mapId, timeLimitSec: this.timeLimitSec, seats: this.seats } });
-		nav.toGame(versusConfig(this.mapId, this.timeLimitSec, this.seats));
+		settings.set({
+			versus: { mapId: this.mapId, timeLimitSec: this.timeLimitSec, lives: this.lives, seats: this.seats },
+		});
+		nav.toGame(versusConfig(this.mapId, this.timeLimitSec, this.seats, this.lives));
 	};
 
-	private renderPreview(map: MapDef) {
+	/** One sample of the recipe: the real layout is rolled from the match seed. */
+	private renderPreview(recipe: Recipe) {
+		const map = generateMap(recipe, 'preview');
 		const corner = (ch: string): string => seatCss([0, 2, 3, 1][Number(ch) - 1]!);
 		return html`<div
 			class="grid gap-px rounded-lg bg-black/60 p-2"
@@ -143,7 +178,7 @@ export class VersusScreen extends AnimScreen {
 	}
 
 	render() {
-		const map = getMap(this.mapId);
+		const map = getRecipe(this.mapId);
 		const options = this.seatOptions();
 		const labels = options.map((o) => o.label).join(',');
 		const problem = versusProblem(this.seats);
@@ -153,9 +188,9 @@ export class VersusScreen extends AnimScreen {
 				<app-list class="block w-[34rem] text-[1.1rem]">
 					<app-select
 						name="map"
-						options=${MAPS.map((m) => t(m.name)).join(',')}
+						options=${RECIPES.map((m) => t(m.name)).join(',')}
 						value=${t(map.name)}
-						help=${t2('The arena. Everyone starts in a corner.')}
+						help=${t2('The arena. Everyone starts in a corner, and the layout is new every match.')}
 						@callback=${this.onMap}
 						>${t('Map')}</app-select
 					>
@@ -166,6 +201,14 @@ export class VersusScreen extends AnimScreen {
 						help=${t2('When time runs out, every tank starts losing HP.')}
 						@callback=${this.onTime}
 						>${t('Time limit')}</app-select
+					>
+					<app-select
+						name="lives"
+						options=${LIVES.map((n) => this.livesLabel(n)).join(',')}
+						value=${this.livesLabel(this.lives)}
+						help=${t2('Tanks per player. A destroyed tank comes back at its corner — but every extra life means less HP.')}
+						@callback=${this.onLives}
+						>${t('Lives')}</app-select
 					>
 					${this.seats.map(
 						(seat, i) =>

@@ -2,13 +2,15 @@
 //
 // Both ways of aiming are live at once on every device, so there is no mode to choose:
 //   - twin-stick — the right stick (or keyboard 1's arrow keys) points the turret and fires;
-//   - tank controls — `turnL` / `turnR` swing the turret and `fire` shoots where it points.
+//   - turret buttons — `turnL` / `turnR` swing the turret and `fire` shoots where it points.
+// How the move stick drives depends on the tyre (`game/items.ts`); `dash` is the tyre's own
+// move and `gear` changes tyre.
 import { ControlWrap, GamepadMaster, type mappingGroup } from 'controlwrap';
 import { addLocalOverrides, configureDB, configureLocalOverrides } from 'gamepad_standardizer';
 import { notifyHintsChanged } from 'domgameui';
 import padOverrides from 'gamepad_standardizer/local_override.txt?raw';
 
-export const PLAY_BUTTONS = ['fire', 'swap', 'turnL', 'turnR'] as const;
+export const PLAY_BUTTONS = ['fire', 'swap', 'turnL', 'turnR', 'dash', 'gear'] as const;
 /** Keyboard 1's second direction cluster. A pad aims with its right stick and leaves these unbound. */
 export const AIM_BUTTONS = ['aimUp', 'aimDown', 'aimLeft', 'aimRight'] as const;
 
@@ -26,6 +28,8 @@ export const KEYBOARD_CLUSTERS: mappingGroup[] = [
 		swap: 'KeyR',
 		turnL: 'KeyQ',
 		turnR: 'KeyE',
+		dash: 'ShiftLeft',
+		gear: 'KeyF',
 		aimUp: 'ArrowUp',
 		aimDown: 'ArrowDown',
 		aimLeft: 'ArrowLeft',
@@ -41,6 +45,8 @@ export const KEYBOARD_CLUSTERS: mappingGroup[] = [
 		swap: 'ShiftRight',
 		turnL: 'Comma',
 		turnR: 'Period',
+		dash: 'ControlRight',
+		gear: 'Quote',
 		nextTab: 'Tab',
 	},
 ];
@@ -50,6 +56,8 @@ export const GAMEPAD_MAPPING: mappingGroup = {
 	swap: 'righttrigger',
 	turnL: 'leftshoulder',
 	turnR: 'rightshoulder',
+	dash: 'lefttrigger',
+	gear: 'y',
 };
 
 export function initInput(): void {

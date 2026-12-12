@@ -1,8 +1,9 @@
 import { register, html } from 'domgameui';
 import { NO, type Input } from 'controlwrap';
 import { sfx } from '../audio/sfx';
-import { t, changeLanguage, getLanguage, LOCALES, LOCALE_NAMES } from '../i18n';
+import { t, t2, changeLanguage, getLanguage, LOCALES, LOCALE_NAMES } from '../i18n';
 import { settings } from '../store/settings';
+import { nav } from '../app';
 import { PANEL_STYLE } from './panelStyle';
 import { AnimPanel } from './transitions';
 import '../components';
@@ -65,6 +66,12 @@ export class SettingsPanel extends AnimPanel {
 					value=${VOLUMES.includes(volume) ? volume : '75'}
 					@callback=${this.onVolume}
 					>${t('Sound volume')}</app-select
+				>
+				<app-btn
+					name="controls"
+					help=${t2('Who plays on this machine, the touch controls, and the camera.')}
+					@callback=${() => nav.openControls()}
+					>${t('Controls')}</app-btn
 				>
 				<app-btn name="back" @callback=${this.done}>${t('Back')}</app-btn>
 			</app-list>

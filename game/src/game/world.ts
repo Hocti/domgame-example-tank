@@ -1,7 +1,7 @@
 // Questions about the grid that both the simulation and the CPU brain ask.
 import { TANK_HALF } from './constants';
-import { Wheel } from './items';
-import { Tile, type TankState, type TanksConst, type TanksState } from './types';
+import { CANNON_MAX, ITEMS, Item, SWORD_PARTS, TIRES, WEAPONS, Weapon } from './items';
+import { Tile, Wall, type TankState, type TanksConst, type TanksState } from './types';
 
 export function cellAt(c: TanksConst, x: number, y: number): number {
 	const cx = Math.floor(x);
@@ -10,22 +10,31 @@ export function cellAt(c: TanksConst, x: number, y: number): number {
 	return cy * c.w + cx;
 }
 
+export function cellCenter(c: TanksConst, cell: number): [number, number] {
+	return [(cell % c.w) + 0.5, Math.floor(cell / c.w) + 0.5];
+}
+
+/** Tree, brick and rock: they wear down, and hide loot. */
 export function isBlock(tile: number): boolean {
 	return tile === Tile.tree || tile === Tile.brick || tile === Tile.rock;
 }
 
 /** Shells, beams and thrown rocks stop here; water and stalls let them through. */
 export function stopsShots(tile: number): boolean {
-	return isBlock(tile) || tile === Tile.steel || tile === Tile.shop;
+	return isBlock(tile) || tile === Tile.steel || tile === Tile.turret;
 }
 
-export function hasFloat(t: TankState): boolean {
-	return (t.wheels & (1 << Wheel.float)) !== 0;
-}
-
-/** Open ground: a tank can stand on it and an item can lie on it. Water counts — floats reach it. */
+/** Open ground: a tank can stand on it and an item can lie on it. Water counts — a hover skirt reaches it. */
 export function isGround(tile: number): boolean {
-	return tile === Tile.floor || tile === Tile.water || tile === Tile.ice || tile === Tile.lava || isBelt(tile);
+	return (
+		tile === Tile.floor ||
+		tile === Tile.water ||
+		tile === Tile.ice ||
+		tile === Tile.lava ||
+		tile === Tile.mud ||
+		tile === Tile.zap ||
+		isBelt(tile)
+	);
 }
 
 export function isBelt(tile: number): boolean {
@@ -36,25 +45,112 @@ export function isTrack(tile: number): boolean {
 	return tile === Tile.rail || tile === Tile.station;
 }
 
-export function solidForTank(tile: number, t: TankState): boolean {
-	if (tile === Tile.water) return !hasFloat(t);
-	return isBlock(tile) || tile === Tile.steel || tile === Tile.shop;
+export function crossesWater(t: TankState): boolean {
+	return TIRES[t.tire]!.water;
+}
+
+/** What a stall in `cell` would sell this tank right now, or −1 when the door is shut to it. */
+export function stallOffer(s: TanksState, t: TankState, cell: number): number {
+	const item = s.item[cell]!;
+	if (item === 0 || s.cd[cell]! > 0) return 0;
+	return t.money >= ITEMS[item]!.price && !owns(t, item) ? item : -1;
+}
+
+/** A stall is open to a tank that can pay for what it sells, or when there is nothing on sale. */
+export function solidForTank(s: TanksState, cell: number, t: TankState): boolean {
+	const tile = s.tile[cell]!;
+	if (tile === Tile.water) return !crossesWater(t);
+	if (tile === Tile.stall) return stallOffer(s, t, cell) < 0;
+	return stopsShots(tile);
+}
+
+/**
+ * Whether picking `item` up would add nothing — the coins are taken instead. A tool forged into
+ * the laser sword is still owned; a weapon with rounds is never owned, because it refills.
+ */
+export function owns(t: TankState, item: number): boolean {
+	const def = ITEMS[item]!;
+	if (item === Item.cannonUp) return t.cannonLv >= CANNON_MAX;
+	if (def.weapon !== undefined) {
+		if (WEAPONS[def.weapon]!.ammo > 0) return false;
+		if (SWORD_PARTS.includes(def.weapon) && t.weapons & (1 << Weapon.laserSword)) return true;
+		return (t.weapons & (1 << def.weapon)) !== 0;
+	}
+	if (def.tire !== undefined) return (t.tires & (1 << def.tire)) !== 0;
+	return false;
 }
 
 export function tankOverlapsCell(t: TankState, c: TanksConst, cell: number): boolean {
-	const cx = (cell % c.w) + 0.5;
-	const cy = Math.floor(cell / c.w) + 0.5;
+	const [cx, cy] = cellCenter(c, cell);
 	return Math.abs(t.x - cx) < 0.5 + TANK_HALF && Math.abs(t.y - cy) < 0.5 + TANK_HALF;
 }
 
-/** True when nothing that stops a shot lies on the straight line between two points. */
+/** The wall between two cells that share an edge, if there is one. */
+export function wallBetween(c: TanksConst, a: number, b: number): boolean {
+	if (b === a + 1) return (c.walls[b]! & Wall.west) !== 0;
+	if (b === a - 1) return (c.walls[a]! & Wall.west) !== 0;
+	if (b === a + c.w) return (c.walls[b]! & Wall.north) !== 0;
+	if (b === a - c.w) return (c.walls[a]! & Wall.north) !== 0;
+	return false;
+}
+
+/** True when a box of half-size `half` centred on (x, y) overlaps an edge wall. */
+export function boxHitsWall(c: TanksConst, x: number, y: number, half: number): boolean {
+	const x0 = x - half;
+	const x1 = x + half;
+	const y0 = y - half;
+	const y1 = y + half;
+	const vx = Math.ceil(x0);
+	if (vx < x1 && vx > 0 && vx < c.w) {
+		for (let cy = Math.max(0, Math.floor(y0)); cy <= Math.min(c.h - 1, Math.floor(y1 - 1e-9)); cy++) {
+			if (c.walls[cy * c.w + vx]! & Wall.west) return true;
+		}
+	}
+	const hy = Math.ceil(y0);
+	if (hy < y1 && hy > 0 && hy < c.h) {
+		for (let cx = Math.max(0, Math.floor(x0)); cx <= Math.min(c.w - 1, Math.floor(x1 - 1e-9)); cx++) {
+			if (c.walls[hy * c.w + cx]! & Wall.north) return true;
+		}
+	}
+	return false;
+}
+
+/** True when the straight move from one point to another passes through an edge wall. */
+export function crossesWall(c: TanksConst, x0: number, y0: number, x1: number, y1: number): boolean {
+	const a = cellAt(c, x0, y0);
+	const b = cellAt(c, x1, y1);
+	if (a < 0 || b < 0 || a === b) return false;
+	const ax = a % c.w;
+	const bx = b % c.w;
+	const dy = Math.sign(Math.floor(b / c.w) - Math.floor(a / c.w)) * c.w;
+	const dx = Math.sign(bx - ax);
+	if (dx !== 0 && dy !== 0) {
+		// A diagonal step: blocked only when both L-shaped ways round are.
+		const viaX = wallBetween(c, a, a + dx) || wallBetween(c, a + dx, b);
+		const viaY = wallBetween(c, a, a + dy) || wallBetween(c, a + dy, b);
+		return viaX && viaY;
+	}
+	return wallBetween(c, a, b);
+}
+
+/**
+ * True when nothing that stops a shot lies on the straight line between two points. The cell
+ * the line starts in does not count: a turret looks out of its own block.
+ */
 export function clearShot(s: TanksState, c: TanksConst, x0: number, y0: number, x1: number, y1: number): boolean {
 	const dx = x1 - x0;
 	const dy = y1 - y0;
 	const steps = Math.ceil(Math.sqrt(dx * dx + dy * dy) / 0.2);
+	const start = cellAt(c, x0, y0);
+	let px = x0;
+	let py = y0;
 	for (let i = 1; i < steps; i++) {
-		const cell = cellAt(c, x0 + (dx * i) / steps, y0 + (dy * i) / steps);
-		if (cell < 0 || stopsShots(s.tile[cell]!)) return false;
+		const x = x0 + (dx * i) / steps;
+		const y = y0 + (dy * i) / steps;
+		const cell = cellAt(c, x, y);
+		if (cell < 0 || (cell !== start && stopsShots(s.tile[cell]!)) || crossesWall(c, px, py, x, y)) return false;
+		px = x;
+		py = y;
 	}
 	return true;
 }

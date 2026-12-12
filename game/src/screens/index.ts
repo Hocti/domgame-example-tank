@@ -8,3 +8,4 @@ import './PausePanel';
 import './ResultPanel';
 import './HowToPanel';
 import './SettingsPanel';
+import './ControlsPanel';

@@ -1,16 +1,14 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { TanksGame } from '../src/game/TanksGame';
-import { MAPS, STAGES } from '../src/game/maps';
+import { RECIPES, STAGES } from '../src/game/maps';
 import { Phase } from '../src/game/types';
-import { cpu, human, run, startGame } from './helpers';
+import { DOWN, LEFT, cpu, human, place, run, startGame } from './helpers';
 
 describe('CPU', () => {
 	it('shoots through the wall between itself and its target', () => {
 		const game = startGame(['1.B.2', '..B..', '3.B.4'], [human(0), cpu(1, 2)]);
-		const b = game.fullState.tanks[1]!;
-		b.x = 4.5;
-		b.y = 0.5;
+		place(game.fullState.tanks[1]!, 4.5, 0.5, LEFT);
 		run(game, 2400);
 		expect(game.fullState.tanks[0]!.alive).toBe(false);
 	});
@@ -18,8 +16,7 @@ describe('CPU', () => {
 	it('goes for a repair kit when it is hurt', () => {
 		const game = startGame(['1....2', '......', '3...h4'], [human(0), cpu(1, 2)]);
 		const b = game.fullState.tanks[1]!;
-		b.x = 5.5;
-		b.y = 0.5;
+		place(b, 5.5, 0.5, DOWN);
 		b.hp = 30;
 		run(game, 120);
 		expect(b.hp).toBeGreaterThan(30);
@@ -40,7 +37,7 @@ describe('CPU', () => {
 		}
 	);
 
-	it.each(MAPS.map((m) => m.id))('finishes a four-way free-for-all on %s', (mapId) => {
+	it.each(RECIPES.map((m) => m.id))('finishes a four-way free-for-all on %s', (mapId) => {
 		const game = new TanksGame({
 			mapId,
 			players: [cpu(0, 3), cpu(1, 2), cpu(2, 2), cpu(3, 1)],

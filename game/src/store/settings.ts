@@ -13,7 +13,21 @@ export type GameSettings = {
 	audio: { se: number };
 	/** How many campaign stages have been beaten; stage `cleared` is the next one to play. */
 	campaign: { cleared: number };
-	versus: { mapId: string; timeLimitSec: number; seats: SeatChoice[] };
+	versus: { mapId: string; timeLimitSec: number; lives: number; seats: SeatChoice[] };
+	/** Who plays on this machine: a controller index per player, −1 for nobody. Fills the versus seats in order. */
+	controls: { players: number[] };
+	touch: {
+		/** 'auto' shows the on-screen controls on a touch screen. */
+		mode: 'auto' | 'on' | 'off';
+		/** 'tyre': a throttle slider and turn buttons while a tank-steered tyre is on; 'stick': always a stick. */
+		steering: 'tyre' | 'stick';
+		/** Percent. */
+		size: number;
+		/** Percent. */
+		opacity: number;
+	};
+	/** Camera zoom, percent of the default cell size. */
+	view: { zoom: number };
 };
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -22,10 +36,14 @@ export const DEFAULT_SETTINGS: GameSettings = {
 	audio: { se: 75 },
 	campaign: { cleared: 0 },
 	versus: {
-		mapId: 'crossroads',
+		mapId: 'river',
 		timeLimitSec: 180,
+		lives: 1,
 		seats: [{ kind: 'off' }, { kind: 'cpu', level: 2 }, { kind: 'cpu', level: 2 }, { kind: 'cpu', level: 2 }],
 	},
+	controls: { players: [-1, -1, -1, -1] },
+	touch: { mode: 'auto', steering: 'tyre', size: 100, opacity: 70 },
+	view: { zoom: 100 },
 };
 
 export const settings = new SettingsStore<GameSettings>(storageKey('settings:v1'), DEFAULT_SETTINGS, {

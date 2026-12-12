@@ -5,3 +5,4 @@ import './Hori';
 import './Select';
 import './Alert';
 import './Hud';
+import './TouchControls';
