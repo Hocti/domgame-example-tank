@@ -1,0 +1,95 @@
+# Everything else: the tank, blocks, hazards, turrets, the cart, dashes, match flow.
+# Times are frames (60 = one second). Distances are tiles; speeds are tiles per frame.
+key,value,note
+# the tank
+BASE_HP,70,Starting HP
+BASE_ARMOR,30,Armour on top of HP: takes every hit first and grows back
+ARMOR_REGEN,0.1,Armour regained per frame once the tank has gone unhurt for ARMOR_REGEN_WAIT
+ARMOR_REGEN_WAIT,150,Frames after a hit before armour grows back
+BASE_MP,100,Energy
+BASE_REGEN,0.2,Energy regained per frame
+BASE_SP,50,Special supply (the orange bar); a tank holds twice this at most
+CARRY_SLOWDOWN,0.75,Speed share while carrying a rock
+LANE_ASSIST,0.04,How far a tank slides sideways per frame to line up with a lane
+TANK_PUSH_SLOW,0.4,Speed share while driving through another tank
+TANK_SEPARATE,0.012,How far two overlapping tanks are eased apart per frame
+LIFE_HP_CUT,14,Max HP lost for every extra life in versus
+# blocks: a cannon shell does 1 to a tree or a brick wall
+TREE_HP,4,
+BRICK_HP,4,
+ROCK_HP,4,
+TURRET_HP,60,
+# money and loot
+KILL_REWARD,10,Coins a wreck leaves on top of half of what it carried (an enemy of a stage leaves its grade's FOEn_REWARD instead)
+DROP_COINS,4,Most coin items one wreck turns into
+DROP_HEART_CHANCE,0.5,Chance a wreck also leaves a repair kit
+DUPLICATE_REFUND,3,Coins for picking up something already owned or maxed
+STALL_RESTOCK,900,Frames a shop stall stays empty after a sale
+# match flow
+READY_FRAMES,180,Countdown before a match
+END_FRAMES,110,Frames between the last kill and the result
+SOLO_TIME_LIMIT,120,Seconds a campaign stage or a drawn level lasts
+SHRINK_FRAMES,1800,The last frames of a time limit: the arena collapses ring by ring from the outside and is gone when the time is up
+SHRINK_WARN,90,Frames the ring about to go flashes fast
+RESPAWN_FRAMES,150,Frames a destroyed tank with lives left (or a sandbag) is gone
+RESPAWN_SHIELD,120,Frames a respawned tank cannot be hurt
+# melee and thrown rock
+MELEE_REACH,0.8,
+MELEE_RADIUS,0.62,
+ROCK_SPEED,0.17,
+ROCK_RANGE_FRAMES,36,
+ROCK_DAMAGE,45,
+# terrain
+BELT_SPEED,0.03,Conveyor push per frame
+ICE_GRIP,0.004,How much the stick changes momentum per frame on ice
+ICE_MIN_SPEED,0.03,A tank on ice never goes slower than this
+LAVA_IGNITE_FRAMES,50,Frames on lava before the tank catches fire
+BURN_FRAMES,150,
+BURN_DAMAGE,0.15,Per frame
+ZAP_PERIOD,240,An electric strip's whole cycle
+ZAP_LIVE,50,Frames of each cycle it is live
+ZAP_WARN,45,Frames it flickers before going live
+ZAP_DAMAGE,0.7,Per frame
+# turrets: they shoot at every tank alike
+TURRET_RANGE,7,
+TURRET_RELOAD,100,
+TURRET_TRACK,2,Headings per frame
+TURRET_DAMAGE,12,
+TURRET_SHELL_SPEED,0.2,
+TURRET_REWARD,20,Coins for destroying one
+# the transport cart
+CART_FARE,10,
+CART_SPEED,0.3,
+CART_DAMAGE,30,
+CART_REACH,0.8,
+# fused and lobbed things
+BOMB_FUSE_FRAMES,90,
+MINE_ARM_FRAMES,60,
+MINE_TRIGGER,0.55,
+MINES_PER_TANK,3,
+MORTAR_FLIGHT,40,
+SHRAPNEL_DAMAGE,4,
+SHRAPNEL_SPEED,0.2,
+SHRAPNEL_LIFE,14,
+AURORA_DRAIN,0.5,Aurora rounds spent per frame the trigger is held
+# dashes
+LUNGE_SPEED,0.2,
+LUNGE_FRAMES,10,
+NITRO_FRAMES,70,
+NITRO_BOOST,1.7,
+HOP_CELLS,2,
+HOP_FRAMES,26,
+BOOST_SPEED,0.17,
+CHARGE_SPEED,0.16,
+CHARGE_FRAMES,18,
+CHARGE_DAMAGE,20,
+# enemy grades in campaign stages and drawn levels: 1 ordinary, 2 seasoned, 3 elite. power = share of a player's damage with the same weapon. reward = coins its wreck leaves
+FOE1_ARMOR,0,
+FOE1_POWER,0.5,
+FOE1_REWARD,10,
+FOE2_ARMOR,10,
+FOE2_POWER,0.75,
+FOE2_REWARD,25,
+FOE3_ARMOR,30,
+FOE3_POWER,1,
+FOE3_REWARD,50,

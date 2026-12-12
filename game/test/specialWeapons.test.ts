@@ -1,61 +1,107 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { TREE_HP } from '../src/game/constants';
+import { TUNE } from '../src/game/constants';
 import { CHARGED_SHOTS, Item, WEAPONS, Weapon, weaponItem } from '../src/game/items';
 import { BulletKind, Tile } from '../src/game/types';
-import { RIGHT, arm, human, place, run, startGame } from './helpers';
+import { EAST, FULL, RIGHT, arm, health, human, load, place, run, startGame } from './helpers';
 
 const fire = { aim: RIGHT, fire: true } as const;
+const special = { aim: RIGHT, special: true } as const;
+const open = ['1......2', '........', '3......4'];
+
+describe('the special slot', () => {
+	it('starts empty, and pulling its trigger then does nothing', () => {
+		const game = startGame(open, [human(0), human(1)]);
+		const t = game.fullState.tanks[0]!;
+		expect(t.special).toBe(-1);
+		run(game, 1, special);
+		expect(game.fullState.bullets).toHaveLength(0);
+		expect(game.fullState.events.some((e) => e.k === 'deny')).toBe(true);
+	});
+
+	it('takes a special weapon that is picked up, and leaves the weapon in hand alone', () => {
+		const game = startGame(open, [human(0), human(1)]);
+		const t = game.fullState.tanks[0]!;
+		game.fullState.item[1] = weaponItem(Weapon.rail);
+		place(t, 0.5, 0.5);
+		run(game, 20, EAST);
+		expect([t.special, t.rounds]).toEqual([Weapon.rail, WEAPONS[Weapon.rail]!.ammo]);
+		expect(t.weapon).toBe(Weapon.cannon);
+		expect(t.weapons).toBe(1 << Weapon.cannon);
+	});
+
+	it('fires on its own trigger, for no energy, alongside the weapon in hand', () => {
+		const game = startGame(open, [human(0), human(1)]);
+		const t = game.fullState.tanks[0]!;
+		load(t, Weapon.missile);
+		t.mp = 0;
+		t.regen = 0;
+		t.sp = 0;
+		run(game, 1, special);
+		expect(game.fullState.bullets.map((b) => b.weapon)).toEqual([Weapon.missile]);
+		expect(t.rounds).toBe(WEAPONS[Weapon.missile]!.ammo - 1);
+	});
+
+	it('is empty again once the last round is spent', () => {
+		const game = startGame(open, [human(0), human(1)]);
+		const t = game.fullState.tanks[0]!;
+		load(t, Weapon.rail);
+		let shots = 0;
+		for (let f = 0; f < 600 && t.special >= 0; f++) {
+			run(game, 1, special);
+			shots += game.fullState.events.filter((e) => e.k === 'rail').length;
+		}
+		expect(shots).toBe(WEAPONS[Weapon.rail]!.ammo);
+		expect(t.special).toBe(-1);
+		expect(game.fullState.events.some((e) => e.k === 'spent')).toBe(true);
+	});
+
+	it('tops up when the same weapon is picked up again, and is swapped out by a different one', () => {
+		const game = startGame(open, [human(0), human(1)]);
+		const t = game.fullState.tanks[0]!;
+		game.fullState.item[1] = weaponItem(Weapon.aurora);
+		game.fullState.item[3] = weaponItem(Weapon.aurora);
+		game.fullState.item[5] = weaponItem(Weapon.nuke);
+		place(t, 0.5, 0.5);
+		run(game, 20, EAST);
+		expect([t.special, t.rounds]).toEqual([Weapon.aurora, 100]);
+		t.rounds = 10;
+		run(game, 40, EAST);
+		expect(t.rounds).toBe(110);
+		run(game, 40, EAST);
+		expect([t.special, t.rounds]).toEqual([Weapon.nuke, WEAPONS[Weapon.nuke]!.ammo]);
+	});
+});
 
 describe('super aurora cannon', () => {
 	it('pours a pillar through every block in the line and burns the tank behind them', () => {
 		const game = startGame(['1TBR...2', '........', '3......4'], [human(0), human(1)]);
 		const [t, e] = game.fullState.tanks;
-		arm(t!, Weapon.aurora);
-		t!.ammo[Weapon.aurora] = WEAPONS[Weapon.aurora]!.ammo;
+		load(t!, Weapon.aurora);
 		place(e!, 6.5, 0.5);
-		run(game, 30, fire);
+		run(game, 30, special);
 		expect(game.fullState.tile.slice(1, 4)).toEqual([Tile.floor, Tile.floor, Tile.floor]);
-		expect(e!.hp).toBeLessThan(e!.maxHp - 40);
+		expect(health(e!)).toBeLessThan(FULL - 40);
 	});
 
 	it('stops at steel', () => {
 		const game = startGame(['1.#.T..2', '........', '3......4'], [human(0), human(1)]);
-		const t = game.fullState.tanks[0]!;
-		arm(t, Weapon.aurora);
-		t.ammo[Weapon.aurora] = 100;
-		run(game, 30, fire);
+		load(game.fullState.tanks[0]!, Weapon.aurora);
+		run(game, 30, special);
 		expect(game.fullState.tile[4]).toBe(Tile.tree);
-		expect(game.fullState.hp[4]).toBe(TREE_HP);
+		expect(game.fullState.hp[4]).toBe(TUNE.TREE_HP);
 	});
 
-	it('runs dry in a few seconds of holding, and the gun is gone', () => {
-		const game = startGame(['1......2', '........', '3......4'], [human(0), human(1)]);
+	it('runs dry in a few seconds of holding', () => {
+		const game = startGame(open, [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
-		arm(t, Weapon.aurora);
-		t.ammo[Weapon.aurora] = 100;
-		run(game, 100, fire);
-		expect(t.ammo[Weapon.aurora]).toBe(50);
-		run(game, 99, fire);
-		expect(t.weapon).toBe(Weapon.aurora);
-		run(game, 1, fire);
-		expect(game.fullState.events.some((e) => e.k === 'spent')).toBe(true);
-		expect(t.weapon).toBe(Weapon.cannon);
-		expect(t.weapons & (1 << Weapon.aurora)).toBe(0);
-	});
-
-	it('comes full when picked up, and refills when picked up again', () => {
-		const game = startGame(['1......2', '........', '3......4'], [human(0), human(1)]);
-		const t = game.fullState.tanks[0]!;
-		game.fullState.item[1] = weaponItem(Weapon.aurora);
-		game.fullState.item[3] = weaponItem(Weapon.aurora);
-		place(t, 0.5, 0.5);
-		run(game, 20, { mx: 4 });
-		expect(t.weapon).toBe(Weapon.aurora);
-		expect(t.ammo[Weapon.aurora]).toBe(100);
-		t.ammo[Weapon.aurora] = 10;
-		run(game, 40, { mx: 4 });
-		expect(t.ammo[Weapon.aurora]).toBe(100);
+		load(t, Weapon.aurora);
+		run(game, 100, special);
+		expect(t.rounds).toBe(50);
+		run(game, 99, special);
+		expect(t.special).toBe(Weapon.aurora);
+		run(game, 1, special);
+		expect(t.special).toBe(-1);
 	});
 });
 
@@ -154,8 +200,9 @@ describe('drill axe', () => {
 		arm(t!, Weapon.drillAxe);
 		place(e!, 1.3, 0.5);
 		run(game, 1, fire);
-		const once = e!.maxHp - e!.hp;
+		const once = FULL - health(e!);
+		expect(once).toBeGreaterThan(0);
 		run(game, 59, fire);
-		expect(e!.maxHp - e!.hp).toBeGreaterThan(once * 30);
+		expect(FULL - health(e!)).toBeGreaterThan(once * 30);
 	});
 });

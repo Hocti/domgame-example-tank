@@ -4,11 +4,17 @@ import { UIMaster } from 'domgameui';
 import { ControlWrap, ControllerId, UIInputMode } from 'controlwrap';
 import { createHud } from './components/Hud';
 import { controlHints } from './components/ControlHintBar';
+import type { TanksMatchSession } from './game/matchGame';
 import type { MatchConfig } from './game/types';
+import type { VersusSetup } from './screens/JoinScreen';
 
 /** Where a match was set up — and so where "back" leads once it is over. */
 export type MatchOrigin =
-	{ kind: 'campaign' } | { kind: 'levels' } | { kind: 'versus' } | { kind: 'editor'; levelId: string };
+	| { kind: 'campaign' }
+	| { kind: 'levels' }
+	| { kind: 'versus' }
+	| { kind: 'editor'; levelId: string }
+	| { kind: 'online' };
 
 let uim: UIMaster;
 let origin: MatchOrigin = { kind: 'versus' };
@@ -74,6 +80,24 @@ export const nav = {
 		controlHints.show();
 		setMain('app-versus');
 	},
+	/** Versus, step two: every controller reads for itself, and whoever presses fire first is P1. */
+	toJoin(setup: VersusSetup): void {
+		uiMode(UIInputMode.multi);
+		controlHints.hide();
+		setMain('app-join', { setup }, true);
+	},
+	/** The rooms other players have opened, and the way to open one. */
+	toOnline(): void {
+		uiMode(UIInputMode.single);
+		controlHints.show();
+		setMain('app-online', {}, true);
+	},
+	/** The room this machine is in. */
+	toRoom(): void {
+		uiMode(UIInputMode.single);
+		controlHints.show();
+		setMain('app-room', {}, true);
+	},
 	/** The player's own levels, to draw and redraw. */
 	toLevels(): void {
 		uiMode(UIInputMode.single);
@@ -85,12 +109,15 @@ export const nav = {
 		controlHints.show();
 		setMain('app-editor', { levelId }, true);
 	},
-	/** `from` says where the match was set up; a rematch leaves it out and keeps the last one. */
-	toGame(config: MatchConfig, from?: MatchOrigin): void {
+	/**
+	 * `from` says where the match was set up; a rematch leaves it out and keeps the last one.
+	 * `session` makes it a networked match: the screen then waits for the host's config.
+	 */
+	toGame(config: MatchConfig, from?: MatchOrigin, session?: TanksMatchSession): void {
 		if (from) origin = from;
 		uiMode(UIInputMode.multi);
 		controlHints.hide();
-		setMain('app-game', { config }, true);
+		setMain('app-game', { config, session }, true);
 	},
 	matchOrigin(): MatchOrigin {
 		return origin;
@@ -98,6 +125,7 @@ export const nav = {
 	/** Back to the screen the match was set up on. */
 	toOrigin(): void {
 		if (origin.kind === 'editor') nav.toEditor(origin.levelId);
+		else if (origin.kind === 'online') nav.toRoom();
 		else if (origin.kind === 'versus') nav.toVersus();
 		else nav.toCampaign(origin.kind === 'levels' ? 1 : 0);
 	},

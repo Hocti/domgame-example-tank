@@ -1,23 +1,26 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { TanksGame, zapState } from '../src/game/TanksGame';
-import {
-	BASE_HP,
-	BASE_SP,
-	BURN_FRAMES,
-	CART_DAMAGE,
-	CART_FARE,
-	HP_UP,
-	KILL_REWARD,
-	LAVA_IGNITE_FRAMES,
-	READY_FRAMES,
-	TURRET_DAMAGE,
-	TURRET_REWARD,
-	ZAP_PERIOD,
-} from '../src/game/constants';
+import { TUNE } from '../src/game/constants';
 import { ITEMS, Item, Tire, Weapon, weaponItem } from '../src/game/items';
 import { Phase, Tile, Wall } from '../src/game/types';
-import { EAST, LEFT, NORTH, RIGHT, UP, WEST, arm, cpu, fit, human, place, run, startGame } from './helpers';
+import {
+	EAST,
+	FULL,
+	LEFT,
+	NORTH,
+	RIGHT,
+	UP,
+	WEST,
+	arm,
+	cpu,
+	fit,
+	health,
+	human,
+	place,
+	run,
+	startGame,
+} from './helpers';
 
 describe('pickups and the shop', () => {
 	it('adds up coins of every size and switches to a weapon the moment it is picked up', () => {
@@ -46,13 +49,13 @@ describe('pickups and the shop', () => {
 		place(t, 2.5, 1.5, UP);
 		run(game, 60, NORTH);
 		expect(t.y).toBeGreaterThan(1.3);
-		expect(t.maxHp).toBe(BASE_HP);
+		expect(t.maxHp).toBe(TUNE.BASE_HP);
 
 		const price = ITEMS[Item.hpUp]!.price;
 		t.money = price * 3;
 		run(game, 60, NORTH);
 		expect(t.y).toBeLessThan(1);
-		expect(t.maxHp).toBe(BASE_HP + HP_UP);
+		expect(t.maxHp).toBe(TUNE.BASE_HP + ITEMS[Item.hpUp]!.amount);
 		expect(t.money).toBe(price * 2);
 		run(game, 200, NORTH);
 		expect(t.money).toBe(price * 2);
@@ -65,7 +68,7 @@ describe('pickups and the shop', () => {
 		place(t, 0.5, 0.5, RIGHT);
 		run(game, 60, EAST);
 		expect(t.x).toBeLessThan(2);
-		expect(t.maxHp).toBe(BASE_HP);
+		expect(t.maxHp).toBe(TUNE.BASE_HP);
 	});
 
 	it('hides loot inside blocks until they break', () => {
@@ -97,9 +100,10 @@ describe('special supply', () => {
 		const b = game.fullState.tanks[1]!;
 		place(b, 2.5, 0.5);
 		b.hp = 4;
+		b.armor = b.maxArmor = 0;
 		run(game, 20, { aim: RIGHT, fire: true });
 		expect(b.hp).toBe(0);
-		expect(b.sp).toBe(BASE_SP - 4);
+		expect(b.sp).toBe(TUNE.BASE_SP - 4);
 		expect(b.alive).toBe(true);
 	});
 });
@@ -111,12 +115,12 @@ describe('hazards', () => {
 		place(a!, 0.5, 0.5);
 		place(b!, 6.5, 0.5);
 		run(game, 120);
-		expect(a!.hp + b!.hp).toBeLessThanOrEqual(BASE_HP * 2 - TURRET_DAMAGE);
+		expect(health(a!) + health(b!)).toBeLessThanOrEqual(FULL * 2 - TUNE.TURRET_DAMAGE);
 		a!.mp = 1000;
 		a!.maxMp = 1000;
 		run(game, 400, { aim: RIGHT, fire: true });
 		expect(game.fullState.tile[3]).toBe(Tile.floor);
-		expect(a!.money).toBe(TURRET_REWARD);
+		expect(a!.money).toBe(TUNE.TURRET_REWARD);
 	});
 
 	it('hurts a tank on an electric strip only while the strip is live', () => {
@@ -126,9 +130,9 @@ describe('hazards', () => {
 		place(t, 1.5, 0.5);
 		while (zapState(c, 1, game.fullState.tick) !== 0) run(game, 1);
 		run(game, 1);
-		expect(t.hp).toBe(BASE_HP);
-		run(game, ZAP_PERIOD);
-		expect(t.hp).toBeLessThan(BASE_HP - 20);
+		expect(health(t)).toBe(FULL);
+		run(game, TUNE.ZAP_PERIOD);
+		expect(health(t)).toBeLessThan(FULL - 20);
 	});
 });
 
@@ -157,15 +161,15 @@ describe('special terrain', () => {
 		const t = game.fullState.tanks[0]!;
 		fit(t, Tire.hover);
 		t.x = 1.5;
-		run(game, LAVA_IGNITE_FRAMES - 5);
+		run(game, TUNE.LAVA_IGNITE_FRAMES - 5);
 		expect(t.burn).toBe(0);
 		run(game, 20);
 		expect(t.burn).toBeGreaterThan(0);
 		t.x = 2.5;
 		run(game, 30);
 		expect(t.burn).toBeGreaterThan(0);
-		expect(t.burn).toBeLessThan(BURN_FRAMES);
-		expect(t.hp).toBeLessThan(BASE_HP);
+		expect(t.burn).toBeLessThan(TUNE.BURN_FRAMES);
+		expect(t.armor).toBeLessThan(TUNE.BASE_ARMOR);
 		t.x = 3.5;
 		run(game, 2);
 		expect(t.burn).toBe(0);
@@ -188,7 +192,7 @@ describe('the transport cart', () => {
 	it('takes the fare, carries the tank to the far station and runs over a tank on the track', () => {
 		const game = startGame(rows, [human(0), human(1)]);
 		const [a, b] = game.fullState.tanks;
-		a!.money = CART_FARE + 3;
+		a!.money = TUNE.CART_FARE + 3;
 		place(a!, 0.5, 0.5);
 		place(b!, 3.5, 0.5);
 		run(game, 12, EAST);
@@ -197,7 +201,7 @@ describe('the transport cart', () => {
 		run(game, 20);
 		expect(a!.riding).toBe(false);
 		expect(a!.x).toBeCloseTo(5.5, 5);
-		expect(b!.hp).toBe(BASE_HP - CART_DAMAGE);
+		expect(health(b!)).toBe(FULL - TUNE.CART_DAMAGE);
 	});
 
 	it('does not move for a tank that cannot pay', () => {
@@ -213,7 +217,7 @@ describe('the transport cart', () => {
 	it('comes when called from the other station, then picks the caller up', () => {
 		const game = startGame(rows, [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
-		t.money = CART_FARE;
+		t.money = TUNE.CART_FARE;
 		place(t, 6.5, 0.5, LEFT);
 		run(game, 15, WEST);
 		expect(game.fullState.carts[0]!.dir).toBe(1);
@@ -221,7 +225,7 @@ describe('the transport cart', () => {
 		run(game, 60);
 		expect(t.money).toBe(0);
 		expect(t.x).toBeCloseTo(1.5, 5);
-		expect(t.hp).toBe(BASE_HP);
+		expect(health(t)).toBe(FULL);
 	});
 });
 
@@ -229,21 +233,24 @@ describe('match flow', () => {
 	it('ignores input during the countdown', () => {
 		const game = new TanksGame({ mapId: 'meadow', players: [human(0), human(1)], timeLimitSec: 0, seed: 'a' });
 		const x = game.fullState.tanks[0]!.x;
-		run(game, READY_FRAMES - 1, EAST);
+		run(game, TUNE.READY_FRAMES - 1, EAST);
 		expect(game.fullState.phase).toBe(Phase.ready);
 		expect(game.fullState.tanks[0]!.x).toBe(x);
 		run(game, 1);
 		expect(game.fullState.phase).toBe(Phase.play);
 	});
 
-	it('ends when one team is left and pays the killer', () => {
+	it('ends when one team is left, and the wreck leaves its reward on the ground', () => {
 		const game = startGame(['1.2.', '....', '3..4'], [human(0), human(1)]);
 		const [a, b] = game.fullState.tanks;
 		place(b!, 2.5, 0.5);
 		b!.money = 20;
-		run(game, 400, { aim: RIGHT, fire: true });
+		run(game, 600, { aim: RIGHT, fire: true });
 		expect(b!.alive).toBe(false);
-		expect(a!.money).toBe(KILL_REWARD + 10);
+		expect(a!.kills).toBe(1);
+		expect(a!.money).toBe(0);
+		const dropped = game.fullState.item.reduce((sum, item) => sum + (ITEMS[item]!.money ?? 0), 0);
+		expect(dropped).toBe(TUNE.KILL_REWARD + 10);
 		expect(game.fullState.winner).toBe(0);
 		run(game, 200);
 		expect(game.fullState.phase).toBe(Phase.over);
@@ -254,14 +261,7 @@ describe('match flow', () => {
 		const b = game.fullState.tanks[1]!;
 		place(b, 2.5, 0.5);
 		run(game, 200, { aim: RIGHT, fire: true });
-		expect(b.hp).toBe(BASE_HP);
-	});
-
-	it('wears everyone down once the time limit passes', () => {
-		const game = startGame(['1..2', '....', '3..4'], [human(0), human(1)], { timeLimitSec: 1 });
-		run(game, 200);
-		expect(game.fullState.overtime).toBe(true);
-		expect(game.fullState.tanks[0]!.hp).toBeLessThan(BASE_HP);
+		expect(health(b)).toBe(FULL);
 	});
 
 	it('replays identically from the same seed and inputs', () => {

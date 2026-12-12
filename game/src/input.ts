@@ -1,22 +1,30 @@
 // controlwrap setup: the game's input scheme.
 //
-// Both ways of aiming are live at once on every device, so there is no mode to choose:
-//   - twin-stick — the right stick (or keyboard 1's arrow keys) points the turret and fires;
-//   - turret buttons — `turnL` / `turnR` swing the turret and `fire` shoots where it points.
-// How the move stick drives depends on the tyre (`game/items.ts`); `dash` is the tyre's own
-// move and `gear` changes tyre.
-import { ControlWrap, GamepadMaster, type mappingGroup } from 'controlwrap';
+// The move stick (or keys) says which way to drive, whatever the tyre. Aiming is separate and
+// never fires: a pad's right stick, keyboard 1's arrow keys, or — keyboard 1 only — the mouse
+// (`mouseAim.ts`), whose left button is `fire` and right button `special`. A seat with nothing
+// to aim with shoots the way its hull faces. `dash` is the tyre's own move.
+//
+// Controllers are K1–K4 (people sharing the keyboard, two unless the Controls panel says
+// otherwise) and G1–G4 (gamepads). Each has its own mapping, changed in the Controls panel and
+// kept in the settings. None of them is a player number: a versus match seats whoever presses
+// `fire` first as P1 (`screens/JoinScreen.ts`).
+import { ControlWrap, ControllerId, GamepadMaster, type mappingGroup } from 'controlwrap';
 import { addLocalOverrides, configureDB, configureLocalOverrides } from 'gamepad_standardizer';
 import { notifyHintsChanged } from 'domgameui';
 import padOverrides from 'gamepad_standardizer/local_override.txt?raw';
+import { GAME_ID } from './identity';
+import { MAX_KEYBOARD_PLAYERS, settings } from './store/settings';
 
-export const PLAY_BUTTONS = ['fire', 'swap', 'turnL', 'turnR', 'dash', 'gear'] as const;
+export const PLAY_BUTTONS = ['fire', 'special', 'dash', 'swap', 'gear'] as const;
 /** Keyboard 1's second direction cluster. A pad aims with its right stick and leaves these unbound. */
 export const AIM_BUTTONS = ['aimUp', 'aimDown', 'aimLeft', 'aimRight'] as const;
 
 /**
- * Two players share the keyboard. Seat 2 moves on the arrow keys, which are also seat 1's aim
- * keys — `game/inputAdapter.ts` drops seat 1's arrow aiming for a match seat 2 is playing in.
+ * Up to four players share the keyboard, each on a cluster of their own: K1 WASD, K2 the arrow
+ * keys, K3 IJKL, K4 the numeric keypad. The arrow keys are also K1's aim keys —
+ * `game/inputAdapter.ts` drops K1's arrow aiming for a match another keyboard seat is playing in.
+ * Tab is in every cluster on purpose: it is `nextTab`, the one key they share.
  */
 export const KEYBOARD_CLUSTERS: mappingGroup[] = [
 	{
@@ -25,10 +33,9 @@ export const KEYBOARD_CLUSTERS: mappingGroup[] = [
 		left: 'KeyA',
 		right: 'KeyD',
 		fire: 'Space',
-		swap: 'KeyR',
-		turnL: 'KeyQ',
-		turnR: 'KeyE',
+		special: 'KeyE',
 		dash: 'ShiftLeft',
+		swap: 'KeyR',
 		gear: 'KeyF',
 		aimUp: 'ArrowUp',
 		aimDown: 'ArrowDown',
@@ -42,22 +49,44 @@ export const KEYBOARD_CLUSTERS: mappingGroup[] = [
 		left: 'ArrowLeft',
 		right: 'ArrowRight',
 		fire: 'Slash',
-		swap: 'ShiftRight',
-		turnL: 'Comma',
-		turnR: 'Period',
+		special: 'Period',
 		dash: 'ControlRight',
+		swap: 'ShiftRight',
 		gear: 'Quote',
+		nextTab: 'Tab',
+	},
+	{
+		up: 'KeyI',
+		down: 'KeyK',
+		left: 'KeyJ',
+		right: 'KeyL',
+		fire: 'KeyH',
+		special: 'KeyO',
+		dash: 'KeyN',
+		swap: 'KeyU',
+		gear: 'KeyP',
+		nextTab: 'Tab',
+	},
+	{
+		up: 'Numpad8',
+		down: 'Numpad5',
+		left: 'Numpad4',
+		right: 'Numpad6',
+		fire: 'Numpad0',
+		special: 'NumpadDecimal',
+		dash: 'NumpadEnter',
+		swap: 'NumpadAdd',
+		gear: 'NumpadSubtract',
 		nextTab: 'Tab',
 	},
 ];
 
 export const GAMEPAD_MAPPING: mappingGroup = {
-	fire: 'a',
-	swap: 'righttrigger',
-	turnL: 'leftshoulder',
-	turnR: 'rightshoulder',
-	dash: 'lefttrigger',
-	gear: 'y',
+	fire: 'lefttrigger',
+	dash: 'righttrigger',
+	gear: 'leftshoulder',
+	swap: 'rightshoulder',
+	special: 'rightstick',
 };
 
 export function initInput(): void {
@@ -84,5 +113,72 @@ export function initInput(): void {
 		virtual: false,
 	});
 
-	GamepadMaster.getInstance().addListener('add', () => notifyHintsChanged());
+	ControlWrap.getInstance().setPlayerCountFromKeyboard(clampKeyboardPlayers(settings.get().controls.keyboardPlayers));
+	applySavedMappings();
+	GamepadMaster.getInstance().addListener('add', () => {
+		applySavedMappings();
+		notifyHintsChanged();
+	});
+}
+
+//keyboard seats=================================================================
+
+function clampKeyboardPlayers(n: number): number {
+	return Math.min(MAX_KEYBOARD_PLAYERS, Math.max(1, Math.round(n) || 1));
+}
+
+/** Change how many players share the keyboard, live. K1 always exists. */
+export function setKeyboardPlayers(n: number): void {
+	const count = clampKeyboardPlayers(n);
+	settings.set({ controls: { keyboardPlayers: count } });
+	ControlWrap.getInstance().setPlayerCountFromKeyboard(count);
+	// A seat that has just appeared starts on the shipped cluster, not on what it was last left on.
+	applySavedMappings();
+}
+
+//the mapping a controller is on=================================================
+// controlwrap holds the live mapping in memory only, so a rebind is written to the settings and
+// put back at boot. Keyed by device — except for keyboards, where controlwrap reports the same
+// device string for every seat.
+
+function mappingKey(controllerIndex: number): string {
+	const { device } = ControlWrap.getInstance().getDeviceInfo(controllerIndex);
+	return ControllerId.isKeyboard(controllerIndex) ? `${device}#${controllerIndex}` : device;
+}
+
+/** Write a controller's current mapping down, so the next launch starts on it. */
+export function saveMapping(controllerIndex: number): void {
+	const mapping = ControlWrap.getInstance().getAllMapping(controllerIndex);
+	if (!mapping) return;
+	const key = mappingKey(controllerIndex);
+	const rest = settings.get().controls.mappings.filter((m) => m.key !== key);
+	settings.set({ controls: { mappings: [...rest, { key, mapping }] } });
+}
+
+/**
+ * Drop a controller's saved mapping — what "Reset" means across launches. Dropped rather than
+ * overwritten with the defaults, so a corrected default in a later build still reaches a player
+ * who has reset that controller.
+ */
+export function forgetMapping(controllerIndex: number): void {
+	const key = mappingKey(controllerIndex);
+	settings.set({ controls: { mappings: settings.get().controls.mappings.filter((m) => m.key !== key) } });
+}
+
+/**
+ * Put every saved mapping back on its controller. A stored mapping naming a key controlwrap now
+ * refuses makes `setAllMapping` throw; that controller then keeps its defaults.
+ */
+function applySavedMappings(): void {
+	const cw = ControlWrap.getInstance();
+	const saved = settings.get().controls.mappings;
+	for (const index of cw.getIndexs()) {
+		const entry = saved.find((m) => m.key === mappingKey(index));
+		if (!entry) continue;
+		try {
+			cw.setAllMapping(index, entry.mapping);
+		} catch (e) {
+			console.warn(`[${GAME_ID}] a saved mapping no longer fits its controller; keeping the defaults`, e);
+		}
+	}
 }

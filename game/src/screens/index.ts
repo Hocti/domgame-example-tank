@@ -12,3 +12,8 @@ import './ResultPanel';
 import './HowToPanel';
 import './SettingsPanel';
 import './ControlsPanel';
+import './KeyboardPanel';
+import './GamepadPanel';
+import './JoinScreen';
+import './OnlineScreen';
+import './RoomScreen';

@@ -21,7 +21,12 @@ const SUPPLIES = [
 	Item.regenUp,
 	Item.mpUp,
 	Item.hpUp,
+	Item.atkUp,
+	Item.armorUp,
 	Item.cannonUp,
+	Item.power,
+	Item.haste,
+	Item.barrier,
 ];
 
 type Cursorable = { cursorChild?: unknown; setCursor(child: Element, autoActive: boolean): void };
@@ -72,23 +77,26 @@ export class HowToPanel extends AnimPanel {
 
 	private controls(): string[] {
 		const ctx = glyphCtxForPlayer(this.controllerIndex);
+		const buttons = [
+			t('%fire% Fire · %special% Special weapon'),
+			t('%dash% Dash'),
+			t('%swap% Next weapon · %gear% Change tyres'),
+		];
 		if (!ctx.keyboard) {
 			return [
-				t('%l_all% Drive (how depends on the tyres)'),
-				t('%r_all% Aim and fire'),
-				t('%turnL% %turnR% Turn the turret, %fire% fire'),
-				t('%swap% Next weapon'),
-				t('%dash% Dash · %gear% Change tyres'),
+				t('%l_all% Drive: push the way you want to go'),
+				t('%r_all% Aim the turret. Aiming does not fire'),
+				...buttons,
 			];
 		}
-		const lines = [t('%up% %left% %down% %right% Drive (how depends on the tyres)')];
-		if (ctx.mapping?.aimUp) lines.push(t('%aimUp% %aimLeft% %aimDown% %aimRight% Aim and fire'));
-		lines.push(
-			t('%turnL% %turnR% Turn the turret, %fire% fire'),
-			t('%swap% Next weapon'),
-			t('%dash% Dash · %gear% Change tyres')
-		);
-		return lines;
+		const lines = [t('%up% %left% %down% %right% Drive: press the way you want to go')];
+		if (ctx.mapping?.aimUp) {
+			lines.push(
+				t('%aimUp% %aimLeft% %aimDown% %aimRight% Aim the turret. Aiming does not fire'),
+				t('Mouse: point to aim. Left button fires, right button is the special weapon')
+			);
+		}
+		return [...lines, ...buttons];
 	}
 
 	private row(emoji: string, text: string) {
@@ -110,20 +118,29 @@ export class HowToPanel extends AnimPanel {
 						${this.controls().map((line) => html`<div>${renderKeyText(line, ctx)}</div>`)}
 					</div>
 					<p class="mt-4 text-white/70">
-						${t('On a touch screen: drive with the left stick, aim and fire with the right, tap an icon to change weapon or tyres. With treads the left stick steers: up and down drive, left and right turn — faster the further you push.')}
+						${t('Treads and their kin turn the hull to face the way you steer before they drive off; wheels go at once. With nothing aiming, the turret points the way the hull does — the bright wedge is its nose.')}
+					</p>
+					<p class="mt-2 text-white/70">
+						${t('On a touch screen: drive with the left stick, aim and fire with the right, tap an icon to change weapon or tyres.')}
 					</p>`;
 			case 1:
 				return html`<div class="columns-2 gap-x-8">
 						${SUPPLIES.map((item) => html`<div class="break-inside-avoid">${this.row(ITEMS[item]!.emoji, `${t(ITEMS[item]!.name)} — ${t(ITEMS[item]!.help)}`)}</div>`)}
 					</div>
 					<p class="mt-3 text-white/70">
-						${t('Special supply stands in for HP or energy once either runs out. A tank is destroyed when HP and supply are both gone.')}
+						${t('Armour takes every hit before HP does, and grows back once you stay out of fire for a moment. Special supply stands in for HP or energy once either runs out. A tank is destroyed when HP and supply are both gone.')}
+					</p>
+					<p class="mt-2 text-white/70">
+						${t('A destroyed tank leaves coins, every weapon, tyre and upgrade it had picked up, and sometimes a repair kit, where it stood: they belong to whoever gets there first.')}
+					</p>
+					<p class="mt-2 text-white/70">
+						${t('A frame marks gear that lasts: red a weapon, green a special weapon, blue tyres, yellow a permanent upgrade.')}
 					</p>`;
 			case 2:
 				return html`<div class="columns-2 gap-x-8">
 					${[
-						this.row('🌳', t('Tree — ten cannon shells, or one swing of the axe.')),
-						this.row('🧱', t('Brick wall — ten cannon shells, or one swing of the hammer.')),
+						this.row('🌳', t('Tree — four cannon shells, or one swing of the axe.')),
+						this.row('🧱', t('Brick wall — four cannon shells, or one swing of the hammer.')),
 						this.row('🪨', t('Rock — shells bounce off. Drill through it, or lift it with the claw.')),
 						this.row(
 							'🪓',
@@ -164,11 +181,23 @@ export class HowToPanel extends AnimPanel {
 						),
 						this.row('🌀', t('Teleporter — drive in, come out at its twin.')),
 						this.row('🚙', t('Tanks are no wall to each other: drive through, but slowly.')),
+						this.row(
+							'⏱️',
+							t(
+								'Time limit — a stage lasts two minutes. In the last 30 seconds the arena blows up ring by ring from the outside; a tank on a ring that goes is destroyed.'
+							)
+						),
 					].map((row) => html`<div class="break-inside-avoid">${row}</div>`)}
 				</div>`;
 			case 3:
 				return html`<div class="columns-2 gap-x-8 text-[0.85rem]">
 					${WEAPONS.map((w) => html`<div class="break-inside-avoid">${this.row(w.emoji, `${t(w.name)} — ${t(w.help)}`)}</div>`)}
+					<div class="break-inside-avoid text-white/70">
+						${t('A special weapon sits in its own slot, one at a time, and has its own button. It costs no energy; when its rounds are spent it is gone.')}
+					</div>
+					<div class="break-inside-avoid text-white/70">
+						${t('Up against an enemy, fire swings the axe, hammer, drill axe or laser sword you own by itself, as it does at a tree: no need to change weapon.')}
+					</div>
 				</div>`;
 			default:
 				return html`${TIRES.map((r) => this.row(r.emoji, `${t(r.name)} — ${t(r.help)}`))}

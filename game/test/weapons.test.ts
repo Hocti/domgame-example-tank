@@ -1,14 +1,15 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { BASE_HP, BASE_SP, MINE_ARM_FRAMES, SHRAPNEL_LIFE } from '../src/game/constants';
+import { TUNE } from '../src/game/constants';
 import { WEAPONS, Weapon } from '../src/game/items';
 import { BulletKind, Tile, Wall } from '../src/game/types';
-import { DOWN, RIGHT, arm, human, place, run, startGame } from './helpers';
+import { DOWN, FULL, RIGHT, arm, health, human, load, place, run, startGame } from './helpers';
 
 const fire = (dir = RIGHT) => ({ aim: dir, fire: true });
+const special = { aim: RIGHT, special: true } as const;
 
 describe('blocks and tools', () => {
-	it('takes ten cannon shells to fell a tree, and ten to break a brick wall', () => {
+	it('takes four cannon shells to fell a tree, and four to break a brick wall', () => {
 		for (const ch of ['T', 'B']) {
 			const game = startGame([`1.${ch}.`, '....', '3..4'], [human(0), human(1)]);
 			const t = game.fullState.tanks[0]!;
@@ -20,7 +21,7 @@ describe('blocks and tools', () => {
 				shots += game.fullState.events.filter((e) => e.k === 'shot').length;
 				run(game, 30);
 			}
-			expect(shots).toBe(10);
+			expect(shots).toBe(4);
 		}
 	});
 
@@ -55,7 +56,7 @@ describe('blocks and tools', () => {
 		run(game, 1, fire());
 		expect(a!.carrying).toBe(false);
 		run(game, 60);
-		expect(b!.hp).toBeLessThan(BASE_HP - 40);
+		expect(health(b!)).toBeLessThan(FULL - 40);
 	});
 });
 
@@ -104,7 +105,7 @@ describe('guns', () => {
 			most = Math.max(most, game.fullState.bullets.filter((b) => b.kind === BulletKind.shrapnel).length);
 		}
 		expect(most).toBe(WEAPONS[Weapon.cluster]!.cluster);
-		run(game, SHRAPNEL_LIFE);
+		run(game, TUNE.SHRAPNEL_LIFE);
 		expect(game.fullState.bullets).toHaveLength(0);
 	});
 
@@ -112,8 +113,8 @@ describe('guns', () => {
 		const game = startGame(['1.......', '........', '........', '3......4'], [human(0), human(1)]);
 		const [a, b] = game.fullState.tanks;
 		place(b!, 5.5, 3.5);
-		arm(a!, Weapon.missile);
-		run(game, 1, fire());
+		load(a!, Weapon.missile);
+		run(game, 1, special);
 		run(game, 20);
 		expect(game.fullState.bullets[0]!.vy).toBeGreaterThan(0);
 	});
@@ -124,24 +125,24 @@ describe('guns', () => {
 		const game = startGame(['1..2', '....', '3..4'], [human(0), human(1)], {}, [], walls);
 		const b = game.fullState.tanks[1]!;
 		run(game, 120, fire());
-		expect(b.hp).toBe(BASE_HP);
+		expect(health(b)).toBe(FULL);
 	});
 });
 
-describe('heavy weapons pay for their power', () => {
+describe('heavy weapons', () => {
 	it('fires the railgun through every tank and tree in the line, and the recoil pins the tank', () => {
 		const game = startGame(['1.2.T.3.', '........', '.......4'], [human(0), human(1), human(2)]);
 		const [a, b, c] = game.fullState.tanks;
 		place(b!, 2.5, 0.5);
 		place(c!, 6.5, 0.5);
-		arm(a!, Weapon.rail);
-		run(game, 1, fire());
+		load(a!, Weapon.rail);
+		run(game, 1, special);
 		const dmg = WEAPONS[Weapon.rail]!.damage;
-		expect(b!.hp).toBe(BASE_HP - dmg);
-		expect(c!.hp).toBe(BASE_HP - dmg);
+		expect(health(b!)).toBe(FULL - dmg);
+		expect(health(c!)).toBe(FULL - dmg);
 		expect(game.fullState.tile[4]).toBe(Tile.floor);
-		expect(a!.mp).toBeLessThan(40);
-		expect(a!.stun).toBeGreaterThan(20);
+		expect(a!.mp).toBe(a!.maxMp);
+		expect(a!.stun).toBeGreaterThan(10);
 		run(game, 10, { mx: 4 });
 		expect(a!.x).toBe(0.5);
 	});
@@ -149,11 +150,11 @@ describe('heavy weapons pay for their power', () => {
 	it('flattens rock with a nuke, and does not spare the tank that fired it', () => {
 		const game = startGame(['1.R.', '....', '3..4'], [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
-		arm(t, Weapon.nuke);
-		run(game, 1, fire());
+		load(t, Weapon.nuke);
+		run(game, 1, special);
 		run(game, 30);
 		expect(game.fullState.tile[2]).toBe(Tile.floor);
-		expect(t.hp).toBe(BASE_HP - WEAPONS[Weapon.nuke]!.damage);
+		expect(health(t)).toBe(FULL - WEAPONS[Weapon.nuke]!.damage);
 	});
 
 	it('lobs a mortar over a wall onto a tank behind it', () => {
@@ -163,7 +164,7 @@ describe('heavy weapons pay for their power', () => {
 		arm(a!, Weapon.mortar);
 		run(game, 1, fire());
 		run(game, 50);
-		expect(b!.hp).toBe(BASE_HP - WEAPONS[Weapon.mortar]!.damage);
+		expect(health(b!)).toBe(FULL - WEAPONS[Weapon.mortar]!.damage);
 		expect(game.fullState.tile[2]).toBe(Tile.brick);
 	});
 
@@ -174,7 +175,7 @@ describe('heavy weapons pay for their power', () => {
 		arm(game.fullState.tanks[0]!, Weapon.flame);
 		run(game, 30, fire());
 		expect(b.burn).toBeGreaterThan(0);
-		expect(b.hp).toBeLessThan(BASE_HP);
+		expect(health(b)).toBeLessThan(FULL);
 	});
 
 	it('arms a mine, which then goes off under whoever drives onto it', () => {
@@ -184,10 +185,10 @@ describe('heavy weapons pay for their power', () => {
 		run(game, 1, { fire: true });
 		place(a!, 4.5, 2.5);
 		place(b!, 0.5, 0.5);
-		run(game, MINE_ARM_FRAMES - 5);
-		expect(b!.hp).toBe(BASE_HP);
+		run(game, TUNE.MINE_ARM_FRAMES - 5);
+		expect(health(b!)).toBe(FULL);
 		run(game, 10);
-		expect(b!.hp).toBe(BASE_HP - WEAPONS[Weapon.mine]!.damage);
+		expect(health(b!)).toBe(FULL - WEAPONS[Weapon.mine]!.damage);
 	});
 
 	it('blows up the blocks around a bomb and hurts whoever stays next to it', () => {
@@ -198,7 +199,7 @@ describe('heavy weapons pay for their power', () => {
 		run(game, 120);
 		expect(game.fullState.tile[1]).toBe(Tile.floor);
 		expect(game.fullState.tile[4]).toBe(Tile.floor);
-		expect(t.hp).toBe(BASE_HP - WEAPONS[Weapon.bomb]!.damage);
+		expect(health(t)).toBe(FULL - WEAPONS[Weapon.bomb]!.damage);
 	});
 });
 
@@ -210,15 +211,15 @@ describe('energy', () => {
 		place(c!, 5.5, 0.5);
 		arm(a!, Weapon.beam);
 		run(game, 30, fire());
-		expect(b!.hp).toBeLessThan(BASE_HP);
+		expect(health(b!)).toBeLessThan(FULL);
 		expect(a!.beamLen).toBeLessThan(3.1);
-		expect(c!.hp).toBe(BASE_HP);
+		expect(health(c!)).toBe(FULL);
 		a!.mp = 0;
 		a!.regen = 0;
 		a!.sp = 0;
-		const hp = b!.hp;
+		const left = health(b!);
 		run(game, 30, fire());
-		expect(b!.hp).toBe(hp);
+		expect(health(b!)).toBe(left);
 	});
 
 	it('spends energy on shots and wins it back over time', () => {
@@ -237,7 +238,7 @@ describe('energy', () => {
 		t.mp = 0;
 		t.regen = 0;
 		run(game, 1, fire());
-		expect(t.sp).toBe(BASE_SP - WEAPONS[Weapon.cannon]!.cost);
+		expect(t.sp).toBe(TUNE.BASE_SP - WEAPONS[Weapon.cannon]!.cost);
 		t.sp = 0;
 		run(game, 60, fire(DOWN));
 		expect(game.fullState.bullets.filter((b) => b.life > 60)).toHaveLength(0);

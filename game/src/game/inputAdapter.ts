@@ -1,39 +1,81 @@
 import { ControllerId, type Input, type InputGroup } from 'controlwrap';
 import { DIRS } from './tables';
-import { ANY_CONTROLLER, IDLE_INPUT, type PlayerSetup, type TankInput } from './types';
+import { SOLO_CONTROLLER, IDLE_INPUT, type PlayerSetup, type TankInput } from './types';
 
 const AXIS_MAX = 4;
-/** How far the aim stick must be pushed before it points the turret and fires. **tuning** */
+/** How far the aim stick must be pushed before it points the turret. **tuning** */
 const AIM_DEADZONE = 0.4;
+
+/** What the mouse asks of the seat it drives: where the turret points, and its two buttons. */
+export type MouseAim = { aim: number; fire: boolean; special: boolean };
 
 /**
  * controlwrap's per-seat input → one `TankInput` per seat. Quantisation happens here and only
  * here: the simulation sees integers, which is what lets two machines agree on an input.
  * `touch` is the on-screen controls, already quantised; it drives the touch seat
- * (`ControllerId.VIRTUAL`) and a seat open to every controller.
+ * (`ControllerId.VIRTUAL`) and the solo seat. `mouse` is this frame's reading
+ * of the mouse, for the seat `mouseSeat` names; a stick or an arrow key that is aiming outranks it.
  */
 export function adaptInputs(
 	ips: InputGroup,
 	players: readonly PlayerSetup[],
-	touch: TankInput = IDLE_INPUT
+	touch: TankInput = IDLE_INPUT,
+	mouse?: MouseAim
 ): TankInput[] {
-	const sharedKeyboard = players.some((p) => !p.cpu && p.controllerIndex === ControllerId.KEYBOARD_2);
-	return players.map((p) => {
-		if (p.cpu) return IDLE_INPUT;
-		if (p.controllerIndex === ControllerId.VIRTUAL) return touch;
-		if (p.controllerIndex === ANY_CONTROLLER) {
-			return merge([touch, ...Object.values(ips.player).map((ip) => adaptOne(ip, true))]);
-		}
-		const ip = ips.player[p.controllerIndex];
-		if (!ip) return IDLE_INPUT;
-		return adaptOne(ip, !(sharedKeyboard && p.controllerIndex === ControllerId.KEYBOARD_1));
+	// The arrow keys are keyboard 1's aim keys only while no other keyboard seat is playing on them.
+	const sharedKeyboard = players.some(
+		(p) => !p.cpu && ControllerId.isKeyboard(p.controllerIndex) && p.controllerIndex !== ControllerId.KEYBOARD_1
+	);
+	const pointed = mouse ? mouseSeat(players) : -1;
+	return players.map((p, i) => {
+		const inp = adaptSeat(ips, p, touch, sharedKeyboard);
+		if (i !== pointed) return inp;
+		return {
+			...inp,
+			aim: inp.aim >= 0 ? inp.aim : mouse!.aim,
+			fire: inp.fire || mouse!.fire,
+			special: inp.special || mouse!.special,
+		};
+	});
+}
+
+function adaptSeat(ips: InputGroup, p: PlayerSetup, touch: TankInput, sharedKeyboard: boolean): TankInput {
+	if (p.cpu) return IDLE_INPUT;
+	if (p.controllerIndex === ControllerId.VIRTUAL) return touch;
+	if (p.controllerIndex === SOLO_CONTROLLER)
+		return merge([touch, ...soloControllers(ips).map((ip) => adaptOne(ip, true))]);
+	const ip = ips.player[p.controllerIndex];
+	if (!ip) return IDLE_INPUT;
+	return adaptOne(ip, !(sharedKeyboard && p.controllerIndex === ControllerId.KEYBOARD_1));
+}
+
+/** Keyboard 1 and every gamepad: the controllers of the solo seat. */
+function soloControllers(ips: InputGroup): Input[] {
+	return Object.entries(ips.player).flatMap(([index, ip]) =>
+		Number(index) === ControllerId.KEYBOARD_1 || ControllerId.isGamepad(Number(index)) ? [ip] : []
+	);
+}
+
+/** The seat the mouse aims for: keyboard 1's, or the solo seat. −1 when there is none. */
+export function mouseSeat(players: readonly PlayerSetup[]): number {
+	return players.findIndex(
+		(p) => !p.cpu && (p.controllerIndex === ControllerId.KEYBOARD_1 || p.controllerIndex === SOLO_CONTROLLER)
+	);
+}
+
+/** Whether any gamepad is being played right now: a stick pushed or a play button down. */
+export function padInUse(ips: InputGroup): boolean {
+	return Object.entries(ips.player).some(([index, ip]) => {
+		if (!ControllerId.isGamepad(Number(index))) return false;
+		const inp = adaptOne(ip, false);
+		return inp.mx !== 0 || inp.my !== 0 || inp.aim >= 0 || inp.fire || inp.special || inp.dash;
 	});
 }
 
 /** The controllers a seat listens to. */
 export function seatControllers(ips: InputGroup, p: PlayerSetup): Input[] {
 	if (p.cpu) return [];
-	if (p.controllerIndex === ANY_CONTROLLER) return Object.values(ips.player);
+	if (p.controllerIndex === SOLO_CONTROLLER) return soloControllers(ips);
 	const ip = ips.player[p.controllerIndex];
 	return ip ? [ip] : [];
 }
@@ -52,8 +94,8 @@ function adaptOne(ip: Input, arrowAim: boolean): TankInput {
 		mx: quantizeAxis(ip.mixedDpad?.x ?? 0, ip.analog?.x ?? 0),
 		my: quantizeAxis(ip.mixedDpad?.y ?? 0, ip.analog?.y ?? 0),
 		aim,
-		turn: pressed('turnR') - pressed('turnL'),
-		fire: aim >= 0 || pressed('fire') === 1,
+		fire: pressed('fire') === 1,
+		special: pressed('special') === 1,
 		swap: pressed('swap') === 1,
 		dash: pressed('dash') === 1,
 		gear: pressed('gear') === 1,
@@ -74,8 +116,8 @@ function merge(all: readonly TankInput[]): TankInput {
 			out.my = inp.my;
 		}
 		if (out.aim < 0) out.aim = inp.aim;
-		if (out.turn === 0) out.turn = inp.turn;
 		out.fire ||= inp.fire;
+		out.special ||= inp.special;
 		out.swap ||= inp.swap;
 		out.dash ||= inp.dash;
 		out.gear ||= inp.gear;
@@ -95,7 +137,8 @@ export function aimHeading(x: number, y: number): number {
 	return Math.hypot(x, y) > AIM_DEADZONE ? headingOf(x, y) : -1;
 }
 
-function headingOf(x: number, y: number): number {
+/** The heading of (x, y). Not for the simulation: it rounds through `atan2`. */
+export function headingOf(x: number, y: number): number {
 	const turns = Math.atan2(y, x) / (Math.PI * 2);
 	return ((Math.round(turns * DIRS) % DIRS) + DIRS) % DIRS;
 }

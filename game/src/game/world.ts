@@ -1,6 +1,6 @@
 // Questions about the grid that both the simulation and the CPU brain ask.
-import { TANK_HALF } from './constants';
-import { CANNON_MAX, ITEMS, Item, SWORD_PARTS, TIRES, WEAPONS, Weapon } from './items';
+import { TANK_HALF, TUNE } from './constants';
+import { ITEMS, Item, SWORD_PARTS, TIRES, Weapon, isSpecial } from './items';
 import { Tile, Wall, type TankState, type TanksConst, type TanksState } from './types';
 
 export function cellAt(c: TanksConst, x: number, y: number): number {
@@ -59,20 +59,23 @@ export function stallOffer(s: TanksState, t: TankState, cell: number): number {
 /** A stall is open to a tank that can pay for what it sells, or when there is nothing on sale. */
 export function solidForTank(s: TanksState, cell: number, t: TankState): boolean {
 	const tile = s.tile[cell]!;
+	if (tile === Tile.gone) return true;
 	if (tile === Tile.water) return !crossesWater(t);
 	if (tile === Tile.stall) return stallOffer(s, t, cell) < 0;
 	return stopsShots(tile);
 }
 
 /**
- * Whether picking `item` up would add nothing — the coins are taken instead. A tool forged into
- * the laser sword is still owned; a weapon with rounds is never owned, because it refills.
+ * Whether picking `item` up would add nothing — the coins are taken instead: gear already owned,
+ * an upgrade at its `max`. A tool forged into the laser sword is still owned; a special weapon is
+ * never owned, because it reloads the slot.
  */
 export function owns(t: TankState, item: number): boolean {
 	const def = ITEMS[item]!;
-	if (item === Item.cannonUp) return t.cannonLv >= CANNON_MAX;
+	const level = upgradeLevel(t, item);
+	if (level !== undefined) return def.max > 0 && level >= def.max;
 	if (def.weapon !== undefined) {
-		if (WEAPONS[def.weapon]!.ammo > 0) return false;
+		if (isSpecial(def.weapon)) return false;
 		if (SWORD_PARTS.includes(def.weapon) && t.weapons & (1 << Weapon.laserSword)) return true;
 		return (t.weapons & (1 << def.weapon)) !== 0;
 	}
@@ -153,4 +156,38 @@ export function clearShot(s: TanksState, c: TanksConst, x0: number, y0: number, 
 		py = y;
 	}
 	return true;
+}
+
+/** How many of upgrade `item` the tank has taken, or undefined when `item` is no upgrade. */
+export function upgradeLevel(t: TankState, item: number): number | undefined {
+	switch (item) {
+		case Item.cannonUp:
+			return t.cannonLv;
+		case Item.hpUp:
+			return t.hpLv;
+		case Item.mpUp:
+			return t.mpLv;
+		case Item.regenUp:
+			return t.regenLv;
+		case Item.atkUp:
+			return t.atkLv;
+		case Item.armorUp:
+			return t.armorLv;
+	}
+	return undefined;
+}
+
+/** A block's or a turret's full HP; 0 for anything else. */
+export function blockHp(tile: number): number {
+	switch (tile) {
+		case Tile.tree:
+			return TUNE.TREE_HP;
+		case Tile.brick:
+			return TUNE.BRICK_HP;
+		case Tile.rock:
+			return TUNE.ROCK_HP;
+		case Tile.turret:
+			return TUNE.TURRET_HP;
+	}
+	return 0;
 }

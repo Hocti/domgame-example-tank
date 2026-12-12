@@ -31,7 +31,7 @@ export class Hori extends DguHoriContainer {
 				${this.content}
 			</div>`;
 		}
-		const fill = this.stretch ? 'h-full w-full items-stretch justify-start' : 'items-center justify-between';
+		const fill = this.stretch ? 'h-full w-full items-stretch justify-start' : 'w-full items-center justify-between';
 		return html`<div class="flex flex-row gap-3 ${fill}">${this.content}</div>`;
 	}
 }

@@ -1,34 +1,55 @@
-// The match screen: owns the simulation's clock, samples input, and presents what happened.
+// The match screen: samples input, draws the newest state, and presents what happened.
 //
-// The simulation runs at a fixed 60 Hz off an accumulator fed with real elapsed time, so a
-// 144 Hz display and a throttled background window play the same match. The HUD is DOM, laid
+// Which frame runs next, and with whose inputs, is `@hocti/netplay`'s `MatchRunner`: a fixed 60 Hz
+// off real elapsed time when this machine plays by itself, and the same loop waiting on the other
+// machines' inputs when a `session` was handed in. Sound, the red flash and the result wait for a
+// frame to be confirmed; the picture does not. The HUD is DOM, laid
 // over a full-screen canvas: one card per tank along the top, the clock and a pause button in the
 // middle, and the touch controls — when this machine uses them — along the bottom.
 // The only things drawn in the canvas are pinned to a game object (see render.ts).
-import { register, html, UIMaster } from 'domgameui';
+//
+// The mouse aims for keyboard 1's seat (`mouseAim.ts`): the turret points at the pointer, the
+// left button fires and the right one is the special weapon — so a right-click is not "back"
+// while a match is running.
+import { AlertPanel, register, html, UIMaster } from 'domgameui';
+import { MatchRunner } from '@hocti/netplay';
 import { ControlWrap, ControllerId, PAUSE, UIInputMode, type InputGroup } from 'controlwrap';
 import { sfx, type SfxName } from '../audio/sfx';
 import { hiddenNow } from '../clock';
 import { t } from '../i18n';
-import { BASE_SP, FPS, READY_FRAMES } from '../game/constants';
-import { adaptInputs, seatControllers } from '../game/inputAdapter';
-import { TIRES, TIRE_COUNT, WEAPONS, WEAPON_COUNT, Weapon } from '../game/items';
+import { nav } from '../app';
+import { FPS, TUNE } from '../game/constants';
+import { adaptInputs, aimHeading, mouseSeat, padInUse, seatControllers, type MouseAim } from '../game/inputAdapter';
+import { ITEMS, Item, NO_SPECIAL, TIRES, TIRE_COUNT, WEAPONS, WEAPON_COUNT, Weapon } from '../game/items';
 import { getRecipe } from '../game/maps';
-import { steeringTire } from '../game/movement';
+import { maxSp } from '../game/rules';
+import { TanksSim, type TanksMatchSession } from '../game/matchGame';
 import { seatCss } from '../game/palette';
 import { TanksRenderer } from '../game/render';
-import { TanksGame, livesOf } from '../game/TanksGame';
-import { ANY_CONTROLLER, Phase, type Ev, type MatchConfig, type TankState } from '../game/types';
+import { livesOf, type TanksGame } from '../game/TanksGame';
+import {
+	SOLO_CONTROLLER,
+	Phase,
+	type Ev,
+	type MatchConfig,
+	type TankInput,
+	type TankState,
+	type TanksState,
+} from '../game/types';
 import { TouchControls, touchControlsOn } from '../components/TouchControls';
+import { MousePointer } from '../mouseAim';
+import { lobby, memberName } from '../net/online';
 import { settings } from '../store/settings';
-import { outcomeOf, seatLabel } from './labels';
+import { outcomeOf, seatLabel, seatTag } from './labels';
 import { pauseKeyDown } from './pauseKey';
 import { AnimScreen } from './transitions';
 import '../components';
 
-const FRAME_MS = 1000 / FPS;
-/** Never simulate more than this many frames in one tick: a long hitch slows the match instead of skipping it. */
-const MAX_CATCH_UP = 5;
+/** The weapon, special weapon (−1: leave the slot as it is) and tyre the pause menu's armory hands out. */
+export type ArmoryChoice = { weapon: number; special: number; tire: number };
+
+/** How long "somebody left" stays on screen. */
+const NOTE_MS = 4000;
 const ZOOM_MIN = 50;
 const ZOOM_MAX = 200;
 const HURT_GLOW = 'radial-gradient(ellipse at center, transparent 42%, rgba(230,30,30,.8) 100%)';
@@ -60,15 +81,14 @@ const SOUNDS: Partial<Record<Ev['k'], SfxName>> = {
 	turret: 'turret',
 	ride: 'ride',
 	warp: 'warp',
-	overtime: 'overtime',
+	shrink: 'alarm',
+	collapse: 'blast',
 	charged: 'rail',
 	spent: 'deny',
 	fuse: 'buy',
 };
 
-/** The cannon's upgrade stars, or the rounds a weapon has left. */
-function weaponBadge(t: TankState, w: number) {
-	const text = w === Weapon.cannon ? '★'.repeat(t.cannonLv) : WEAPONS[w]!.ammo ? String(Math.ceil(t.ammo[w]!)) : '';
+function badge(text: string) {
 	return text ? html`<sup class="ml-px text-[0.6em] font-black text-amber-300">${text}</sup>` : '';
 }
 
@@ -77,15 +97,37 @@ export class GameScreen extends AnimScreen {
 	static suspendOnExit = false;
 
 	config!: MatchConfig;
-	game!: TanksGame;
+	/** The networked match, when this one is. The runner owns it from here on. */
+	session?: TanksMatchSession;
+	/** Unset until the match is built: with a session, not until the host's config has arrived. */
+	game?: TanksGame;
 	/** The controller that opened the pause menu; `ControllerId.SYSTEM` is a keyboard's Escape. */
 	pausedBy: number = ControllerId.SYSTEM;
+	/** What the pause menu's armory is set to (`MatchConfig.armory`), until the match runs again. */
+	armoryChoice?: ArmoryChoice;
+	/** The armory's picks, handed to the simulation one a frame once the match runs again. */
+	private armoryPicks: Partial<TankInput>[] = [];
+
+	private readonly runner = new MatchRunner<TanksState, TankInput, TanksSim, MatchConfig>({
+		frameSeconds: 1 / FPS,
+		present: (confirmed) => this.present(confirmed),
+	});
+	private pausePanel?: HTMLElement & { close(): Promise<void>; requestUpdate(): void };
+	/** "Bob left the match." */
+	private note = '';
+	private noteTimer = 0;
+	/** This machine is on its way out of a networked match: nothing more is simulated or said. */
+	private leaving = false;
+	private offs: (() => void)[] = [];
 
 	private renderer?: TanksRenderer;
 	private resizeObserver?: ResizeObserver;
 	private touch?: TouchControls;
 	/** The seat the touch controls drive, or −1. */
 	private touchSeat = -1;
+	private mouse?: MousePointer;
+	/** The seat the mouse aims for, or −1. */
+	private mouseSeat = -1;
 	/** Seats played on this machine: the camera follows them, and their hits are felt. */
 	private humans: number[] = [];
 	private bannerShown = false;
@@ -95,26 +137,65 @@ export class GameScreen extends AnimScreen {
 	/** False from a resume until the pause key is let go — see `pauseKeyDown`. */
 	private pauseArmed = true;
 	private finished = false;
-	private lastAt = 0;
-	private acc = 0;
 	private hudKey = '';
 
 	connectedCallback(): void {
-		this.game = new TanksGame(this.config);
-		this.humans = this.config.players.flatMap((p, i) => (p.cpu ? [] : [i]));
-		this.touchSeat = touchControlsOn()
-			? this.config.players.findIndex(
-					(p) =>
-						!p.cpu && (p.controllerIndex === ControllerId.VIRTUAL || p.controllerIndex === ANY_CONTROLLER)
-				)
-			: -1;
+		this.runner.session = this.session;
+		if (!this.session) this.build(this.config);
+		// The right button is the special weapon while the match runs; behind a panel it is still "back".
+		this.onContext = () => {
+			if (this.paused || this.finished) UIMaster.instance.sendUITap('cancel');
+		};
 		super.connectedCallback();
 	}
 
+	/** The simulation and who on this machine plays in it. A seat nobody here drives has controller −1. */
+	private build(config: MatchConfig): void {
+		this.config = config;
+		const sim = new TanksSim(config);
+		this.game = sim.game;
+		this.runner.game = sim;
+		this.humans = config.players.flatMap((p, i) => (!p.cpu && p.controllerIndex !== -1 ? [i] : []));
+		this.touchSeat = touchControlsOn()
+			? config.players.findIndex(
+					(p) =>
+						!p.cpu && (p.controllerIndex === ControllerId.VIRTUAL || p.controllerIndex === SOLO_CONTROLLER)
+				)
+			: -1;
+		this.mouseSeat = mouseSeat(config.players);
+	}
+
 	protected firstUpdated(): void {
+		const session = this.session;
+		if (!session) {
+			this.mount();
+			return;
+		}
+		session.onStart(() => {
+			this.runner.start();
+			this.requestUpdate();
+		});
+		this.wire(session);
+		// The host's match arrives, is built and is on screen: only then is this machine ready.
+		session.onConfig((config) => {
+			this.build(config);
+			this.mount();
+			session.declareReady();
+			this.requestUpdate();
+		});
+	}
+
+	private mount(): void {
+		const game = this.game!;
 		const host = this.querySelector('.canvas-host') as HTMLElement;
-		this.renderer = new TanksRenderer(host, this.game.fullConst);
+		this.renderer = new TanksRenderer(
+			host,
+			game.fullConst,
+			this.config.players.map((_, i) => seatTag(this.config, i))
+		);
+		if (this.mouseSeat >= 0) this.mouse = new MousePointer(this);
 		this.renderer.focus = this.humans;
+		this.renderer.centered = this.touchSeat >= 0;
 		this.renderer.zoom = settings.get().view.zoom / 100;
 		host.addEventListener('wheel', this.onWheel, { passive: false });
 		host.addEventListener('pointerdown', this.onPinchDown);
@@ -134,7 +215,11 @@ export class GameScreen extends AnimScreen {
 	}
 
 	disconnectedCallback(): void {
+		for (const off of this.offs.splice(0)) off();
+		clearTimeout(this.noteTimer);
+		this.runner.dispose();
 		this.resizeObserver?.disconnect();
+		this.mouse?.dispose();
 		this.renderer?.destroy();
 		this.renderer = undefined;
 		super.disconnectedCallback();
@@ -150,34 +235,52 @@ export class GameScreen extends AnimScreen {
 	}
 
 	captureAllInput(ips: InputGroup): boolean {
-		if (this.paused || this.finished) return false;
+		if (this.paused || this.finished || this.leaving) return false;
 		if (!this.pauseArmed) this.pauseArmed = !pauseKeyDown(ips);
-		const by = this.pauseArmed ? this.pauseRequestedBy(ips) : undefined;
+		const by = this.pauseArmed && this.game ? this.pauseRequestedBy(ips) : undefined;
 		if (by !== undefined) {
 			this.openPause(by);
 			return true;
 		}
 
-		const now = performance.now();
-		this.acc += this.lastAt ? now - this.lastAt : FRAME_MS;
-		this.lastAt = now;
-		const inputs = adaptInputs(ips, this.config.players, this.touch?.sample());
-		let steps = Math.min(MAX_CATCH_UP, Math.floor(this.acc / FRAME_MS));
-		this.acc = Math.min(this.acc - steps * FRAME_MS, FRAME_MS);
-		for (; steps > 0; steps--) {
-			this.game.processFrame(inputs);
-			this.present(this.game.fullState.events);
-		}
-
-		if (!hiddenNow()) this.renderer?.draw(this.game.fullState);
-		const mine = this.game.fullState.tanks[this.touchSeat];
-		if (mine) this.touch?.sync(mine, steeringTire(mine).steering);
+		const step = this.runner.advance(() => {
+			const inputs = adaptInputs(ips, this.config.players, this.touch?.sample(), this.mouseAim(ips));
+			const pick = this.armoryPicks.shift();
+			const seat = this.armorySeat;
+			if (pick && inputs[seat]) inputs[seat] = { ...inputs[seat], ...pick };
+			return inputs;
+		});
+		const game = this.game;
+		if (!game || step === 'handshake' || step === 'finished') return true;
+		if (!hiddenNow()) this.renderer?.draw(game.fullState);
+		const mine = game.fullState.tanks[this.touchSeat];
+		if (mine) this.touch?.sync(mine);
 		this.syncHud();
 		return true;
 	}
 
-	private present(events: readonly Ev[]): void {
-		const s = this.game.fullState;
+	/**
+	 * This frame's reading of the mouse, for the seat it aims for. On the seat every controller
+	 * drives, picking up a pad puts the mouse to rest until it is moved again.
+	 */
+	private mouseAim(ips: InputGroup): MouseAim | undefined {
+		const mouse = this.mouse;
+		const tank = this.game?.fullState.tanks[this.mouseSeat];
+		if (!mouse?.live || !tank?.alive || !this.renderer) return undefined;
+		if (this.config.players[this.mouseSeat]!.controllerIndex === SOLO_CONTROLLER && padInUse(ips)) {
+			mouse.rest();
+			return undefined;
+		}
+		const [x, y] = this.renderer.toWorld(mouse.x, mouse.y);
+		return { aim: aimHeading(x - tank.x, y - tank.y), fire: mouse.left, special: mouse.right };
+	}
+
+	/**
+	 * A frame that will not be simulated again: what a rollback could not take back happens here.
+	 * True once the match is over and this screen is done with frames.
+	 */
+	private present(s: TanksState): boolean {
+		const events = s.events;
 		this.renderer?.consume(events);
 		this.renderer?.feel(events, s);
 		for (const e of events) {
@@ -185,12 +288,13 @@ export class GameScreen extends AnimScreen {
 			if (sound) sfx(sound);
 			if (e.k === 'hit' && this.humans.includes(e.n)) this.glow(0.85, 450);
 			if (e.k === 'boom' && this.humans.includes(e.n)) this.glow(1, 1100);
-			if (e.k === 'end') this.finish();
+			if (e.k === 'end') this.finish(s);
 		}
 		if (s.phase === Phase.ended && !this.bannerShown) {
 			this.bannerShown = true;
 			this.requestUpdate();
 		}
+		return this.finished;
 	}
 
 	/** The red edge of the screen that says "you were hit". */
@@ -251,15 +355,91 @@ export class GameScreen extends AnimScreen {
 		return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
 	}
 
-	private finish(): void {
+	private finish(state: TanksState): void {
 		this.finished = true;
 		this.touch?.release();
 		if (this.touch) this.touch.hidden = true;
 		this.requestUpdate();
 		ControlWrap.getInstance().uiInputMode = UIInputMode.single;
 		const panel = document.createElement('app-result');
-		Object.assign(panel, { config: this.config, state: this.game.fullState });
+		Object.assign(panel, { config: this.config, state, online: !!this.session });
 		void UIMaster.instance.showPanel(panel as never);
+	}
+
+	//the other machines============================================================
+
+	/**
+	 * What a networked match asks of this screen: stop when everybody stops, carry on without a
+	 * machine that went away, and end when the host — whose page is the room — is gone.
+	 */
+	private wire(session: TanksMatchSession): void {
+		this.runner.wire(session);
+		session.onPeerLost((id, wasHost, why) => {
+			if (this.leaving) return;
+			if (wasHost) this.hostGone();
+			else this.dropPeer(id, why === 'left');
+		});
+		// Said out loud, with the frame: a silent desync is two players arguing about what happened.
+		session.onDesync((frame) => this.say(t('Out of sync at frame {{n}}.', { n: frame })));
+		session.onPauseChange((info) => {
+			if (!info) {
+				this.setPaused(false);
+				this.closePause();
+			} else if (!this.paused) this.showPause();
+			else this.pausePanel?.requestUpdate();
+		});
+		const room = lobby();
+		if (!room) return;
+		this.offs.push(
+			room.on('memberLeave', ({ id }) => this.dropPeer(id, true)),
+			room.on('roomClosed', () => this.hostGone())
+		);
+	}
+
+	private dropPeer(id: string, left: boolean): void {
+		const seat = this.session?.seatsForPeer(id)[0];
+		this.runner.dropPeer(id);
+		if (seat === undefined || this.finished) return;
+		const who = memberName(id) || seatLabel(this.config, seat);
+		this.say(left ? t('{{who}} left the match.', { who }) : t('{{who}} lost connection.', { who }));
+	}
+
+	/** A line over the arena for a few seconds. */
+	private say(note: string): void {
+		this.note = note;
+		this.requestUpdate();
+		clearTimeout(this.noteTimer);
+		this.noteTimer = window.setTimeout(() => {
+			this.note = '';
+			this.requestUpdate();
+		}, NOTE_MS);
+	}
+
+	private hostGone(): void {
+		if (this.leaving || this.finished) return;
+		this.leaving = true;
+		this.closePause();
+		ControlWrap.getInstance().uiInputMode = UIInputMode.single;
+		void AlertPanel.alert(html`${t('The host left — the match has ended.')}`)
+			.catch(() => {})
+			.then(() => nav.toOnline());
+	}
+
+	/** Out of a networked match by this player's own choice. The room closes with it when this machine hosts. */
+	leaveOnline(): void {
+		this.leaving = true;
+		this.session?.declareLeaving();
+		void lobby()
+			?.leaveRoom()
+			.catch(() => {})
+			.then(() => nav.toOnline());
+	}
+
+	/** Who stopped the match and whether it may go on, or null when this machine plays alone. */
+	get pauseInfo(): { by: string; mayResume: boolean } | null {
+		const info = this.session?.pause;
+		if (!info || !this.session) return null;
+		return { by: info.self ? '' : memberName(info.by), mayResume: this.session.mayResume() };
 	}
 
 	//pause=========================================================================
@@ -276,41 +456,93 @@ export class GameScreen extends AnimScreen {
 		return PAUSE(ips.system) ? ControllerId.SYSTEM : undefined;
 	}
 
+	/** Online a pause is asked for: the session's announcement, on every machine at once, is what opens the menu. */
 	private openPause(by: number): void {
 		this.pausedBy = by;
+		if (!this.session) {
+			this.showPause();
+			return;
+		}
+		if (this.runner.started && !this.session.pause && this.game)
+			this.session.requestPause(this.game.fullState.tick);
+	}
+
+	private showPause(): void {
 		this.setPaused(true);
-		const panel = document.createElement('app-pause');
+		const panel = document.createElement('app-pause') as NonNullable<GameScreen['pausePanel']>;
 		Object.assign(panel, { game: this });
+		this.pausePanel = panel;
 		void UIMaster.instance.showPanel(panel as never);
+	}
+
+	private closePause(): void {
+		const panel = this.pausePanel;
+		this.pausePanel = undefined;
+		void panel?.close();
+	}
+
+	/** The pause menu's Resume: the thing itself offline, a request the session may refuse online. */
+	resumeMatch(): void {
+		if (this.session) {
+			this.session.requestResume();
+			return;
+		}
+		this.closePause();
+		this.setPaused(false);
 	}
 
 	private pauseClicked = (): void => {
 		if (!this.paused && !this.finished) this.openPause(ControllerId.SYSTEM);
 	};
 
+	/** The seat the armory equips: the solo seat of a drawn level that has one, otherwise −1. */
+	get armorySeat(): number {
+		return this.config.armory ? this.config.players.findIndex((p) => p.controllerIndex === SOLO_CONTROLLER) : -1;
+	}
+
+	/** The armory's choice, as the picks that make the tank match it. */
+	private takeArmoryChoice(): void {
+		const choice = this.armoryChoice;
+		const tank = this.game?.fullState.tanks[this.armorySeat];
+		this.armoryChoice = undefined;
+		if (!choice || !tank) return;
+		if (choice.weapon !== tank.weapon) this.armoryPicks.push({ weaponPick: choice.weapon });
+		if (choice.special >= 0 && choice.special !== tank.special)
+			this.armoryPicks.push({ weaponPick: choice.special });
+		if (choice.tire !== tank.tire) this.armoryPicks.push({ tirePick: choice.tire });
+	}
+
 	setPaused(paused: boolean): void {
+		if (!paused) this.takeArmoryChoice();
 		this.paused = paused;
+		this.mouse?.rest();
 		this.touch?.release();
 		if (this.touch) this.touch.hidden = paused;
 		if (!paused) this.pauseArmed = false;
 		// Time spent in the menu must not be repaid as one big step on resume.
-		this.lastAt = 0;
+		this.runner.pauseChanged(paused);
 		// A pause menu is driven by whoever reached for a controller; the match is read per seat.
 		ControlWrap.getInstance().uiInputMode = paused ? UIInputMode.single : UIInputMode.multi;
 	}
 
 	//hud===========================================================================
 
+	/** The match, for the HUD — which is only drawn once there is one. */
+	private get match(): TanksGame {
+		if (!this.game) throw new Error('the match is not built yet');
+		return this.game;
+	}
+
 	private syncHud(): void {
-		const s = this.game.fullState;
+		const s = this.match.fullState;
 		const key = [
 			s.phase,
 			Math.ceil(s.phaseTimer / FPS),
 			this.secondsLeft(),
-			s.overtime,
+			s.shrinking,
 			...s.tanks.map(
 				(k) =>
-					`${k.alive}${k.reserve}${k.lives}|${Math.ceil(k.respawn / FPS)}|${Math.ceil(k.hp)}/${k.maxHp}|${Math.round(k.mp / 2)}/${k.maxMp}|${k.money}|${k.kills}|${Math.ceil(k.sp)}|${k.burn > 0}|${k.weapons}|${k.weapon}|${k.cannonLv}|${Math.ceil(k.ammo[k.weapon] ?? 0)}|${k.tires}|${k.tire}|${k.dashCd > 0}|${k.carrying}`
+					`${k.alive}${k.reserve}${k.lives}|${Math.ceil(k.respawn / FPS)}|${Math.ceil(k.hp)}/${k.maxHp}|${Math.ceil(k.armor)}|${Math.round(k.mp / 2)}/${k.maxMp}|${k.money}|${k.kills}|${Math.ceil(k.sp)}|${k.burn > 0}|${k.weapons}|${k.weapon}|${k.cannonLv}|${k.special}|${Math.ceil(k.rounds)}|${Math.ceil(k.boost / FPS)}|${Math.ceil(k.haste / FPS)}|${Math.ceil(k.shield / FPS)}|${k.tires}|${k.tire}|${k.dashCd > 0}|${k.carrying}`
 			),
 		].join(';');
 		if (key === this.hudKey) return;
@@ -321,78 +553,102 @@ export class GameScreen extends AnimScreen {
 	private secondsLeft(): number {
 		const limit = this.config.timeLimitSec;
 		if (!limit) return -1;
-		return Math.max(0, limit - Math.max(0, Math.floor((this.game.fullState.tick - READY_FRAMES) / FPS)));
+		return Math.max(0, limit - Math.max(0, Math.floor((this.match.fullState.tick - TUNE.READY_FRAMES) / FPS)));
 	}
 
 	/**
-	 * Which tanks get a card on each side. A free-for-all has a card per corner; against a line-up
-	 * of enemies the player is on the left, the enemies now on the field on the right, and the
-	 * ones still to come are a number.
+	 * Which tanks get a card. A free-for-all has a card per corner. Against a line-up of enemies
+	 * only the player has one: the enemies are a number, those on the field and those still to come.
 	 */
-	private cardSeats(): { left: number[]; right: number[]; waiting: number } {
-		const tanks = this.game.fullState.tanks;
-		if (!this.config.solo) return { left: [0, 3], right: [2, 1], waiting: 0 };
-		const field = tanks.flatMap((k, i) => (i > 0 && k.alive ? [i] : []));
-		return { left: [0], right: field.slice(0, 3), waiting: tanks.filter((k) => k.reserve).length };
+	private cardSeats(): { left: number[]; right: number[]; foes: number } {
+		const tanks = this.match.fullState.tanks;
+		if (!this.config.solo) return { left: [0, 3], right: [2, 1], foes: -1 };
+		const foes = tanks.filter((k, i) => i > 0 && (k.alive || k.reserve || k.respawn > 0)).length;
+		return { left: [0], right: [], foes };
+	}
+
+	/** One labelled bar of a card: what it is, how full, and the number. */
+	private renderBar(label: string, value: number, max: number, cls: string) {
+		const shown = Math.max(0, Math.ceil(value));
+		return html`<div class="flex items-center gap-[0.4em] leading-none">
+			<span class="w-[4.4em] shrink-0 whitespace-nowrap text-[0.82em] font-bold text-white/80">${label}</span>
+			<div class="h-[0.7em] min-w-0 flex-1 overflow-hidden rounded-sm bg-white/15">
+				<div class="h-full ${cls}" style="width:${Math.max(0, Math.min(100, (100 * value) / max))}%"></div>
+			</div>
+			<span class="w-[2.2em] shrink-0 text-right text-[0.82em] font-black tabular-nums">${shown}</span>
+		</div>`;
 	}
 
 	private renderCard(i: number) {
-		const tank: TankState | undefined = this.game.fullState.tanks[i];
+		const tank: TankState | undefined = this.match.fullState.tanks[i];
 		const p = this.config.players[i];
 		if (!tank || !p) return '';
 		const color = seatCss(p.color);
-		const lives = livesOf(this.game.fullConst);
+		const lives = livesOf(this.match.fullConst);
 		const owned = Array.from({ length: WEAPON_COUNT }, (_, w) => w).filter((w) => tank.weapons & (1 << w));
 		const tires = Array.from({ length: TIRE_COUNT }, (_, k) => k).filter((k) => tank.tires & (1 << k));
 		const out = !tank.alive && tank.respawn === 0 && !tank.reserve;
 		// The touch player's weapons and tyres are on the touch controls, where a tap picks them.
 		const kit = i !== this.touchSeat;
-		const bar = (value: number, max: number, cls: string, h: string) =>
-			html`<div class="mt-1 ${h} overflow-hidden rounded bg-white/10">
-				<div class="h-full ${cls}" style="width:${Math.max(0, Math.min(100, (100 * value) / max))}%"></div>
-			</div>`;
+		// The one card of a stage has the room the enemies' cards would have taken.
+		const big = !!this.config.solo && kit;
+		const boosts = (
+			[
+				[Item.power, tank.boost],
+				[Item.haste, tank.haste],
+				[Item.barrier, tank.shield],
+			] as const
+		).filter(([, frames]) => frames > 0);
+		const bars = [
+			this.renderBar(t('HP'), tank.hp, tank.maxHp, 'bg-emerald-400'),
+			this.renderBar(t('Armour'), tank.armor, Math.max(1, tank.maxArmor), 'bg-slate-200'),
+			this.renderBar(t('Energy'), tank.mp, tank.maxMp, 'bg-sky-400'),
+			this.renderBar(t('Supply'), tank.sp, maxSp(), 'bg-orange-400'),
+		];
 		return html`<div
-			class="relative h-[5.6rem] w-[15rem] overflow-hidden rounded-lg border-2 bg-black/60 px-2 py-1 text-[0.8rem] ${out ? 'opacity-40 grayscale' : ''}"
+			class="relative overflow-hidden rounded-lg border-2 bg-black/60 px-2 py-1 ${big ? 'w-[36rem] text-[1.1rem]' : 'w-[15.5rem] text-[0.82rem]'} ${kit ? 'h-[7.6rem]' : ''} ${out ? 'opacity-40 grayscale' : ''}"
 			style="border-color:${color}"
 		>
-			<div class="flex items-center justify-between gap-1 font-bold leading-tight">
+			<div class="flex items-center justify-between gap-2 font-bold leading-tight">
 				<span class="truncate" style="color:${color}">${seatLabel(this.config, i)}</span>
 				${lives > 1 ? html`<span>❤️×${tank.lives + (tank.alive ? 1 : 0)}</span>` : ''}
 				<span>🪙${tank.money}</span>
 				<span>💥${tank.kills}</span>
 			</div>
-			${bar(tank.hp, tank.maxHp, 'bg-emerald-400', 'h-2.5')}
-			<div class="flex gap-1">
-				${bar(tank.mp, tank.maxMp, 'bg-sky-400', 'h-1.5 flex-1')}
-				${bar(tank.sp, BASE_SP, 'bg-orange-400', 'h-1.5 w-1/4')}
-			</div>
+			<div class="mt-[0.3em] grid gap-x-[1em] gap-y-[0.3em] ${big ? 'grid-cols-2' : 'grid-cols-1'}">${bars}</div>
 			${
 				kit
 					? html`<div
-							class="mt-1 flex items-center gap-0.5 overflow-hidden whitespace-nowrap text-[0.95rem] leading-none"
+							class="mt-[0.35em] flex items-center gap-[0.15em] overflow-hidden whitespace-nowrap leading-none ${big ? 'text-[1.9rem]' : 'text-[1.05rem]'}"
 							title=${`${t(WEAPONS[tank.weapon]!.name)} · ${t(TIRES[tank.tire]!.name)}`}
 						>
 							${owned.map(
 								(w) =>
 									html`<span
-										class="rounded p-0.5 ${w === tank.weapon ? 'bg-accent/30 ring-2 ring-accent' : 'opacity-45'}"
-										>${WEAPONS[w]!.emoji}${weaponBadge(tank, w)}</span
+										class="rounded p-[0.1em] ${w === tank.weapon ? 'bg-accent/30 ring-2 ring-accent' : 'opacity-45'}"
+										>${WEAPONS[w]!.emoji}${badge(w === Weapon.cannon ? '★'.repeat(tank.cannonLv) : '')}</span
 									>`
 							)}
-							${tank.carrying ? html`<span class="rounded bg-white/20 p-0.5">🪨</span>` : ''}
-							<span class="mx-0.5 text-white/30">|</span>
+							${tank.carrying ? html`<span class="rounded bg-white/20 p-[0.1em]">🪨</span>` : ''}
+							<span class="mx-[0.1em] text-white/30">|</span>
+							<span
+								class="rounded p-[0.1em] ${tank.special >= 0 ? 'bg-fuchsia-400/30 ring-2 ring-fuchsia-400' : 'opacity-30 grayscale'}"
+								>${tank.special >= 0 ? WEAPONS[tank.special]!.emoji : NO_SPECIAL}${badge(
+									tank.special >= 0 ? String(Math.ceil(tank.rounds)) : ''
+								)}</span
+							>
+							<span class="mx-[0.1em] text-white/30">|</span>
 							${tires.map(
 								(k) =>
 									html`<span
-										class="rounded p-0.5 ${k === tank.tire ? 'bg-sky-400/30 ring-2 ring-sky-400' : 'opacity-45'} ${k === tank.tire && tank.dashCd > 0 ? 'grayscale' : ''}"
+										class="rounded p-[0.1em] ${k === tank.tire ? 'bg-sky-400/30 ring-2 ring-sky-400' : 'opacity-45'} ${k === tank.tire && tank.dashCd > 0 ? 'grayscale' : ''}"
 										>${TIRES[k]!.emoji}</span
 									>`
 							)}
 							${tank.burn > 0 ? '🔥' : ''}
+							${boosts.map(([item, frames]) => html`<span>${ITEMS[item]!.emoji}${badge(String(Math.ceil(frames / FPS)))}</span>`)}
 						</div>`
-					: html`<div class="mt-1 truncate text-[0.75rem] text-white/70">
-							${t(WEAPONS[tank.weapon]!.name)} · ${t(TIRES[tank.tire]!.name)}
-						</div>`
+					: ''
 			}
 			${
 				tank.respawn > 0
@@ -413,7 +669,7 @@ export class GameScreen extends AnimScreen {
 	private renderBanner() {
 		// The result panel says it again, larger and with the scores: the banner makes way.
 		if (!this.bannerShown || this.finished) return '';
-		const o = outcomeOf(this.config, this.game.fullState);
+		const o = outcomeOf(this.config, this.match.fullState);
 		return html`<div class="pointer-events-none absolute inset-0 grid place-items-center bg-black/35">
 			<div class="banner flex flex-col items-center">
 				<span class="text-[6rem] leading-none">${o.emoji}</span>
@@ -426,67 +682,92 @@ export class GameScreen extends AnimScreen {
 		</div>`;
 	}
 
-	render() {
-		const s = this.game.fullState;
+	/** A networked match before its first frame. */
+	private renderWaiting() {
+		const line = this.game ? t('Waiting for the other players…') : t('Waiting for the host…');
+		return html`<div class="pointer-events-none absolute inset-0 grid place-items-center">
+			<span class="animate-pulse text-[2rem] font-black text-white/80">${line}</span>
+		</div>`;
+	}
+
+	private renderHud(s: TanksState) {
 		const left = this.secondsLeft();
-		const count = Math.ceil(s.phaseTimer / FPS);
 		const name = this.config.level ? this.config.level.name : t(getRecipe(this.config.mapId).name);
 		const heading =
 			this.config.stage === undefined ? name : `${t('Stage {{n}}', { n: this.config.stage + 1 })} · ${name}`;
 		const cards = this.cardSeats();
-		const clock = s.overtime
-			? t('Sudden death!')
-			: left >= 0
-				? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
-				: '';
-		return html`<div class="absolute inset-0 bg-[#10141c]"></div>
-			<div class="canvas-host absolute inset-x-0 bottom-0 top-[6.4rem] touch-none"></div>
-			<div class="hurt pointer-events-none absolute inset-0 opacity-0" style="background:${HURT_GLOW}"></div>
-			<div class="pointer-events-none absolute inset-x-2 top-2 flex items-start justify-between gap-2">
-				<div class="flex gap-2">${cards.left.map((i) => this.renderCard(i))}</div>
-				<div class="flex flex-col items-center gap-1">
-					<button
-						type="button"
-						class="pointer-events-auto grid h-14 w-14 cursor-pointer place-items-center rounded-full border-2 border-white/30 bg-black/60 text-[1.6rem] hover:bg-white/15"
-						title=${t('Pause')}
-						@click=${this.pauseClicked}
+		const clock = left >= 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '';
+		return html`<div class="pointer-events-none absolute inset-x-2 top-2 flex items-start justify-between gap-2">
+			<div class="flex gap-2">${cards.left.map((i) => this.renderCard(i))}</div>
+			<div class="flex flex-col items-center gap-1">
+				<button
+					type="button"
+					class="pointer-events-auto grid h-14 w-14 cursor-pointer place-items-center rounded-full border-2 border-white/30 bg-black/60 text-[1.6rem] hover:bg-white/15"
+					title=${t('Pause')}
+					@click=${this.pauseClicked}
+				>
+					⏸
+				</button>
+				<div class="flex max-w-[20rem] items-baseline gap-2 rounded bg-black/50 px-2 whitespace-nowrap">
+					<span
+						class="text-[1.7rem] font-black tabular-nums ${s.shrinking ? 'animate-pulse text-red-400' : 'text-white/85'}"
+						>${clock}</span
 					>
-						⏸
-					</button>
-					<div class="flex max-w-[20rem] items-baseline gap-2 rounded bg-black/50 px-2 whitespace-nowrap">
-						<span
-							class="text-[1.3rem] font-black ${s.overtime ? 'animate-pulse text-red-400' : 'text-white/85'}"
-							>${clock}</span
-						>
-						<span class="truncate text-[0.8rem] font-bold text-white/60">${heading}</span>
-					</div>
-				</div>
-				<div class="flex items-start gap-2">
-					${
-						cards.waiting
-							? html`<div
-									class="rounded-lg border-2 border-white/25 bg-black/60 px-2 py-1 text-center text-[0.8rem] font-bold leading-tight"
-									title=${t('Enemies still to come')}
-								>
-									<div class="text-[1.4rem] leading-none">🤖</div>
-									+${cards.waiting}
-								</div>`
-							: ''
-					}
-					${cards.right.map((i) => this.renderCard(i))}
+					<span class="truncate text-[0.8rem] font-bold text-white/60">${heading}</span>
 				</div>
 			</div>
-			<div class="touch-host pointer-events-none absolute inset-0"></div>
-			${
-				s.phase === Phase.ready
-					? html`<div class="pointer-events-none absolute inset-0 grid place-items-center">
-							<span class="text-[10rem] font-black text-white drop-shadow-[0_0_30px_rgba(0,0,0,0.9)]"
-								>${count}</span
+			<div class="flex items-start gap-2">
+				${
+					cards.foes >= 0
+						? html`<div
+								class="rounded-lg border-2 border-white/25 bg-black/60 px-4 py-2 text-center font-black leading-tight"
+								title=${t('Enemies left')}
 							>
-						</div>`
-					: ''
-			}
-			${this.renderBanner()}`;
+								<div class="text-[0.9rem] font-bold text-white/75">${t('Enemies left')}</div>
+								<div class="text-[2.2rem] leading-none">🤖×${cards.foes}</div>
+							</div>`
+						: ''
+				}
+				${cards.right.map((i) => this.renderCard(i))}
+			</div>
+		</div>`;
+	}
+
+	private renderOverlays(s: TanksState) {
+		const count = Math.ceil(s.phaseTimer / FPS);
+		return html`${
+			this.note
+				? html`<div
+						class="pointer-events-none absolute left-1/2 top-[8.6rem] -translate-x-1/2 rounded-lg bg-black/70 px-4 py-1 text-[1.1rem] font-bold text-amber-300"
+					>
+						${this.note}
+					</div>`
+				: ''
+		}
+		${
+			s.phase === Phase.ready
+				? html`<div class="pointer-events-none absolute inset-0 grid place-items-center">
+						<span class="text-[10rem] font-black text-white drop-shadow-[0_0_30px_rgba(0,0,0,0.9)]"
+							>${count}</span
+						>
+					</div>`
+				: ''
+		}
+		${this.renderBanner()}`;
+	}
+
+	render() {
+		const s = this.game && (!this.session || this.runner.started) ? this.game.fullState : undefined;
+		// One template for the screen's whole life: the canvas inside `.canvas-host` is the
+		// renderer's, and a second template would replace the element it sits in.
+		return html`<div class="absolute inset-0 bg-[#10141c]"></div>
+			<div
+				class="canvas-host absolute inset-x-0 bottom-0 touch-none ${touchControlsOn() ? 'top-0' : 'top-[8.3rem]'}"
+			></div>
+			<div class="hurt pointer-events-none absolute inset-0 opacity-0" style="background:${HURT_GLOW}"></div>
+			${s ? this.renderHud(s) : ''}
+			<div class="touch-host pointer-events-none absolute inset-0"></div>
+			${s ? this.renderOverlays(s) : this.renderWaiting()}`;
 	}
 }
 register(GameScreen);

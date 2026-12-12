@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { TIRES, Tire, Weapon } from '../src/game/items';
+import { Item, TIRES, Tire, WEAPONS, Weapon, weaponItem } from '../src/game/items';
 import { Tile } from '../src/game/types';
-import { EAST, RIGHT, fit, human, place, run, startGame } from './helpers';
+import { EAST, FULL, RIGHT, arm, fit, health, human, place, run, startGame } from './helpers';
 
-const fire = { fire: true } as const;
+const fire = { aim: RIGHT, fire: true } as const;
 
 describe('a tool is drawn for one blow on a block', () => {
 	it('swings the axe at a tree while the cannon stays in hand', () => {
@@ -107,5 +107,81 @@ describe('picking directly', () => {
 		place(t, 1.5, 0.5);
 		run(game, 1, { tirePick: Tire.wheels });
 		expect(TIRES[t.tire]!.water).toBe(true);
+	});
+});
+
+describe('a blow weapon is drawn against an enemy within reach', () => {
+	it('swings the owned axe at a tank it is up against, the cannon staying in hand', () => {
+		const game = startGame(['1...', '....', '3..4'], [human(0), human(1)]);
+		const [a, b] = game.fullState.tanks;
+		a!.weapons |= 1 << Weapon.axe;
+		place(b!, 1.3, 0.5);
+		run(game, 1, fire);
+		expect(a!.swingWith).toBe(Weapon.axe);
+		expect(a!.swing).toBeGreaterThan(0);
+		expect(a!.weapon).toBe(Weapon.cannon);
+		expect(health(b!)).toBe(FULL - WEAPONS[Weapon.axe]!.damage);
+		expect(game.fullState.bullets.length).toBe(0);
+	});
+
+	it('picks the one that hits a tank hardest', () => {
+		const game = startGame(['1...', '....', '3..4'], [human(0), human(1)]);
+		const [a, b] = game.fullState.tanks;
+		a!.weapons |= (1 << Weapon.axe) | (1 << Weapon.laserSword);
+		place(b!, 1.3, 0.5);
+		run(game, 1, fire);
+		expect(a!.swingWith).toBe(Weapon.laserSword);
+	});
+
+	it('shoots as usual at an enemy out of reach, and with no blow weapon owned', () => {
+		const far = startGame(['1...', '....', '3..4'], [human(0), human(1)]);
+		far.fullState.tanks[0]!.weapons |= 1 << Weapon.axe;
+		place(far.fullState.tanks[1]!, 3.5, 0.5);
+		run(far, 1, fire);
+		expect(far.fullState.bullets.length).toBe(1);
+		const bare = startGame(['1...', '....', '3..4'], [human(0), human(1)]);
+		place(bare.fullState.tanks[1]!, 1.3, 0.5);
+		run(bare, 1, fire);
+		expect(bare.fullState.tanks[0]!.swing).toBe(0);
+	});
+});
+
+describe('the claw takes what lies one cell ahead', () => {
+	it('lifts an item off the next cell, across water', () => {
+		const game = startGame(['1~..', '....', '3..4'], [human(0), human(1)]);
+		const t = game.fullState.tanks[0]!;
+		arm(t, Weapon.claw);
+		game.fullState.item[1] = weaponItem(Weapon.twin);
+		run(game, 1, fire);
+		expect(game.fullState.item[1]).toBe(Item.none);
+		expect(t.weapons & (1 << Weapon.twin)).not.toBe(0);
+		expect(t.x).toBeCloseTo(0.5, 5);
+	});
+
+	it('still lifts a rock first', () => {
+		const game = startGame(['1R..', '....', '3..4'], [human(0), human(1)]);
+		const t = game.fullState.tanks[0]!;
+		arm(t, Weapon.claw);
+		run(game, 1, fire);
+		expect(t.carrying).toBe(true);
+	});
+
+	it('reaches neither through an edge wall nor into a block', () => {
+		const walled = startGame(
+			['1...', '....', '3..4'],
+			[human(0), human(1)],
+			{},
+			[],
+			[0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+		);
+		arm(walled.fullState.tanks[0]!, Weapon.claw);
+		walled.fullState.item[1] = Item.gem;
+		run(walled, 1, fire);
+		expect(walled.fullState.item[1]).toBe(Item.gem);
+		const block = startGame(['1T..', '....', '3..4'], [human(0), human(1)]);
+		arm(block.fullState.tanks[0]!, Weapon.claw);
+		block.fullState.item[1] = Item.gem;
+		run(block, 1, fire);
+		expect(block.fullState.item[1]).toBe(Item.gem);
 	});
 });

@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { BASE_SP } from '../src/game/constants';
+import { TUNE } from '../src/game/constants';
 import { hurtTank } from '../src/game/rules';
 import { Phase, type PlayerSetup } from '../src/game/types';
-import { human, place, run, startGame } from './helpers';
+import { destroy as destroyBy, human, place, run, startGame } from './helpers';
 
 const open = ['1......2', '........', '........', '3......4'];
 
@@ -12,8 +12,7 @@ function foe(hp: number, after = 0): PlayerSetup {
 }
 
 function destroy(game: ReturnType<typeof startGame>, j: number): void {
-	const t = game.fullState.tanks[j]!;
-	hurtTank(game.fullState, j, t.hp + t.sp + 1, 0);
+	destroyBy(game, j, 0);
 }
 
 describe('waves of enemies', () => {
@@ -21,7 +20,7 @@ describe('waves of enemies', () => {
 		const game = startGame(open, [human(0), foe(20)]);
 		const [me, enemy] = game.fullState.tanks;
 		expect([enemy!.hp, enemy!.maxHp, enemy!.sp]).toEqual([20, 20, 0]);
-		expect(me!.sp).toBe(BASE_SP);
+		expect(me!.sp).toBe(TUNE.BASE_SP);
 	});
 
 	it('holds a reinforcement back until enough of its side has fallen', () => {
@@ -64,7 +63,7 @@ describe('waves of enemies', () => {
 
 	it('is lost with enemies still waiting', () => {
 		const game = startGame(open, [human(0), foe(20), foe(60, 1)]);
-		hurtTank(game.fullState, 0, 999, 1);
+		hurtTank(game.fullState, game.fullConst, 0, 999, 1);
 		run(game, 2);
 		expect(game.fullState.winner).toBe(1);
 	});

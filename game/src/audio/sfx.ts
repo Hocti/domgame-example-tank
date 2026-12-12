@@ -33,7 +33,7 @@ export type SfxName =
 	| 'turret'
 	| 'ride'
 	| 'warp'
-	| 'overtime'
+	| 'alarm'
 	| 'win'
 	| 'lose';
 
@@ -70,7 +70,7 @@ const TONES: Record<SfxName, Tone> = {
 	turret: { wave: 'square', from: 300, to: 110, ms: 90, gain: 0.07 },
 	ride: { wave: 'square', from: 300, to: 600, ms: 260, gain: 0.1 },
 	warp: { wave: 'sine', from: 300, to: 1500, ms: 260, gain: 0.12 },
-	overtime: { wave: 'sawtooth', from: 300, to: 600, ms: 500, gain: 0.1 },
+	alarm: { wave: 'sawtooth', from: 300, to: 600, ms: 500, gain: 0.1 },
 	win: { wave: 'sine', from: 520, to: 1040, ms: 500, gain: 0.15 },
 	lose: { wave: 'sine', from: 400, to: 130, ms: 600, gain: 0.15 },
 };

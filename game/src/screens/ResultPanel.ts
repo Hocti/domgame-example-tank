@@ -9,7 +9,7 @@ import { campaignConfig } from '../game/matchSetup';
 import { seatCss } from '../game/palette';
 import type { MatchConfig, TanksState } from '../game/types';
 import { settings } from '../store/settings';
-import { outcomeOf, seatLabel } from './labels';
+import { outcomeOf, seatLabel, stageCoins } from './labels';
 import { PANEL_STYLE } from './panelStyle';
 import { AnimPanel } from './transitions';
 import '../components';
@@ -19,12 +19,18 @@ export class ResultPanel extends AnimPanel {
 	static suspendOnExit = false;
 	config!: MatchConfig;
 	state!: TanksState;
+	/** A networked match: the way on is back to the room, where the host starts the next one. */
+	online = false;
 
 	connectedCallback(): void {
 		this.style.cssText = PANEL_STYLE;
 		const stage = this.config.stage;
 		if (stage !== undefined && this.won()) {
-			settings.set({ campaign: { cleared: Math.max(settings.get().campaign.cleared, stage + 1) } });
+			const { cleared, carry } = settings.get().campaign;
+			const kept = [...carry];
+			for (let k = 0; k <= stage; k++) kept[k] ??= 0;
+			kept[stage] = Math.max(kept[stage]!, this.state.tanks[0]!.money);
+			settings.set({ campaign: { cleared: Math.max(cleared, stage + 1), carry: kept } });
 		}
 		sfx(outcomeOf(this.config, this.state).good ? 'win' : 'lose');
 		super.connectedCallback();
@@ -36,7 +42,7 @@ export class ResultPanel extends AnimPanel {
 
 	private again = () => nav.toGame({ ...this.config, seed: randomSeed() });
 
-	private next = () => nav.toGame(campaignConfig(this.config.stage! + 1));
+	private next = () => nav.toGame(campaignConfig(this.config.stage! + 1, stageCoins(this.config.stage! + 1)));
 
 	private backLabel(): string {
 		const from = nav.matchOrigin().kind;
@@ -74,12 +80,20 @@ export class ResultPanel extends AnimPanel {
 						</div>`
 				)}
 			</div>
-			<app-list class="inline-flex w-[20rem] flex-col text-[1.4rem]">
-				${hasNext ? html`<app-btn name="next" @callback=${this.next}>${t('Next stage')}</app-btn>` : ''}
-				<app-btn name="again" @callback=${this.again}>${this.config.solo ? t('Retry') : t('Rematch')}</app-btn>
-				<app-btn name="back" @callback=${() => nav.toOrigin()}>${this.backLabel()}</app-btn>
-				<app-btn name="menu" @callback=${() => nav.toMenu()}>${t('Quit to menu')}</app-btn>
-			</app-list>
+			${
+				this.online
+					? html`<app-list class="mx-auto block w-[20rem] text-[1.4rem]">
+							<app-btn name="room" @callback=${() => nav.toRoom()}>${t('Back to the room')}</app-btn>
+						</app-list>`
+					: html`<app-list class="mx-auto block w-[20rem] text-[1.4rem]">
+							${hasNext ? html`<app-btn name="next" @callback=${this.next}>${t('Next stage')}</app-btn>` : ''}
+							<app-btn name="again" @callback=${this.again}
+								>${this.config.solo ? t('Retry') : t('Rematch')}</app-btn
+							>
+							<app-btn name="back" @callback=${() => nav.toOrigin()}>${this.backLabel()}</app-btn>
+							<app-btn name="menu" @callback=${() => nav.toMenu()}>${t('Quit to menu')}</app-btn>
+						</app-list>`
+			}
 		</div>`;
 	}
 }

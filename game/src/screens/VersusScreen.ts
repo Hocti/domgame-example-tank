@@ -1,35 +1,29 @@
-// Versus setup: pick a map, a time limit and who sits in each of the four corners.
-//
-// One cursor drives the whole screen, so a seat is given a controller by choosing it from the
-// row's list rather than by pressing a button on it.
+// Versus setup, step one: the map, the time limit, the lives and how many CPUs. Who plays is
+// step two (`JoinScreen`), where every controller speaks for itself.
 import { register, html } from 'domgameui';
-import { ControlWrap, ControllerId, GamepadMaster, NO, type Input } from 'controlwrap';
+import { NO, type Input } from 'controlwrap';
 import { t, t2 } from '../i18n';
 import { nav } from '../app';
 import { generateMap } from '../game/mapgen';
 import { levelMap, type LevelDef } from '../game/levels';
 import { RECIPES, getRecipe, type MapDef } from '../game/maps';
-import { versusConfig, versusProblem } from '../game/matchSetup';
+import { MAX_TANKS } from '../game/matchSetup';
 import { seatCss } from '../game/palette';
 import { levelShelves } from '../store/levels';
-import { settings, type SeatChoice } from '../store/settings';
-import { touchControlsOn } from '../components/TouchControls';
+import { settings } from '../store/settings';
 import { CELL_COLORS, SPAWN_SEAT } from './cellLook';
+import { CPU_NAMES } from './labels';
 import { AnimScreen } from './transitions';
 import '../components';
 
 const TIME_LIMITS = [0, 120, 180, 300];
 const LIVES = [1, 2, 3];
-const CPU_NAMES = [t2('CPU · Easy'), t2('CPU · Normal'), t2('CPU · Hard')];
-type Option = { label: string; choice: SeatChoice };
+/** One corner is always a player's. */
+const CPU_COUNTS = Array.from({ length: MAX_TANKS }, (_, n) => n);
 
 /** A level's row in a list. Numbered, because two levels may share a name and a selector's values must differ. */
 function levelLabel(level: LevelDef, k: number): string {
 	return `${k + 1}. ${level.name.replaceAll(',', ' ')}`;
-}
-
-function sameChoice(a: SeatChoice, b: SeatChoice): boolean {
-	return JSON.stringify(a) === JSON.stringify(b);
 }
 
 export class VersusScreen extends AnimScreen {
@@ -45,37 +39,8 @@ export class VersusScreen extends AnimScreen {
 	private levelId = '';
 	private timeLimitSec = settings.get().versus.timeLimitSec;
 	private lives = LIVES.includes(settings.get().versus.lives) ? settings.get().versus.lives : 1;
-	private seats: SeatChoice[] = [];
-	private onPads = () => this.requestUpdate();
-
-	connectedCallback(): void {
-		const saved = settings.get().versus.seats;
-		const options = this.seatOptions();
-		this.seats = [0, 1, 2, 3].map((i) => {
-			const seat = saved[i] ?? { kind: 'off' as const };
-			return options.some((o) => sameChoice(o.choice, seat)) ? seat : { kind: 'off' as const };
-		});
-		// The players set up in Settings › Controls take the first seats; without them, whoever
-		// opened this screen takes the first one.
-		const offered = (c: number) => options.some((o) => sameChoice(o.choice, { kind: 'pad', controllerIndex: c }));
-		const local = settings.get().controls.players.filter((c) => c >= 0 && offered(c));
-		const humans = local.length ? local : [touchControlsOn() ? ControllerId.VIRTUAL : nav.mainController()];
-		const taken: SeatChoice[] = humans.map((controllerIndex) => ({ kind: 'pad', controllerIndex }));
-		this.seats = this.seats.map((seat, i) =>
-			i < taken.length ? taken[i]! : taken.some((p) => sameChoice(p, seat)) ? { kind: 'off' } : seat
-		);
-		const pads = GamepadMaster.getInstance();
-		pads.addListener('add', this.onPads);
-		pads.addListener('remove', this.onPads);
-		super.connectedCallback();
-	}
-
-	disconnectedCallback(): void {
-		const pads = GamepadMaster.getInstance();
-		pads.removeListener('add', this.onPads);
-		pads.removeListener('remove', this.onPads);
-		super.disconnectedCallback();
-	}
+	private cpus = CPU_COUNTS.includes(settings.get().versus.cpus) ? settings.get().versus.cpus : 1;
+	private cpuLevel = CPU_NAMES[settings.get().versus.cpuLevel - 1] ? settings.get().versus.cpuLevel : 2;
 
 	captureInput(ip: Input): boolean {
 		if (NO(ip)) {
@@ -83,30 +48,6 @@ export class VersusScreen extends AnimScreen {
 			return true;
 		}
 		return super.captureInput(ip);
-	}
-
-	/** Every answer a seat row offers. Labels are unique and comma-free: they are the selector's values. */
-	private seatOptions(): Option[] {
-		const cw = ControlWrap.getInstance();
-		const options: Option[] = [{ label: t('Empty'), choice: { kind: 'off' } }];
-		CPU_NAMES.forEach((name, k) => options.push({ label: t(name), choice: { kind: 'cpu', level: k + 1 } }));
-		if (touchControlsOn())
-			options.push({ label: t('Touch screen'), choice: { kind: 'pad', controllerIndex: ControllerId.VIRTUAL } });
-		let pad = 0;
-		for (const index of cw.getIndexs()) {
-			if (ControllerId.isKeyboard(index)) {
-				options.push({
-					label: t('Keyboard {{n}}', { n: index + 1 }),
-					choice: { kind: 'pad', controllerIndex: index },
-				});
-			} else if (ControllerId.isGamepad(index)) {
-				options.push({
-					label: t('Gamepad {{n}}', { n: ++pad }),
-					choice: { kind: 'pad', controllerIndex: index },
-				});
-			}
-		}
-		return options;
 	}
 
 	private valueOf(name: string): string {
@@ -148,26 +89,29 @@ export class VersusScreen extends AnimScreen {
 		return n === 1 ? t('1 (no respawn)') : t('{{n}} tanks', { n });
 	}
 
-	private onSeat = (i: number) => {
-		const picked = this.seatOptions().find((o) => o.label === this.valueOf(`seat-${i}`));
-		if (!picked) return;
-		this.seats[i] = picked.choice;
+	private onCpus = () => {
+		this.cpus = Number(this.valueOf('cpus'));
 		this.requestUpdate();
+	};
+
+	private onCpuLevel = () => {
+		this.cpuLevel = CPU_NAMES.findIndex((name) => t(name) === this.valueOf('cpu-level')) + 1 || this.cpuLevel;
 	};
 
 	private timeLabel(sec: number): string {
 		return sec === 0 ? t('No limit') : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 	}
 
-	private start = () => {
-		// The Start button is locked while the setup is invalid, but a mouse can still press it.
-		if (versusProblem(this.seats)) return;
-		settings.set({
-			versus: { mapId: this.mapId, timeLimitSec: this.timeLimitSec, lives: this.lives, seats: this.seats },
-		});
-		nav.toGame(versusConfig(this.mapId, this.timeLimitSec, this.seats, this.lives, this.level()), {
-			kind: 'versus',
-		});
+	private next = () => {
+		const setup = {
+			mapId: this.mapId,
+			timeLimitSec: this.timeLimitSec,
+			lives: this.lives,
+			cpus: this.cpus,
+			cpuLevel: this.cpuLevel,
+		};
+		settings.set({ versus: setup });
+		nav.toJoin({ ...setup, level: this.level() });
 	};
 
 	/** The drawn level, or one sample of the recipe: its real layout is rolled from the match seed. */
@@ -195,9 +139,6 @@ export class VersusScreen extends AnimScreen {
 		const maps = levels ? levels.map(levelLabel) : RECIPES.map((m) => t(m.name));
 		const chosen = levels && level ? levelLabel(level, levels.indexOf(level)) : t(recipe.name);
 		const shelves = this.shelfNames();
-		const options = this.seatOptions();
-		const labels = options.map((o) => o.label).join(',');
-		const problem = versusProblem(this.seats);
 		return html`<div class="absolute inset-0 flex flex-col items-center justify-center gap-3 pb-24">
 			<h2 class="text-[2.2rem] font-black">${t('Versus')}</h2>
 			<div class="flex items-center gap-10">
@@ -240,21 +181,30 @@ export class VersusScreen extends AnimScreen {
 						@callback=${this.onLives}
 						>${t('Lives')}</app-select
 					>
-					${this.seats.map(
-						(seat, i) =>
-							html`<app-select
-								name=${`seat-${i}`}
-								options=${labels}
-								value=${options.find((o) => sameChoice(o.choice, seat))?.label ?? options[0]!.label}
-								help=${t2('Who drives this tank: nobody, a CPU, or a controller on this machine.')}
-								@callback=${() => this.onSeat(i)}
-								><span class="font-black" style="color:${seatCss(i)}"
-									>${t('Tank {{n}}', { n: i + 1 })}</span
-								></app-select
-							>`
-					)}
-					<app-btn name="start" ?lock=${!!problem} lockhelp=${problem} @callback=${this.start}
-						>${t('Start')}</app-btn
+					<app-select
+						name="cpus"
+						options=${CPU_COUNTS.join(',')}
+						value=${String(this.cpus)}
+						help=${t2('CPU tanks take the corners the players leave free. With four players there is no room for one.')}
+						@callback=${this.onCpus}
+						>${t('CPU tanks')}</app-select
+					>
+					${
+						this.cpus > 0
+							? html`<app-select
+									name="cpu-level"
+									options=${CPU_NAMES.map((name) => t(name)).join(',')}
+									value=${t(CPU_NAMES[this.cpuLevel - 1]!)}
+									@callback=${this.onCpuLevel}
+									>${t('CPU level')}</app-select
+								>`
+							: ''
+					}
+					<app-btn
+						name="start"
+						help=${t2('Next: every player presses fire on their own controller to join.')}
+						@callback=${this.next}
+						>${t('Choose players')}</app-btn
 					>
 					<app-btn name="back" @callback=${() => nav.toMenu()}>${t('Back')}</app-btn>
 				</app-list>

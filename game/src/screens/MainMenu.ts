@@ -54,6 +54,12 @@ export class MainMenu extends AnimScreen {
 					@callback=${() => nav.toVersus()}
 					>${t('Versus')}</app-btn
 				>
+				<app-btn
+					name="online"
+					help=${t2('Play against people on other machines: open a room or join one.')}
+					@callback=${() => nav.toOnline()}
+					>${t('Online')}</app-btn
+				>
 				<app-btn name="editor" help=${t2('Draw your own levels.')} @callback=${() => nav.toLevels()}
 					>${t('Level editor')}</app-btn
 				>

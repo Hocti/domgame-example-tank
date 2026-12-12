@@ -4,10 +4,13 @@
 //
 // Every `think` frames it routes (Dijkstra over the grid, where a tree or a brick wall is a
 // slow cell rather than a closed one) to either the nearest enemy or a pickup worth the detour;
-// every frame it drives to the next cell of that route through whatever tyre it has on, opens
-// whatever block is in the way with the best tool it owns, and fights any enemy in view.
+// every frame it steers for the next cell of that route, opens whatever block is in the way with
+// the best tool it owns, and fights any enemy in view — with its special weapon too, when the
+// enemy is at a distance that weapon is good for.
 import { CHARGED_SHOTS, ITEMS, Item, SWORD_PARTS, TIRES, WEAPONS, Weapon } from './items';
 import { steeringTire } from './movement';
+import { takes } from './pickups';
+import { collapseTick, ringOf } from './shrink';
 import { frameDraw } from './random';
 import { DIRS, dirDelta, dirOf, wrapDir } from './tables';
 import { IDLE_INPUT, Tile, type TankInput, type TankState, type TanksConst, type TanksState } from './types';
@@ -36,9 +39,6 @@ export const CPU_LEVEL_MAX = LEVELS.length - 1;
 
 /** Ranged weapons in the order a CPU prefers them, with the distance each is good for. */
 const RANGED: readonly (readonly [number, number, number])[] = [
-	[Weapon.aurora, 1, 12],
-	[Weapon.rail, 2, 14],
-	[Weapon.missile, 2.5, 9],
 	[Weapon.cluster, 2, 8],
 	[Weapon.heavy, 1, 8],
 	[Weapon.burst, 1, 7],
@@ -52,10 +52,23 @@ const RANGED: readonly (readonly [number, number, number])[] = [
 	[Weapon.cannon, 0, 99],
 ];
 const MELEE = [Weapon.laserSword, Weapon.hammer, Weapon.drillAxe, Weapon.axe];
+/** The nearest and farthest a CPU fires each special weapon from: never a nuke at its own feet. */
+const SPECIAL_RANGE: Record<number, readonly [number, number]> = {
+	[Weapon.aurora]: [1, 12],
+	[Weapon.rail]: [1.5, 14],
+	[Weapon.missile]: [2.5, 9],
+	[Weapon.nuke]: [4.5, 9],
+};
 
 const CLOSED = 1e9;
 /** How far round a turret a CPU treats as under fire. **tuning** */
 const TURRET_WATCH = 4;
+/** A CPU leaves a cell this many frames before the shrinking arena takes it. **tuning** */
+const FLEE_FRAMES = 420;
+/** Whether `cell` is about to collapse. */
+function doomed(s: TanksState, c: TanksConst, cell: number): boolean {
+	return collapseTick(c, ringOf(c, cell)) - s.tick < FLEE_FRAMES;
+}
 let dist = new Float64Array(0);
 let prev = new Int32Array(0);
 let done = new Uint8Array(0);
@@ -139,7 +152,7 @@ function route(s: TanksState, c: TanksConst, i: number, start: number): void {
 			if (wallBetween(c, at, to)) continue;
 			const cost = cellCost(s, t, to);
 			if (cost >= CLOSED) continue;
-			const total = best + cost + (occupied.has(to) ? 4 : 0) + exposed[to]! * 3;
+			const total = best + cost + (occupied.has(to) ? 4 : 0) + exposed[to]! * 3 + (doomed(s, c, to) ? 30 : 0);
 			if (total < dist[to]!) {
 				dist[to] = total;
 				prev[to] = at;
@@ -148,18 +161,21 @@ function route(s: TanksState, c: TanksConst, i: number, start: number): void {
 	}
 }
 
-/** How much a CPU wants the item in `cell`, before the walk there is subtracted. */
-function itemValue(s: TanksState, t: TankState, cell: number): number {
+/** How much seat `i` wants the item in `cell`, before the walk there is subtracted. Nothing, when it may not have it. */
+function itemValue(s: TanksState, c: TanksConst, i: number, cell: number): number {
+	const t = s.tanks[i]!;
 	const tile = s.tile[cell]!;
-	const item = tile === Tile.stall ? Math.max(0, stallOffer(s, t, cell)) : isGround(tile) ? s.item[cell]! : 0;
-	if (item === Item.none) return 0;
+	const shop = tile === Tile.stall;
+	if (shop && c.config.players[i]!.grade) return 0;
+	const item = shop ? Math.max(0, stallOffer(s, t, cell)) : isGround(tile) ? s.item[cell]! : 0;
+	if (item === Item.none || !takes(c, i, item)) return 0;
 	const def = ITEMS[item]!;
 	if (def.money) return 1 + Math.min(12, def.money / 3);
 	if (def.weapon !== undefined || def.tire !== undefined) return owns(t, item) ? 0 : 9;
 	if (item === Item.heart) return t.hp < t.maxHp * 0.6 ? 14 : 0;
 	if (item === Item.battery) return t.mp < t.maxMp * 0.4 ? 6 : 0;
 	if (item === Item.supply) return t.sp < 50 ? 8 : 0;
-	return 8;
+	return owns(t, item) ? 0 : 8;
 }
 
 function plan(s: TanksState, c: TanksConst, i: number, lv: Level): void {
@@ -188,13 +204,22 @@ function plan(s: TanksState, c: TanksConst, i: number, lv: Level): void {
 	let bestScore = 0;
 	for (let cell = 0; cell < c.w * c.h; cell++) {
 		if (dist[cell]! >= CLOSED) continue;
-		const score = itemValue(s, t, cell) - dist[cell]! * 1.2;
+		const score = itemValue(s, c, i, cell) - dist[cell]! * 1.2;
 		if (score > bestScore) {
 			bestScore = score;
 			goal = cell;
 		}
 	}
 
+	// Standing where the arena is about to collapse: nothing matters but the nearest ground that will last.
+	if (doomed(s, c, start)) {
+		let nearest = CLOSED;
+		for (let cell = 0; cell < c.w * c.h; cell++) {
+			if (dist[cell]! >= nearest || doomed(s, c, cell)) continue;
+			nearest = dist[cell]!;
+			goal = cell;
+		}
+	}
 	ai.errand = goal >= 0 && goal !== enemyCell;
 	let step = goal;
 	while (step >= 0 && step !== start && prev[step] !== start) step = prev[step]!;
@@ -204,23 +229,17 @@ function plan(s: TanksState, c: TanksConst, i: number, lv: Level): void {
 	ai.strafe = frameDraw(c.seed, Math.floor(s.tick / 50), `cpu:${i}`, 'strafe', (r) => (r.chance() ? 1 : -1));
 }
 
-/** Drive toward (dx, dy) through whatever tyre is on: turn first on a tank-steered one. */
-function steer(t: TankState, inp: TankInput, dx: number, dy: number): void {
+/** Push the stick toward (dx, dy); the tyre does the rest. */
+function steer(inp: TankInput, dx: number, dy: number): void {
 	const len = Math.sqrt(dx * dx + dy * dy);
-	if (len < 0.06) {
-		inp.mx = 0;
-		inp.my = 0;
-		return;
-	}
-	if (steeringTire(t).steering === 'direct') {
-		inp.mx = Math.round((dx / len) * 4);
-		inp.my = Math.round((dy / len) * 4);
-		return;
-	}
-	// Keep driving while turning, like a car: stopping to turn lets a conveyor carry it back.
-	const delta = dirDelta(t.body, dirOf(dx, dy));
-	inp.mx = Math.abs(delta) <= 1 ? 0 : Math.sign(delta) * (Math.abs(delta) > 8 ? 4 : 2);
-	inp.my = Math.abs(delta) > 64 ? 0 : -4;
+	inp.mx = len < 0.06 ? 0 : Math.round((dx / len) * 4);
+	inp.my = len < 0.06 ? 0 : Math.round((dy / len) * 4);
+}
+
+/** Whether the hull already faces the way the stick points — always, on a tyre that needs no turning. */
+function facing(t: TankState, inp: TankInput): boolean {
+	if (steeringTire(t).steering === 'direct') return true;
+	return Math.abs(dirDelta(t.body, dirOf(inp.mx, inp.my))) <= 8;
 }
 
 /** Hold `weapon`, or the laser sword it was forged into. */
@@ -264,7 +283,7 @@ function dodge(s: TanksState, c: TanksConst, i: number, lv: Level, inp: TankInpu
 		const roll = frameDraw(c.seed, Math.floor(s.tick / 20), `cpu:${i}`, `dodge:${b.id}`, (r) => r.next());
 		if (roll >= lv.dodge) continue;
 		const sign = side === 0 ? t.ai.strafe : Math.sign(side);
-		steer(t, inp, -b.vy * sign, b.vx * sign);
+		steer(inp, -b.vy * sign, b.vx * sign);
 		return;
 	}
 }
@@ -300,13 +319,15 @@ export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 				frameDraw(c.seed, Math.floor(s.tick / 20), `cpu:${i}`, 'trigger', (r) => r.next()) < lv.trigger;
 			// A CPU never pays for a shot out of its special supply.
 			inp.fire = willing && affordable(t) && (t.carrying || kind === 'claw' ? tap : true);
-			if (melee || TIRES[t.tire]!.ram > 0) steer(t, inp, dx, dy);
-			else if (ai.errand || d > 4.5) steer(t, inp, stepX - t.x, stepY - t.y);
-			else if (d < 2.2) steer(t, inp, -dx, -dy);
+			const reach = SPECIAL_RANGE[t.special];
+			inp.special = willing && reach !== undefined && d >= reach[0] && d <= reach[1];
+			if (melee || TIRES[t.tire]!.ram > 0) steer(inp, dx, dy);
+			else if (ai.errand || d > 4.5) steer(inp, stepX - t.x, stepY - t.y);
+			else if (d < 2.2) steer(inp, -dx, -dy);
 			else {
-				steer(t, inp, -dy * ai.strafe, dx * ai.strafe);
+				steer(inp, -dy * ai.strafe, dx * ai.strafe);
 				// Strafing into a wall: go the other way from next frame on.
-				if (t.vx === 0 && t.vy === 0 && t.stun === 0 && inp.my !== 0) ai.strafe = -ai.strafe;
+				if (t.vx === 0 && t.vy === 0 && t.stun === 0 && facing(t, inp)) ai.strafe = -ai.strafe;
 			}
 			const charge = TIRES[t.tire]!.dash === 'charge';
 			if (charge && d < 3 && Math.abs(dirDelta(t.body, dirOf(dx, dy))) < 8) inp.dash = tap;
@@ -314,7 +335,7 @@ export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 	}
 
 	if (!engaged) {
-		steer(t, inp, stepX - t.x, stepY - t.y);
+		steer(inp, stepX - t.x, stepY - t.y);
 		if (t.carrying) {
 			// Nothing to throw it at: toss the rock back the way it came, out of the route.
 			inp.aim = wrapDir(t.body + DIRS / 2);
@@ -330,5 +351,15 @@ export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 	if (inp.fire && t.weapon === Weapon.cannon && t.cannonLv > 0 && t.charge >= CHARGED_SHOTS[t.cannonLv - 1]!.frames)
 		inp.fire = false;
 	dodge(s, c, i, lv, inp);
+	// Getting off ground that is about to collapse comes before the fight and before a dodge.
+	// It is also never left for ground that is.
+	const here = cellAt(c, t.x, t.y);
+	const ahead = cellAt(c, t.x + inp.mx * 0.15, t.y + inp.my * 0.15);
+	if (doomed(s, c, here)) {
+		if (ai.step >= 0) steer(inp, stepX - t.x, stepY - t.y);
+	} else if (ahead >= 0 && doomed(s, c, ahead)) {
+		inp.mx = 0;
+		inp.my = 0;
+	}
 	return inp;
 }

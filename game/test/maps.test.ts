@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { generateMap } from '../src/game/mapgen';
 import { RECIPES, STAGES, getRecipe } from '../src/game/maps';
 import { ITEMS, Item } from '../src/game/items';
-import { BASE_HP } from '../src/game/constants';
+import { TUNE } from '../src/game/constants';
 import { buildConst, buildState } from '../src/game/TanksGame';
 import { Tile } from '../src/game/types';
 import { wallBetween } from '../src/game/world';
@@ -85,7 +85,7 @@ describe('campaign', () => {
 			const starters = stage.foes.filter((f) => f.after === 0);
 			expect(starters.length).toBeGreaterThan(0);
 			expect(starters.length).toBeLessThanOrEqual(3);
-			for (const f of starters) expect(f.hp).toBeLessThanOrEqual(BASE_HP * 0.4);
+			for (const f of starters) expect(f.hp).toBeLessThanOrEqual(TUNE.BASE_HP * 0.4);
 			const last = stage.foes[stage.foes.length - 1]!;
 			expect(last.after).toBeGreaterThan(0);
 			expect(last.hp).toBeGreaterThan(starters[0]!.hp);

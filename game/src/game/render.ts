@@ -9,38 +9,28 @@
 // `autoStart: false`: the game loop is the only loop, and `draw()` presents the frame it just
 // simulated. Particles and popups are presentation only, so `Math.random()` is fine here.
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
-import {
-	BASE_SP,
-	BOMB_FUSE_FRAMES,
-	BRICK_HP,
-	CART_FARE,
-	MELEE_REACH,
-	MORTAR_FLIGHT,
-	ROCK_HP,
-	TREE_HP,
-	TURRET_HP,
-} from './constants';
-import { CHARGED_SHOTS, HOP_FRAMES, ITEMS, Item, TIRES, Tire, WEAPONS, Weapon } from './items';
+import { TUNE } from './constants';
+import { CHARGED_SHOTS, ITEMS, Item, TIRES, Tire, WEAPONS, Weapon, gearKind, type GearKind } from './items';
 import { SEAT_COLORS } from './palette';
 import { DIRS, DIR_X, DIR_Y } from './tables';
+import { collapseTick, nextRing, ringOf } from './shrink';
 import { cartPos, zapState } from './TanksGame';
 import { BulletKind, Tile, Wall, type Ev, type TanksConst, type TanksState } from './types';
-import { isGround } from './world';
+import { blockHp, isGround } from './world';
 
 const PX = 64;
 /** Which way each conveyor character pushes. */
 const BELT_ARROWS: Record<string, readonly [number, number]> = { '^': [0, -1], '>': [1, 0], v: [0, 1], '<': [-1, 0] };
 const EMOJI_FONT = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
-const TILE_EMOJI: Record<number, string> = {
-	[Tile.tree]: '🌳',
-	[Tile.brick]: '🧱',
-	[Tile.rock]: '🪨',
-};
-const TILE_MAX_HP: Record<number, number> = {
-	[Tile.tree]: TREE_HP,
-	[Tile.brick]: BRICK_HP,
-	[Tile.rock]: ROCK_HP,
-	[Tile.turret]: TURRET_HP,
+/** How many looks a block has, from whole to nearly broken. */
+const WEAR_STAGES = 4;
+/** The frame round an item that is lasting gear, by kind. */
+const GEAR_FRAME: Record<GearKind, number> = {
+	weapon: 0xff4d4d,
+	special: 0x40e070,
+	tire: 0x4dabf7,
+	upgrade: 0xffd43b,
+	'': 0,
 };
 const DEBRIS: Record<number, number> = {
 	[Tile.tree]: 0x3f9b4b,
@@ -74,12 +64,165 @@ function emojiTexture(emoji: string): Texture {
 	return tex;
 }
 
+/** Leaves of a tree, biggest first: a worn tree keeps the first few. */
+const LEAVES: readonly (readonly [number, number, number])[] = [
+	[48, 40, 24],
+	[30, 50, 19],
+	[66, 50, 19],
+	[40, 26, 17],
+	[60, 28, 16],
+	[24, 34, 13],
+	[74, 36, 12],
+	[48, 60, 15],
+];
+const LEAVES_LEFT = [8, 5, 3, 1];
+/** Bricks of a wall as [column, row] of a 3 × 4 bond, in the order they fall out. */
+const BRICK_FALL: readonly (readonly [number, number])[] = [
+	[2, 0],
+	[0, 2],
+	[1, 1],
+	[0, 0],
+	[2, 3],
+	[1, 3],
+	[2, 1],
+	[0, 3],
+	[1, 0],
+];
+const BRICKS_GONE = [0, 3, 6, 9];
+/** Cracks across a rock, in the order they open. */
+const CRACKS: readonly (readonly number[])[] = [
+	[30, 20, 42, 38, 36, 52, 46, 70],
+	[66, 24, 58, 40, 68, 54],
+	[20, 50, 34, 56, 30, 72],
+	[46, 30, 58, 40],
+	[58, 60, 70, 72],
+	[40, 14, 50, 26],
+];
+const CRACKS_OPEN = [0, 1, 3, 6];
+
+function drawTree(g: CanvasRenderingContext2D, stage: number): void {
+	g.strokeStyle = '#5b3a1e';
+	g.lineCap = 'round';
+	g.lineWidth = 10;
+	g.beginPath();
+	g.moveTo(48, 90);
+	g.lineTo(48, 50);
+	g.stroke();
+	g.lineWidth = 5;
+	for (const [x, y] of [
+		[30, 36],
+		[66, 34],
+		[48, 24],
+	] as const) {
+		g.beginPath();
+		g.moveTo(48, 58);
+		g.lineTo(x, y);
+		g.stroke();
+	}
+	for (const [x, y, r] of LEAVES.slice(0, LEAVES_LEFT[stage])) {
+		g.beginPath();
+		g.arc(x, y, r, 0, Math.PI * 2);
+		g.fillStyle = '#2f8a3e';
+		g.fill();
+		g.lineWidth = 3;
+		g.strokeStyle = '#1b5e2a';
+		g.stroke();
+		g.beginPath();
+		g.arc(x - r * 0.3, y - r * 0.3, r * 0.35, 0, Math.PI * 2);
+		g.fillStyle = '#57b865';
+		g.fill();
+	}
+}
+
+function drawBrick(g: CanvasRenderingContext2D, stage: number): void {
+	const gone = new Set(BRICK_FALL.slice(0, BRICKS_GONE[stage]).map(([col, row]) => `${col},${row}`));
+	g.lineWidth = 3;
+	g.strokeStyle = '#5a2414';
+	for (let row = 0; row < 4; row++) {
+		const shift = row % 2 ? -15 : 0;
+		for (let col = 0; col < (row % 2 ? 4 : 3); col++) {
+			if (gone.has(`${Math.min(col, 2)},${row}`)) continue;
+			const x0 = Math.max(4, 4 + shift + col * 30);
+			const x1 = Math.min(92, 4 + shift + col * 30 + 28);
+			g.fillStyle = (col + row) % 2 ? '#c0603a' : '#b24f2e';
+			g.beginPath();
+			g.roundRect(x0, 5 + row * 22, x1 - x0, 20, 3);
+			g.fill();
+			g.stroke();
+		}
+	}
+}
+
+function drawRock(g: CanvasRenderingContext2D, stage: number): void {
+	g.beginPath();
+	g.moveTo(20, 30);
+	g.lineTo(44, 10);
+	g.lineTo(72, 16);
+	g.lineTo(88, 44);
+	g.lineTo(78, 78);
+	g.lineTo(44, 88);
+	g.lineTo(14, 70);
+	g.closePath();
+	g.fillStyle = '#9aa0a8';
+	g.fill();
+	g.lineWidth = 4;
+	g.strokeStyle = '#4a4f57';
+	g.lineJoin = 'round';
+	g.stroke();
+	g.beginPath();
+	g.moveTo(28, 32);
+	g.lineTo(44, 18);
+	g.lineTo(62, 22);
+	g.lineTo(40, 40);
+	g.closePath();
+	g.fillStyle = '#c3c8cf';
+	g.fill();
+	g.strokeStyle = '#23262b';
+	g.lineWidth = 3.5;
+	g.lineCap = 'round';
+	for (const crack of CRACKS.slice(0, CRACKS_OPEN[stage])) {
+		g.beginPath();
+		g.moveTo(crack[0]!, crack[1]!);
+		for (let k = 2; k < crack.length; k += 2) g.lineTo(crack[k]!, crack[k + 1]!);
+		g.stroke();
+	}
+}
+
+const BLOCK_ART: Record<number, (g: CanvasRenderingContext2D, stage: number) => void> = {
+	[Tile.tree]: drawTree,
+	[Tile.brick]: drawBrick,
+	[Tile.rock]: drawRock,
+};
+
+/** A tree, a brick wall or a rock at one stage of wear: leaves fall, bricks drop out, cracks open. */
+function blockTexture(tile: number, stage: number): Texture {
+	const key = `block:${tile}:${stage}`;
+	let tex = textures.get(key);
+	if (!tex) {
+		const canvas = document.createElement('canvas');
+		canvas.width = canvas.height = 96;
+		BLOCK_ART[tile]!(canvas.getContext('2d')!, stage);
+		tex = Texture.from(canvas);
+		textures.set(key, tex);
+	}
+	return tex;
+}
+
+/** Which look a block of `tile` shows with `hp` left. */
+function wearStage(tile: number, hp: number): number {
+	const max = blockHp(tile);
+	return Math.max(0, Math.min(WEAR_STAGES - 1, Math.floor((1 - hp / max) * WEAR_STAGES)));
+}
+
 function emojiSprite(emoji: string, size: number): Sprite {
 	const sprite = new Sprite(emojiTexture(emoji));
 	sprite.anchor.set(0.5);
 	sprite.setSize(size * PX);
 	return sprite;
 }
+
+/** The hull's nose: a bright wedge on its front edge, so the way a tank faces reads at a glance. */
+const NOSE = 0xffe066;
 
 type TankView = {
 	root: Container;
@@ -117,6 +260,8 @@ const CELL_PX = 64;
 const FOCUS_MARGIN = 3.5;
 /** How far the camera moves toward its target each frame. **tuning** */
 const CAMERA_EASE = 0.12;
+/** How far above the map the camera may look, in cells: the bars and the tag of a tank in the top row. */
+const HEADROOM = 0.75;
 /** The largest shake, in CSS pixels, at full trauma. **tuning** */
 const SHAKE_PX = 22;
 const SHAKE_DECAY = 0.035;
@@ -132,7 +277,11 @@ export class TanksRenderer {
 	private toolLayer = new Container();
 	private popupLayer = new Container();
 	private gZap = new Graphics();
+	private gFrames = new Graphics();
 	private gWalls = new Graphics();
+	private gGone = new Graphics();
+	private gWarn = new Graphics();
+	private goneShown = 0;
 	private gBeams = new Graphics();
 	private gShots = new Graphics();
 	private gParticles = new Graphics();
@@ -140,6 +289,7 @@ export class TanksRenderer {
 	private tileSprites: Sprite[] = [];
 	private itemSprites: Sprite[] = [];
 	private shownTile: number[] = [];
+	private shownWear: number[] = [];
 	private shownItem: number[] = [];
 	private tanks: TankView[] = [];
 	private turrets: TurretView[] = [];
@@ -159,11 +309,18 @@ export class TanksRenderer {
 	focus: number[] = [];
 	/** Multiplies the default cell size. */
 	zoom = 1;
+	/**
+	 * Keep the followed tank in the middle of the screen, however much of the outside of the arena
+	 * that shows. For a touch screen, whose controls cover the corners.
+	 */
+	centered = false;
 	readonly ready: Promise<void>;
 
+	/** `tags` is the short label drawn over each tank, by seat: which player it is, or that it is a CPU. */
 	constructor(
 		private host: HTMLElement,
-		private cnst: TanksConst
+		private cnst: TanksConst,
+		private tags: readonly string[]
 	) {
 		this.ready = this.app
 			.init({ backgroundAlpha: 0, antialias: true, resizeTo: host, autoDensity: true, autoStart: false })
@@ -200,6 +357,7 @@ export class TanksRenderer {
 			this.itemSprites.push(item);
 			this.itemLayer.addChild(item);
 			this.shownTile.push(-1);
+			this.shownWear.push(-1);
 			this.shownItem.push(-1);
 
 			const ch = map.rows[Math.floor(cell / w)]![cell % w];
@@ -208,7 +366,7 @@ export class TanksRenderer {
 			const mark = emojiSprite(ch === 'O' ? '🌀' : '🚉', ch === 'O' ? 0.8 : 0.56);
 			mark.position.set(x, ch === 'O' ? y : y - 0.08 * PX);
 			this.itemLayer.addChild(mark);
-			if (ch === 'X') this.itemLayer.addChild(this.priceTag(CART_FARE, cell));
+			if (ch === 'X') this.itemLayer.addChild(this.priceTag(TUNE.CART_FARE, cell));
 		}
 
 		this.cnst.stalls.forEach((cell, k) => {
@@ -240,8 +398,20 @@ export class TanksRenderer {
 			this.cartLayer.addChild(cart);
 		}
 
-		config.players.forEach((p) => {
+		config.players.forEach((p, i) => {
 			const color = SEAT_COLORS[p.color % SEAT_COLORS.length]!;
+			const tag = new Text({
+				text: this.tags[i] ?? '',
+				style: {
+					fontFamily: 'system-ui,sans-serif',
+					fontSize: 17,
+					fontWeight: '900',
+					fill: color,
+					stroke: { color: 0x10141c, width: 5, join: 'round' },
+				},
+			});
+			tag.anchor.set(0.5, 1);
+			tag.position.set(0, -0.7 * PX);
 			const view: TankView = {
 				root: new Container(),
 				shadow: new Graphics()
@@ -268,7 +438,7 @@ export class TanksRenderer {
 			view.carried.position.set(0, -0.55 * PX);
 			view.flame.position.set(0, -0.22 * PX);
 			view.body.addChild(view.hull, view.turret, view.weapon, view.tire, view.flame, view.carried);
-			view.root.addChild(view.shadow, view.body, view.bars);
+			view.root.addChild(view.shadow, view.body, view.bars, tag);
 			this.tanks.push(view);
 			this.tankLayer.addChild(view.root);
 		});
@@ -277,8 +447,11 @@ export class TanksRenderer {
 			ground,
 			this.gZap,
 			this.itemLayer,
+			this.gFrames,
 			this.tileLayer,
 			this.gWalls,
+			this.gGone,
+			this.gWarn,
 			this.cartLayer,
 			this.gBeams,
 			this.tankLayer,
@@ -454,6 +627,12 @@ export class TanksRenderer {
 		g.roundRect(-half + 3, -half + 6, half * 2 - 6, half * 2 - 12, 5)
 			.fill({ color })
 			.stroke({ color: 0x1c2430, width: 3 });
+		g.moveTo(half + 13, 0)
+			.lineTo(half - 5, -15)
+			.lineTo(half - 5, 15)
+			.closePath()
+			.fill({ color: NOSE })
+			.stroke({ color: 0x1c2430, width: 3, join: 'round' });
 		if (tire === Tire.racing) g.rect(-half + 4, -3, half * 2 - 8, 6).fill({ color: 0xffffff, alpha: 0.85 });
 	}
 
@@ -463,18 +642,36 @@ export class TanksRenderer {
 		this.cam.scale = 0;
 	}
 
+	/** A point of the page, in viewport pixels, as a place on the map, in cells. */
+	toWorld(clientX: number, clientY: number): [number, number] {
+		const rect = this.host.getBoundingClientRect();
+		const k = rect.width > 0 ? this.host.clientWidth / rect.width : 1;
+		const scale = (this.world.scale.x || 1) * PX;
+		return [
+			((clientX - rect.left) * k - this.world.position.x) / scale,
+			((clientY - rect.top) * k - this.world.position.y) / scale,
+		];
+	}
+
 	/** Where the camera wants to be: the scale, and the world point at the centre of the view. */
 	private cameraTarget(state: TanksState): { x: number; y: number; scale: number } {
 		const { w, h } = this.cnst;
 		const cw = this.host.clientWidth;
 		const ch = this.host.clientHeight;
-		// Half a tile of margin: the bars over a tank in the top row are drawn above the map.
-		const whole = Math.min(cw / ((w + 0.5) * PX), ch / ((h + 0.5) * PX));
+		// A margin round the map: the bars and the tag over a tank in the top row are drawn above it.
+		const whole = Math.min(cw / ((w + 0.5) * PX), ch / ((h + 1) * PX));
 		const wanted = (CELL_PX * this.zoom) / PX;
-		if (whole >= wanted) return { x: (w * PX) / 2, y: (h * PX) / 2, scale: whole };
-
 		const alive = state.tanks.filter((t) => t.alive);
 		const followed = this.focus.map((i) => state.tanks[i]!).filter((t) => t.alive);
+		if (this.centered) {
+			const t = followed[0];
+			if (t) return { x: t.x * PX, y: t.y * PX, scale: wanted };
+			return this.cam.scale
+				? { ...this.cam, scale: wanted }
+				: { x: (w * PX) / 2, y: (h * PX) / 2, scale: wanted };
+		}
+		if (whole >= wanted) return { x: (w * PX) / 2, y: (h * PX) / 2, scale: whole };
+
 		const points = followed.length ? followed : alive;
 		let x0 = w / 2;
 		let x1 = w / 2;
@@ -487,11 +684,11 @@ export class TanksRenderer {
 			y1 = Math.max(...points.map((t) => t.y)) + FOCUS_MARGIN;
 		}
 		const scale = Math.max(whole, Math.min(wanted, cw / ((x1 - x0) * PX), ch / ((y1 - y0) * PX)));
-		const clamp = (mid: number, view: number, size: number): number =>
-			view >= size ? size / 2 : Math.max(view / 2, Math.min(size - view / 2, mid));
+		const clamp = (mid: number, view: number, size: number, lead = 0): number =>
+			view >= size + lead ? (size - lead) / 2 : Math.max(view / 2 - lead, Math.min(size - view / 2, mid));
 		return {
 			x: clamp(((x0 + x1) / 2) * PX, cw / scale, w * PX),
-			y: clamp(((y0 + y1) / 2) * PX, ch / scale, h * PX),
+			y: clamp(((y0 + y1) / 2) * PX, ch / scale, h * PX, HEADROOM * PX),
 			scale,
 		};
 	}
@@ -553,6 +750,9 @@ export class TanksRenderer {
 				const d = this.nearFocus(state, e.x, e.y);
 				if (d < r + 4) this.kick(Math.min(1, 0.25 + r * 0.2) * (1 - d / (r + 4)));
 				if (r >= 2.5) this.flashScreen(0.6);
+			} else if (e.k === 'collapse') {
+				this.kick(0.8);
+				this.flashScreen(0.3);
 			}
 		}
 	}
@@ -590,7 +790,8 @@ export class TanksRenderer {
 				this.popup(WEAPONS[e.n]!.emoji, e.x, e.y - 0.5, 1.2);
 				this.ring(e.x, e.y, 1.6, 0x66d9ff, 30, 8);
 				this.burst(e.x, e.y, 0x66d9ff, 24, 0.08);
-			} else if (e.k === 'respawn') {
+			} else if (e.k === 'drop') this.burst(e.x, e.y, 0xffd43b, 5, 0.04);
+			else if (e.k === 'respawn') {
 				this.ring(e.x, e.y, 1.4, 0x9ad0ff, 30, 6);
 				this.burst(e.x, e.y, 0x9ad0ff, 16, 0.07);
 			} else if (e.k === 'land') this.burst(e.x, e.y, DEBRIS[Tile.rock]!, e.n ? 4 : 12, 0.06);
@@ -669,6 +870,8 @@ export class TanksRenderer {
 		this.moveCamera(state);
 		this.used.clear();
 		this.drawCells(state);
+		this.drawFrames(state);
+		this.drawShrink(state);
 		this.drawZap(state);
 		this.drawTurrets(state);
 		this.drawTanks(state);
@@ -704,18 +907,18 @@ export class TanksRenderer {
 		for (let cell = 0; cell < state.tile.length; cell++) {
 			const tile = state.tile[cell]!;
 			const sprite = this.tileSprites[cell]!;
-			if (tile !== this.shownTile[cell]) {
+			const block = tile in BLOCK_ART;
+			const wear = block ? wearStage(tile, state.hp[cell]!) : -1;
+			if (tile !== this.shownTile[cell] || wear !== this.shownWear[cell]) {
+				if (tile === Tile.gone && this.shownTile[cell]! >= 0) this.blowUp(cell);
 				this.shownTile[cell] = tile;
-				const emoji = TILE_EMOJI[tile];
-				sprite.visible = !!emoji;
-				if (emoji) {
-					sprite.texture = emojiTexture(emoji);
+				this.shownWear[cell] = wear;
+				sprite.visible = block;
+				if (block) {
+					sprite.texture = blockTexture(tile, wear);
 					sprite.setSize(0.98 * PX);
 				}
 			}
-			const maxHp = TILE_MAX_HP[tile];
-			if (maxHp && tile !== Tile.turret) sprite.alpha = 0.5 + (0.5 * state.hp[cell]!) / maxHp;
-
 			const lying = isGround(tile) || tile === Tile.stall ? state.item[cell]! : Item.none;
 			const item = this.itemSprites[cell]!;
 			if (lying !== this.shownItem[cell]) {
@@ -729,6 +932,62 @@ export class TanksRenderer {
 				item.y = (Math.floor(cell / this.cnst.w) + 0.4) * PX;
 				item.alpha = state.cd[cell]! > 0 ? 0.2 : 1;
 			} else item.setSize(pulse * PX);
+		}
+	}
+
+	/** A cell the shrinking arena takes goes up in fire. */
+	private blowUp(cell: number): void {
+		const x = (cell % this.cnst.w) + 0.5;
+		const y = Math.floor(cell / this.cnst.w) + 0.5;
+		this.burst(x, y, 0xff8a2b, 5, 0.09);
+		this.burst(x, y, 0x495057, 3, 0.05);
+		if ((cell + Math.floor(cell / this.cnst.w)) % 3 === 0) this.popup('💥', x, y, 1.1);
+	}
+
+	/**
+	 * A frame round every item that is lasting gear — weapon red, special weapon green, tyre blue,
+	 * upgrade yellow — breathing between one and three pixels thick on screen.
+	 */
+	private drawFrames(state: TanksState): void {
+		this.gFrames.clear();
+		const px = 1 / (this.cam.scale || 1);
+		const width = (2 + Math.sin(state.tick * 0.12)) * px;
+		for (let cell = 0; cell < this.shownItem.length; cell++) {
+			const item = this.shownItem[cell]!;
+			const color = item > Item.none ? GEAR_FRAME[gearKind(item)] : 0;
+			if (!color) continue;
+			const sprite = this.itemSprites[cell]!;
+			const half = (state.tile[cell] === Tile.stall ? 0.3 : 0.33) * PX;
+			this.gFrames
+				.roundRect(sprite.x - half, sprite.y - half, half * 2, half * 2, 8)
+				.fill({ color, alpha: 0.16 })
+				.stroke({ color, width });
+		}
+	}
+
+	/** The cells the shrinking arena has taken, and a red warning on the ring that goes next. */
+	private drawShrink(state: TanksState): void {
+		const { w } = this.cnst;
+		const gone = state.shrinking ? state.tile.reduce((n, tile) => n + (tile === Tile.gone ? 1 : 0), 0) : 0;
+		if (gone !== this.goneShown) {
+			this.goneShown = gone;
+			this.gGone.clear();
+			for (let cell = 0; cell < state.tile.length; cell++) {
+				if (state.tile[cell] !== Tile.gone) continue;
+				this.gGone
+					.rect((cell % w) * PX - 1, Math.floor(cell / w) * PX - 1, PX + 2, PX + 2)
+					.fill({ color: 0x06080c });
+			}
+		}
+		this.gWarn.clear();
+		const ring = state.shrinking ? nextRing(this.cnst, state.tick) : -1;
+		if (ring < 0) return;
+		const left = collapseTick(this.cnst, ring) - state.tick;
+		const beat = left < TUNE.SHRINK_WARN ? 0.9 : 0.25;
+		const alpha = 0.2 + 0.3 * (0.5 + 0.5 * Math.sin(state.tick * beat));
+		for (let cell = 0; cell < state.tile.length; cell++) {
+			if (ringOf(this.cnst, cell) !== ring) continue;
+			this.gWarn.rect((cell % w) * PX, Math.floor(cell / w) * PX, PX, PX).fill({ color: 0xff2d2d, alpha });
 		}
 	}
 
@@ -757,7 +1016,7 @@ export class TanksRenderer {
 			view.root.visible = alive;
 			if (!alive) continue;
 			view.barrel.rotation = (state.aim[view.cell]! / DIRS) * Math.PI * 2;
-			view.root.alpha = 0.55 + (0.45 * state.hp[view.cell]!) / TURRET_HP;
+			view.root.alpha = 0.55 + (0.45 * state.hp[view.cell]!) / TUNE.TURRET_HP;
 		}
 	}
 
@@ -770,7 +1029,7 @@ export class TanksRenderer {
 			const color = SEAT_COLORS[this.cnst.config.players[i]!.color % SEAT_COLORS.length]!;
 			view.root.position.set(t.x * PX, t.y * PX);
 			view.root.alpha = t.hurt > 0 && t.hurt % 4 < 2 ? 0.45 : 1;
-			const hop = t.air > 0 ? Math.sin((1 - t.air / HOP_FRAMES) * Math.PI) : 0;
+			const hop = t.air > 0 ? Math.sin((1 - t.air / TUNE.HOP_FRAMES) * Math.PI) : 0;
 			view.body.scale.set(1 + hop * 0.45);
 			view.body.y = -hop * 0.5 * PX;
 			view.shadow.visible = t.air > 0 || t.tire === Tire.hover;
@@ -788,31 +1047,37 @@ export class TanksRenderer {
 				view.shownWeapon = t.weapon;
 				view.weapon.texture = emojiTexture(WEAPONS[t.weapon]!.emoji);
 			}
-			if (t.dashT > 0 && state.tick % 2 === 0) this.burst(t.x, t.y, 0xe9ecef, 1, 0.02);
+			if ((t.dashT > 0 || t.haste > 0) && state.tick % 2 === 0) this.burst(t.x, t.y, 0xe9ecef, 1, 0.02);
 			if (t.stun > 0 && state.tick % 6 === 0) this.burst(t.x, t.y - 0.3, 0xadb5bd, 1, 0.02);
 
-			const bw = 0.8 * PX;
+			// One row: HP on the left, armour after it — so the armour is seen to go before the HP does.
+			const bw = 0.9 * PX;
+			const by = -0.64 * PX;
+			const hpW = (bw * t.maxHp) / (t.maxHp + t.maxArmor);
 			view.bars.clear();
-			view.bars.rect(-bw / 2, -0.62 * PX, bw, 6).fill({ color: 0x000000, alpha: 0.55 });
-			view.bars.rect(-bw / 2, -0.62 * PX, (bw * t.hp) / t.maxHp, 6).fill({ color: 0x5fe07a });
-			view.bars.rect(-bw / 2, -0.62 * PX + 7, bw, 4).fill({ color: 0x000000, alpha: 0.55 });
-			view.bars.rect(-bw / 2, -0.62 * PX + 7, (bw * t.mp) / t.maxMp, 4).fill({ color: 0x59c7ff });
-			view.bars
-				.rect(-bw / 2, -0.62 * PX + 12, (bw * Math.min(t.sp, BASE_SP)) / BASE_SP, 3)
-				.fill({ color: 0xffa94d });
+			view.bars.rect(-bw / 2 - 2, by - 2, bw + 4, 12).fill({ color: 0x10141c });
+			view.bars.rect(-bw / 2, by, (hpW * Math.max(0, t.hp)) / t.maxHp, 8).fill({ color: 0x5fe07a });
+			if (t.maxArmor > 0) {
+				view.bars.rect(-bw / 2 + hpW, by, ((bw - hpW) * t.armor) / t.maxArmor, 8).fill({ color: 0xdee2e6 });
+				view.bars.rect(-bw / 2 + hpW - 1, by - 2, 2, 12).fill({ color: 0x10141c });
+			}
 
 			const ux = DIR_X[t.dir]!;
 			const uy = DIR_Y[t.dir]!;
+			const x0 = (t.x + ux * 0.5) * PX;
+			const y0 = (t.y + uy * 0.5) * PX;
 			if (t.beamLen > 0) {
-				const x0 = (t.x + ux * 0.5) * PX;
-				const y0 = (t.y + uy * 0.5) * PX;
 				const x1 = (t.x + ux * t.beamLen) * PX;
 				const y1 = (t.y + uy * t.beamLen) * PX;
-				if (WEAPONS[t.weapon]!.kind === 'aurora') this.drawAurora(x0, y0, x1, y1, state.tick);
-				else {
-					this.gBeams.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: 0xfff2a8, width: 16, alpha: 0.35 });
-					this.gBeams.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: 0xffffff, width: 5 });
-				}
+				this.gBeams.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: 0xfff2a8, width: 16, alpha: 0.35 });
+				this.gBeams.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: 0xffffff, width: 5 });
+			}
+			if (t.pillar > 0)
+				this.drawAurora(x0, y0, (t.x + ux * t.pillar) * PX, (t.y + uy * t.pillar) * PX, state.tick);
+			if (t.boost > 0 && (t.boost > 90 || state.tick % 8 < 5)) {
+				this.gBeams
+					.circle(t.x * PX, t.y * PX, (0.5 + 0.03 * Math.sin(state.tick * 0.4)) * PX)
+					.stroke({ color: 0xff6b6b, width: 4, alpha: 0.85 });
 			}
 			if (t.charge > 0 && t.cannonLv > 0) {
 				const full = CHARGED_SHOTS[0]!.frames;
@@ -834,12 +1099,18 @@ export class TanksRenderer {
 			if (t.swing > 0) {
 				const tool = WEAPONS[t.swingWith]!;
 				const sprite = this.sprite(tool.emoji, 0.7);
-				sprite.position.set((t.x + ux * MELEE_REACH) * PX, (t.y + uy * MELEE_REACH) * PX);
+				sprite.position.set((t.x + ux * TUNE.MELEE_REACH) * PX, (t.y + uy * TUNE.MELEE_REACH) * PX);
 				sprite.rotation = tool.kind === 'drill' ? state.tick * 0.9 : (t.swing - 5) * 0.16;
 				if (t.swingWith === Weapon.laserSword) {
 					const a = (t.dir / DIRS) * Math.PI * 2;
 					this.gBeams
-						.arc(t.x * PX, t.y * PX, MELEE_REACH * PX, a - 0.9 + t.swing * 0.08, a + 0.4 + t.swing * 0.08)
+						.arc(
+							t.x * PX,
+							t.y * PX,
+							TUNE.MELEE_REACH * PX,
+							a - 0.9 + t.swing * 0.08,
+							a + 0.4 + t.swing * 0.08
+						)
 						.stroke({ color: 0x66d9ff, width: 10, alpha: t.swing / 10 });
 				}
 			}
@@ -874,7 +1145,7 @@ export class TanksRenderer {
 			const x = b.x * PX;
 			const y = b.y * PX;
 			if (b.kind === BulletKind.bomb) {
-				const urgency = 1 - b.life / BOMB_FUSE_FRAMES;
+				const urgency = 1 - b.life / TUNE.BOMB_FUSE_FRAMES;
 				this.sprite('💣', 0.6 + 0.12 * Math.sin(b.life * (0.2 + urgency * 0.6))).position.set(x, y);
 			} else if (b.kind === BulletKind.mine) {
 				const sprite = this.sprite('🧨', 0.45);
@@ -885,7 +1156,7 @@ export class TanksRenderer {
 				sprite.position.set(x, y);
 				sprite.rotation = b.life * 0.3;
 			} else if (b.kind === BulletKind.mortar) {
-				const p = 1 - b.life / MORTAR_FLIGHT;
+				const p = 1 - b.life / TUNE.MORTAR_FLIGHT;
 				const lift = Math.sin(p * Math.PI) * 1.4 * PX;
 				this.gShots.ellipse(x, y, 10, 5).fill({ color: 0x000000, alpha: 0.35 });
 				this.gShots

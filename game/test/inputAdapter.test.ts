@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import type { InputGroup } from 'controlwrap';
-import { adaptInputs } from '../src/game/inputAdapter';
-import { ANY_CONTROLLER } from '../src/game/types';
+import { ControllerId } from 'controlwrap';
+import { adaptInputs, padInUse } from '../src/game/inputAdapter';
+import { SOLO_CONTROLLER } from '../src/game/types';
 
 const device = (x: number, buttons: string[] = []) => ({
 	mixedDpad: { x, y: 0 },
@@ -22,10 +23,50 @@ describe('input adapter', () => {
 		expect(seat).toMatchObject({ mx: 0, fire: false });
 	});
 
-	it('lets any controller on the machine drive an any-controller seat', () => {
-		const [seat] = adaptInputs(group({ 0: device(0), 100: device(-1, ['fire', 'dash']) }), [
-			{ controllerIndex: ANY_CONTROLLER, cpu: 0, team: 0, color: 0 },
-		]);
+	const solo = { controllerIndex: SOLO_CONTROLLER, cpu: 0, team: 0, color: 0 };
+
+	it('lets keyboard 1 and every gamepad drive the solo seat', () => {
+		const [seat] = adaptInputs(group({ 0: device(0, ['dash']), 100: device(-1, ['fire']) }), [solo]);
 		expect(seat).toMatchObject({ mx: -4, fire: true, dash: true, gear: false });
+	});
+
+	it("keeps the other keyboard seats off the solo seat: their arrow keys are keyboard 1's aim keys", () => {
+		const [seat] = adaptInputs(group({ 0: device(0, ['aimRight']), 1: device(1, ['fire']) }), [solo]);
+		expect(seat).toMatchObject({ mx: 0, aim: 0, fire: false });
+	});
+
+	const keyboard1 = { controllerIndex: ControllerId.KEYBOARD_1, cpu: 0, team: 0, color: 0 };
+	const aiming = (buttons: string[]) => group({ [ControllerId.KEYBOARD_1]: device(0, buttons) });
+
+	it('aims with the arrow keys without firing', () => {
+		const [seat] = adaptInputs(aiming(['aimRight']), [keyboard1]);
+		expect(seat).toMatchObject({ aim: 0, fire: false, mx: 0, my: 0 });
+	});
+
+	it('gives the mouse to keyboard 1: the pointer aims, the left button fires, the right one is the special', () => {
+		const pad = { controllerIndex: 100, cpu: 0, team: 1, color: 1 };
+		const [one, two] = adaptInputs(
+			group({ [ControllerId.KEYBOARD_1]: device(0), 100: device(0) }),
+			[keyboard1, pad],
+			undefined,
+			{ aim: 64, fire: true, special: true }
+		);
+		expect(one).toMatchObject({ aim: 64, fire: true, special: true });
+		expect(two).toMatchObject({ aim: -1, fire: false, special: false });
+	});
+
+	it('lets an arrow key that is aiming outrank the mouse', () => {
+		const [seat] = adaptInputs(aiming(['aimRight']), [keyboard1], undefined, {
+			aim: 64,
+			fire: false,
+			special: false,
+		});
+		expect(seat!.aim).toBe(0);
+	});
+
+	it('knows a pad in use from a keyboard in use', () => {
+		expect(padInUse(group({ [ControllerId.KEYBOARD_1]: device(1) }))).toBe(false);
+		expect(padInUse(group({ 100: device(0) }))).toBe(false);
+		expect(padInUse(group({ 100: device(1) }))).toBe(true);
 	});
 });

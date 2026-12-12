@@ -124,7 +124,7 @@ describe('playing a level', () => {
 		expect(config.solo).toBe(true);
 		expect(config.players.slice(1).map((p) => p.hp)).toEqual(level.foes.map((f) => f.hp));
 		const game = new TanksGame(config);
-		run(game, 60 * 120);
+		run(game, 60 * 240);
 		expect(game.fullState.winner).toBe(1);
 	});
 

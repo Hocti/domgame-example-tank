@@ -21,6 +21,8 @@ export const Tile = {
 	teleport: 16,
 	mud: 17,
 	zap: 18,
+	/** A cell the shrinking arena has blown away: nothing stands on it and nothing lies in it. */
+	gone: 19,
 } as const;
 
 /** Bits of `TanksConst.walls`: an indestructible wall along that edge of the cell. */
@@ -30,17 +32,17 @@ export const Phase = { ready: 0, play: 1, ended: 2, over: 3 } as const;
 
 /**
  * One seat's input for one frame — every field an integer or a boolean, because this is what
- * crosses the wire once the match is networked. `aim` is a heading (0..DIRS-1) or −1 for "the
- * aim stick is at rest"; an aimed stick also fires, which the adapter folds into `fire`.
- * `mx` / `my` are the move stick, −4..4: tank-control tyres read `mx` as steering and `−my`
- * as throttle, the others drive in the stick's direction.
+ * crosses the wire once the match is networked. `mx` / `my` are the move stick, −4..4: the way
+ * to go, whatever the tyre. `aim` is a heading (0..DIRS-1) for the turret, or −1 for "nothing is
+ * aiming", which leaves the turret facing the way the hull does. Aiming never fires.
  */
 export type TankInput = {
 	mx: number;
 	my: number;
 	aim: number;
-	turn: number;
 	fire: boolean;
+	/** The special weapon's trigger. */
+	special: boolean;
 	swap: boolean;
 	dash: boolean;
 	gear: boolean;
@@ -54,8 +56,8 @@ export const IDLE_INPUT: TankInput = {
 	mx: 0,
 	my: 0,
 	aim: -1,
-	turn: 0,
 	fire: false,
+	special: false,
 	swap: false,
 	dash: false,
 	gear: false,
@@ -63,18 +65,36 @@ export const IDLE_INPUT: TankInput = {
 	tirePick: -1,
 };
 
-/** A seat any controller on this machine may drive — the one human of a campaign. */
-export const ANY_CONTROLLER = -2;
+/**
+ * The one human of a campaign stage or a drawn level: keyboard 1, every gamepad, the mouse and
+ * the touch screen all drive this seat. The other keyboard seats do not — keyboard 2's arrow
+ * keys are keyboard 1's aim keys.
+ */
+export const SOLO_CONTROLLER = -2;
 
 export type PlayerSetup = {
-	/** A controlwrap controller index, `ANY_CONTROLLER`, or −1 for a CPU. */
+	/** A controlwrap controller index, `SOLO_CONTROLLER`, or −1 for a CPU. */
 	controllerIndex: number;
 	/** 0 = a human; 1..3 = a CPU of that level. */
 	cpu: number;
 	team: number;
 	color: number;
-	/** Max HP instead of the usual; such a tank has no special supply either. A campaign's weak enemies. */
+	/** Max HP instead of the usual; such a tank has no special supply either. A campaign's enemies. */
 	hp?: number;
+	/** Max armour instead of the usual. */
+	armor?: number;
+	/** Share of the usual damage this tank's hits do. Default 1. */
+	power?: number;
+	/**
+	 * 1 ordinary, 2 seasoned, 3 elite: an enemy of a campaign stage or a drawn level. It never buys,
+	 * picks up only what its grade allows (`pickups.ts`'s `takes`) and is worth its grade's reward.
+	 * Absent for a player and for a versus CPU.
+	 */
+	grade?: number;
+	/** Never drives or fires, and comes back at its corner whenever it is destroyed. */
+	sandbag?: boolean;
+	/** Coins at the start. */
+	money?: number;
 	/**
 	 * A reinforcement: held back until this many tanks of its own team have been destroyed for
 	 * good, then rolled out at the quietest corner. Absent or 0: there from the start.
@@ -89,7 +109,7 @@ export type MatchConfig = {
 	level?: LevelDef;
 	players: PlayerSetup[];
 	seed?: string;
-	/** 0 = no sudden death. */
+	/** 0 = no limit. Otherwise the arena shrinks over the last `SHRINK_FRAMES` and is gone when the time is up (`shrink.ts`). */
 	timeLimitSec: number;
 	/** Campaign stage index, absent in a versus match. */
 	stage?: number;
@@ -97,6 +117,8 @@ export type MatchConfig = {
 	solo?: boolean;
 	/** Tanks per seat; above 1 a destroyed tank comes back at its corner, with less HP each life. Default 1. */
 	lives?: number;
+	/** A weapon or tyre pick (`TankInput.weaponPick` / `.tirePick`) hands it out, owned or not: a drawn level's armory. */
+	armory?: boolean;
 };
 
 export type AiState = {
@@ -132,6 +154,16 @@ export type TankState = {
 	body: number;
 	hp: number;
 	maxHp: number;
+	/** Takes every hit before HP does, and grows back once the tank has gone unhurt for a while. */
+	armor: number;
+	maxArmor: number;
+	/** Frames until the armour starts growing back. */
+	armorWait: number;
+	/** Share of the usual damage this tank's hits do (`PlayerSetup.power`). */
+	power: number;
+	/** Frames left of a picked-up boost: double damage, and extra speed. */
+	boost: number;
+	haste: number;
 	mp: number;
 	maxMp: number;
 	regen: number;
@@ -149,10 +181,19 @@ export type TankState = {
 	kills: number;
 	weapons: number;
 	weapon: number;
-	/** Rounds left per weapon, for the weapons that have them (`WeaponDef.ammo`). */
-	ammo: number[];
-	/** 0..`CANNON_MAX`: how far the cannon has been upgraded. */
+	/** The special weapon in the slot, or −1 for an empty one. */
+	special: number;
+	/** Rounds left in it; the slot empties when they are spent. */
+	rounds: number;
+	specialCd: number;
+	/** How far the cannon has been upgraded, up to the `cannonUp` item's `max`. */
 	cannonLv: number;
+	/** Upgrades taken, each up to its item's `max`: hull, energy tank, generator, attack, armour plating. */
+	hpLv: number;
+	mpLv: number;
+	regenLv: number;
+	atkLv: number;
+	armorLv: number;
 	/** Frames the trigger has been held with an upgraded cannon. */
 	charge: number;
 	tires: number;
@@ -164,6 +205,8 @@ export type TankState = {
 	burstTimer: number;
 	carrying: boolean;
 	beamLen: number;
+	/** How far the aurora's pillar reaches this frame; 0 when it is not firing. */
+	pillar: number;
 	flaming: boolean;
 	swing: number;
 	/** The weapon behind the current swing — a tool drawn for one blow on a block leaves `weapon` alone. */
@@ -183,6 +226,7 @@ export type TankState = {
 	lx: number;
 	ly: number;
 	prevFire: boolean;
+	prevSpecial: boolean;
 	prevSwap: boolean;
 	prevDash: boolean;
 	prevGear: boolean;
@@ -259,7 +303,9 @@ export type EvKind =
 	| 'charged'
 	| 'spent'
 	| 'fuse'
-	| 'overtime'
+	| 'drop'
+	| 'shrink'
+	| 'collapse'
 	| 'end';
 
 /** Something that happened this frame, for sound and particles. Never read by the simulation. */
@@ -292,7 +338,8 @@ export type TanksState = {
 	bullets: Bullet[];
 	carts: Cart[];
 	nextId: number;
-	overtime: boolean;
+	/** The time limit's last stretch: the arena is collapsing ring by ring. */
+	shrinking: boolean;
 	/** Winning team once `phase` is ended; −1 for a draw. */
 	winner: number;
 	events: Ev[];

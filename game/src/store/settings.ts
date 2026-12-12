@@ -1,10 +1,13 @@
 // The settings shape and the one store instance the whole game reads.
 import { SettingsStore } from 'settings_store';
+import type { mappingGroup } from 'controlwrap';
 import type { Lang } from 'i18n';
 import { storageKey } from '../identity';
 
-/** What sits in a versus seat: nobody, a CPU of some level, or one of this machine's controllers. */
-export type SeatChoice = { kind: 'off' } | { kind: 'cpu'; level: number } | { kind: 'pad'; controllerIndex: number };
+/** Keyboard seats the game ships a key cluster for (`input.ts`). */
+export const MAX_KEYBOARD_PLAYERS = 4;
+/** One controller's mapping as the player left it, keyed by `input.ts`'s `mappingKey`. */
+export type SavedMapping = { key: string; mapping: mappingGroup };
 
 export type GameSettings = {
 	version: 1;
@@ -12,10 +15,18 @@ export type GameSettings = {
 	language: Lang | '';
 	audio: { se: number };
 	/** How many campaign stages have been beaten; stage `cleared` is the next one to play. */
-	campaign: { cleared: number };
-	versus: { mapId: string; timeLimitSec: number; lives: number; seats: SeatChoice[] };
-	/** Who plays on this machine: a controller index per player, −1 for nobody. Fills the versus seats in order. */
-	controls: { players: number[] };
+	/**
+	 * `carry[i]` is the most coins stage `i` was cleared with: what stage `i + 1` starts with.
+	 */
+	campaign: { cleared: number; carry: number[] };
+	/** `cpus` CPU tanks of level `cpuLevel` fill the corners the players who joined leave free. */
+	versus: { mapId: string; timeLimitSec: number; lives: number; cpus: number; cpuLevel: number };
+	controls: {
+		/** How many players share the keyboard, 1..`MAX_KEYBOARD_PLAYERS`. */
+		keyboardPlayers: number;
+		/** A list, not a map: the store deep-merges, and a reset has to be able to drop an entry. */
+		mappings: SavedMapping[];
+	};
 	touch: {
 		/** 'auto' shows the on-screen controls on a touch screen. */
 		mode: 'auto' | 'on' | 'off';
@@ -26,22 +37,26 @@ export type GameSettings = {
 	};
 	/** Camera zoom, percent of the default cell size. */
 	view: { zoom: number };
+	online: {
+		/** '' = never chosen: a name is made up for the session. */
+		name: string;
+		/** Who this install is to a room's ban list. Random, rolled on the first connect. */
+		clientKey: string;
+		/** A signalling server of the player's own choosing. '' = the game's (`identity.ts`). */
+		server: string;
+	};
 };
 
 export const DEFAULT_SETTINGS: GameSettings = {
 	version: 1,
 	language: '',
 	audio: { se: 75 },
-	campaign: { cleared: 0 },
-	versus: {
-		mapId: 'river',
-		timeLimitSec: 180,
-		lives: 1,
-		seats: [{ kind: 'off' }, { kind: 'cpu', level: 2 }, { kind: 'cpu', level: 2 }, { kind: 'cpu', level: 2 }],
-	},
-	controls: { players: [-1, -1, -1, -1] },
+	campaign: { cleared: 0, carry: [] },
+	versus: { mapId: 'river', timeLimitSec: 180, lives: 1, cpus: 3, cpuLevel: 2 },
+	controls: { keyboardPlayers: 2, mappings: [] },
 	touch: { mode: 'auto', size: 100, opacity: 70 },
 	view: { zoom: 100 },
+	online: { name: '', clientKey: '', server: '' },
 };
 
 export const settings = new SettingsStore<GameSettings>(storageKey('settings:v1'), DEFAULT_SETTINGS, {

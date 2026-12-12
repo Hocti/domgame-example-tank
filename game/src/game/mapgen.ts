@@ -3,8 +3,9 @@
 //
 // Blocks are grown from smoothed noise, so they gather into woods, ruins and outcrops instead of
 // a checkerboard. Every cell but a spawn, a rail and a teleporter is given something: open
-// ground carries coins of several sizes or a power-up, a block hides one, and the middle of each
-// mud pit — the hardest cell to reach — holds premium gear.
+// ground carries coins of several sizes or a power-up, a block hides one — an upgrade, a repair
+// kit or a boost that lasts a few seconds — and the middle of each mud pit, the hardest cell to
+// reach, holds premium gear.
 import { Rng } from 'utils/rng';
 import {
 	Item,
@@ -37,6 +38,8 @@ const SHOP_STOCK: readonly number[] = [
 	Item.mpUp,
 	Item.regenUp,
 	Item.cannonUp,
+	Item.atkUp,
+	Item.armorUp,
 ];
 
 type Grid = {
@@ -307,13 +310,18 @@ function coin(rng: Rng): number {
 
 function powerUp(rng: Rng, water: boolean): number {
 	const r = rng.next();
-	if (r < 0.2) return Item.hpUp;
-	if (r < 0.4) return Item.mpUp;
-	if (r < 0.48) return Item.regenUp;
-	if (r < 0.58) return Item.heart;
-	if (r < 0.66) return Item.battery;
-	if (r < 0.72) return Item.supply;
-	if (r < 0.76) return Item.cannonUp;
+	if (r < 0.08) return Item.hpUp;
+	if (r < 0.12) return Item.armorUp;
+	if (r < 0.2) return Item.mpUp;
+	if (r < 0.24) return Item.atkUp;
+	if (r < 0.3) return Item.regenUp;
+	if (r < 0.44) return Item.heart;
+	if (r < 0.5) return Item.battery;
+	if (r < 0.55) return Item.supply;
+	if (r < 0.59) return Item.cannonUp;
+	if (r < 0.66) return Item.power;
+	if (r < 0.73) return Item.haste;
+	if (r < 0.78) return Item.barrier;
 	if (r < 0.92) return weaponItem(rng.pick(COMMON_WEAPONS));
 	if (water && rng.chance(0.4)) return tireItem(Tire.hover);
 	return tireItem(rng.int(1, TIRE_COUNT - 1));
@@ -325,8 +333,8 @@ function premium(rng: Rng): number {
 
 /** What a cell holds. Never nothing, except where an item could never be reached or seen. */
 export function loot(rng: Rng, ch: string, water: boolean): number {
-	if (ch === 'T') return rng.chance(0.15) ? powerUp(rng, water) : coin(rng);
-	if (ch === 'B') return rng.chance(0.35) ? powerUp(rng, water) : coin(rng);
+	if (ch === 'T') return rng.chance(0.3) ? powerUp(rng, water) : coin(rng);
+	if (ch === 'B') return rng.chance(0.4) ? powerUp(rng, water) : coin(rng);
 	if (ch === 'R') return rng.chance(0.5) ? powerUp(rng, water) : rng.chance(0.5) ? Item.bag : Item.gem;
 	if (ch === '@') return rng.chance(0.6) ? premium(rng) : Item.gem;
 	if (GROUND.has(ch)) return rng.chance(0.3) ? powerUp(rng, water) : coin(rng);

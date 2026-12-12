@@ -6,6 +6,7 @@ import { initGameI18n } from './i18n';
 import { initInput } from './input';
 import { startFrameLoop } from './clock';
 import { boot } from './app';
+import { listenForTuningReload, loadTuning } from './tuning';
 import './components';
 import './screens';
 
@@ -13,6 +14,8 @@ export async function mountGame(container: HTMLDivElement): Promise<void> {
 	initGameI18n();
 	// Root AGENTS.md #21: the asset index is complete before anything is on screen.
 	await loadAssets();
+	await loadTuning();
+	listenForTuningReload();
 	initInput();
 	const uim = UIMaster.create(container);
 	const cw = ControlWrap.getInstance();

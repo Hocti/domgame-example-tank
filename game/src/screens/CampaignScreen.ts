@@ -9,6 +9,7 @@ import { STAGES, getRecipe } from '../game/maps';
 import { campaignConfig, levelConfig } from '../game/matchSetup';
 import { myLevels } from '../store/levels';
 import { settings } from '../store/settings';
+import { stageCoins } from './labels';
 import { AnimScreen } from './transitions';
 import '../components';
 
@@ -56,13 +57,14 @@ export class CampaignScreen extends AnimScreen {
 				name=${`stage-${i}`}
 				?lock=${i > cleared}
 				lockhelp=${t2('Beat the stage before it first.')}
-				help=${t2('Destroy every enemy tank to clear the stage. Tougher ones roll out as the first fall.')}
-				@callback=${() => nav.toGame(campaignConfig(i), { kind: 'campaign' })}
+				help=${t2('Destroy every enemy tank inside two minutes. The coins you finish with go with you to the next stage.')}
+				@callback=${() => nav.toGame(campaignConfig(i, stageCoins(i)), { kind: 'campaign' })}
 			>
 				<span class="flex w-[38rem] items-center justify-between gap-6">
 					<span>${t('Stage {{n}}', { n: i + 1 })}</span>
 					<span class="flex-1 text-left opacity-80">${t(map.name)} · ${map.w}×${map.h}</span>
 					<span>🤖×${stage.foes.length}</span>
+					<span class="w-16 text-right">${stageCoins(i) ? `🪙${stageCoins(i)}` : ''}</span>
 					<span class="w-8">${i < cleared ? '✅' : i > cleared ? '🔒' : ''}</span>
 				</span>
 			</app-btn>`;

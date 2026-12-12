@@ -1,9 +1,20 @@
 // The rules every other part of the simulation leans on: events, teams, damage to tanks and to
 // the grid, and blasts.
-import { BASE_SP, KILL_REWARD, RESPAWN_FRAMES, TURRET_REWARD } from './constants';
-import { TIRES } from './items';
-import { Tile, type Ev, type EvKind, type TanksConst, type TanksState } from './types';
-import { cellAt, cellCenter, isBlock } from './world';
+import { TUNE } from './constants';
+import { ITEMS, Item, SWORD_PARTS, TIRES, TIRE_COUNT, WEAPON_COUNT, Weapon, tireItem, weaponItem } from './items';
+import { frameDraw } from './random';
+import { Tile, type Ev, type EvKind, type TankState, type TanksConst, type TanksState } from './types';
+import { cellAt, cellCenter, crossesWall, isBlock, isGround } from './world';
+
+/** How far from a wreck its loot may land, in cells. */
+const DROP_REACH = 3;
+/** The cells a wreck's loot lands in: where it stood, then outward, nearest first. */
+const DROP_CELLS: readonly (readonly [number, number])[] = (() => {
+	const cells: [number, number][] = [];
+	for (let dy = -DROP_REACH; dy <= DROP_REACH; dy++)
+		for (let dx = -DROP_REACH; dx <= DROP_REACH; dx++) cells.push([dx, dy]);
+	return cells.sort((a, b) => a[0] ** 2 + a[1] ** 2 - (b[0] ** 2 + b[1] ** 2));
+})();
 
 export function ev(s: TanksState, k: EvKind, x = 0, y = 0, n = 0, x2 = 0, y2 = 0): void {
 	const e: Ev = { k, x, y, n, x2, y2 };
@@ -26,11 +37,21 @@ export function enemyNear(s: TanksState, c: TanksConst, team: number, x: number,
 	return -1;
 }
 
-/** `quiet` damage (burning, a live strip, a ram) neither flashes the tank nor raises a hit event. */
-export function hurtTank(s: TanksState, j: number, dmg: number, by: number, quiet = false): void {
+/**
+ * A hit on tank `j` by tank `by` (−1: by nobody). Armour takes it first, then HP, then special
+ * supply. `quiet` damage (burning, a live strip, a ram) neither flashes the tank nor raises a hit
+ * event.
+ */
+export function hurtTank(s: TanksState, c: TanksConst, j: number, dmg: number, by: number, quiet = false): void {
 	const t = s.tanks[j]!;
 	if (!t.alive || t.shield > 0) return;
-	t.hp -= dmg * TIRES[t.tire]!.armor;
+	const from = s.tanks[by];
+	const dealt = from ? damageShare(from) : 1;
+	const hit = dmg * dealt * TIRES[t.tire]!.damageTaken;
+	const soaked = Math.min(t.armor, hit);
+	t.armor -= soaked;
+	t.armorWait = TUNE.ARMOR_REGEN_WAIT;
+	t.hp -= hit - soaked;
 	if (t.hp < 0) {
 		t.sp += t.hp;
 		t.hp = 0;
@@ -39,7 +60,18 @@ export function hurtTank(s: TanksState, j: number, dmg: number, by: number, quie
 		t.hurt = 8;
 		ev(s, 'hit', t.x, t.y, j);
 	}
-	if (t.hp > 0 || t.sp > 0) return;
+	if (t.hp <= 0 && t.sp <= 0) destroyTank(s, c, j, by);
+}
+
+/**
+ * Tank `j` is destroyed, by tank `by` (−1: by nobody). Its wreck leaves a reward — an enemy's by
+ * its grade — plus half the coins it carried and every piece of gear and every upgrade it had
+ * picked up, on the ground for whoever gets there first.
+ */
+export function destroyTank(s: TanksState, c: TanksConst, j: number, by: number): void {
+	const t = s.tanks[j]!;
+	const from = s.tanks[by];
+	t.hp = 0;
 	t.sp = 0;
 	t.alive = false;
 	t.carrying = false;
@@ -47,17 +79,88 @@ export function hurtTank(s: TanksState, j: number, dmg: number, by: number, quie
 	t.burstLeft = 0;
 	t.burn = 0;
 	t.air = 0;
-	if (t.lives > 0) {
+	if (c.config.players[j]!.sandbag) t.respawn = TUNE.RESPAWN_FRAMES;
+	else if (t.lives > 0) {
 		t.lives--;
-		t.respawn = RESPAWN_FRAMES;
+		t.respawn = TUNE.RESPAWN_FRAMES;
 	}
 	ev(s, 'boom', t.x, t.y, j);
-	const killer = s.tanks[by];
-	if (killer && by !== j) {
-		const loot = Math.floor(t.money / 2);
-		killer.kills++;
-		killer.money += KILL_REWARD + loot;
-		t.money -= loot;
+	if (from && by !== j) from.kills++;
+	const loot = Math.floor(t.money / 2);
+	t.money -= loot;
+	const grade = c.config.players[j]!.grade;
+	const reward = grade ? TUNE[`FOE${Math.max(1, Math.min(3, grade)) as 1 | 2 | 3}_REWARD`] : TUNE.KILL_REWARD;
+	dropLoot(s, c, j, reward + loot);
+}
+
+/** The items that hand back everything a tank picked up: weapons, the special weapon, tyres, upgrades. */
+function gearOf(t: TankState): number[] {
+	const items: number[] = [];
+	for (let w = 1; w < WEAPON_COUNT; w++) {
+		if (!(t.weapons & (1 << w))) continue;
+		if (w === Weapon.laserSword) items.push(...SWORD_PARTS.map(weaponItem));
+		else items.push(weaponItem(w));
+	}
+	if (t.special >= 0) items.push(weaponItem(t.special));
+	for (let k = 1; k < TIRE_COUNT; k++) if (t.tires & (1 << k)) items.push(tireItem(k));
+	const upgrades: readonly (readonly [number, number])[] = [
+		[Item.cannonUp, t.cannonLv],
+		[Item.hpUp, t.hpLv],
+		[Item.mpUp, t.mpLv],
+		[Item.regenUp, t.regenLv],
+		[Item.atkUp, t.atkLv],
+		[Item.armorUp, t.armorLv],
+	];
+	for (const [item, level] of upgrades) for (let n = 0; n < level; n++) items.push(item);
+	return items;
+}
+
+/** What a tank's hits do, as a share of its weapon's damage: its grade, attack upgrades, overdrive. */
+export function damageShare(t: TankState): number {
+	const boost = t.boost > 0 ? ITEMS[Item.power]!.amount : 1;
+	return t.power * (1 + t.atkLv * ITEMS[Item.atkUp]!.amount) * boost;
+}
+
+/**
+ * What a wreck leaves behind: `value` in coins, as few of them as it takes, the gear it had
+ * picked up, and sometimes a repair kit — one item to a free cell of open ground, starting where
+ * the tank stood. With no free cell left within `DROP_REACH`, the coins are lost and the gear
+ * replaces coins already lying there.
+ */
+function dropLoot(s: TanksState, c: TanksConst, j: number, value: number): void {
+	const t = s.tanks[j]!;
+	const items: number[] = [];
+	const heart = frameDraw(c.seed, s.tick, `tank:${j}`, 'wreck', (r) => r.chance(TUNE.DROP_HEART_CHANCE));
+	let coins = 0;
+	const worths = ITEMS.flatMap((def, item) => (def.money ? [[item, def.money] as const] : [])).sort(
+		(a, b) => b[1] - a[1]
+	);
+	for (const [item, worth] of worths) {
+		for (; value >= worth && coins < TUNE.DROP_COINS; value -= worth, coins++) items.push(item);
+	}
+	const gear = gearOf(t);
+	if (heart) gear.push(Item.heart);
+	const taken = new Set<number>();
+	const lay = (cell: number, item: number): void => {
+		const [x, y] = cellCenter(c, cell);
+		s.item[cell] = item;
+		taken.add(cell);
+		ev(s, 'drop', x, y, item);
+	};
+	const reach = DROP_CELLS.map(([dx, dy]) => cellAt(c, t.x + dx, t.y + dy)).filter((cell) => {
+		if (cell < 0 || !isGround(s.tile[cell]!)) return false;
+		const [x, y] = cellCenter(c, cell);
+		return !crossesWall(c, t.x, t.y, x, y);
+	});
+	for (const cell of reach) {
+		const from = items.length ? items : gear;
+		if (!from.length) return;
+		if (s.item[cell] === Item.none) lay(cell, from.shift()!);
+	}
+	// On ground still covered in loot, gear takes the place of the nearest coins rather than be lost.
+	for (const cell of reach) {
+		if (!gear.length) return;
+		if (!taken.has(cell) && ITEMS[s.item[cell]!]!.money > 0) lay(cell, gear.shift()!);
 	}
 }
 
@@ -91,7 +194,7 @@ export function hitTile(
 	s.hp[cell] = 0;
 	ev(s, 'break', x, y, tile);
 	const t = s.tanks[by];
-	if (tile === Tile.turret && t) t.money += TURRET_REWARD;
+	if (tile === Tile.turret && t) t.money += TUNE.TURRET_REWARD;
 	return true;
 }
 
@@ -124,7 +227,7 @@ export function blast(
 	for (let j = 0; j < s.tanks.length; j++) {
 		const t = s.tanks[j]!;
 		if (!t.alive || t.air > 0 || (j !== by && team >= 0 && teamOf(c, j) === team)) continue;
-		if ((t.x - x) ** 2 + (t.y - y) ** 2 < r * r) hurtTank(s, j, dmg, by);
+		if ((t.x - x) ** 2 + (t.y - y) ** 2 < r * r) hurtTank(s, c, j, dmg, by);
 	}
 	ev(s, 'blast', x, y, Math.round(r * 10));
 }
@@ -143,4 +246,7 @@ export function spend(s: TanksState, j: number, cost: number): boolean {
 	return true;
 }
 
-export const MAX_SP = BASE_SP * 2;
+/** The most special supply a tank can hold. */
+export function maxSp(): number {
+	return TUNE.BASE_SP * 2;
+}

@@ -18,7 +18,30 @@ export type LevelDef = {
 	/** `Wall` bits per cell. */
 	walls: number[];
 	foes: Foe[];
+	/** How the level plays in single player. Absent in a level saved before there were any. */
+	options?: Partial<LevelOptions>;
 };
+
+/** A drawn level's rules for single player — the editor's menu sets them. */
+export type LevelOptions = {
+	/** The enemies stand still and come back at their corner when destroyed: targets for trying weapons. */
+	sandbag: boolean;
+	/** The pause menu hands out any weapon, special weapon or tyre. */
+	armory: boolean;
+	/** Coins the player starts with. */
+	coins: number;
+};
+
+export const STARTING_COINS: readonly number[] = [0, 30, 100, 999];
+
+export function levelOptions(level: LevelDef): LevelOptions {
+	const o = level.options ?? {};
+	return {
+		sandbag: o.sandbag === true,
+		armory: o.armory === true,
+		coins: typeof o.coins === 'number' && Number.isFinite(o.coins) ? Math.max(0, Math.floor(o.coins)) : 0,
+	};
+}
 
 /** Sizes a level can be: small, medium, large. */
 export const LEVEL_SIZES: readonly (readonly [number, number])[] = [
@@ -74,6 +97,7 @@ export function blankLevel(id: string, name: string, [w, h]: readonly [number, n
 		items: new Array<string>(w * h).fill(''),
 		walls: new Array<number>(w * h).fill(0),
 		foes: FOE_PRESETS[0]!.foes.map((f) => ({ ...f })),
+		options: { sandbag: false, armory: false, coins: 0 },
 	};
 }
 

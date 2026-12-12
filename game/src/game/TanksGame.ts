@@ -4,54 +4,16 @@
 // from `random.ts`, the map from `mapgen.ts` and the seed, and CPU seats are driven from the
 // state by `ai.ts`, so replaying the same inputs from the same seed gives the same state on any
 // machine. Driving lives in `movement.ts`, weapons in `weapons.ts`, shared rules in `rules.ts`.
-import {
-	BASE_HP,
-	BASE_MP,
-	BASE_REGEN,
-	BASE_SP,
-	BRICK_HP,
-	BURN_DAMAGE,
-	BURN_FRAMES,
-	CART_DAMAGE,
-	CART_FARE,
-	CART_REACH,
-	CART_SPEED,
-	DUPLICATE_REFUND,
-	END_FRAMES,
-	FPS,
-	HEART_HEAL,
-	HP_UP,
-	LAVA_IGNITE_FRAMES,
-	MP_UP,
-	OVERTIME_DAMAGE,
-	OVERTIME_INTERVAL,
-	LIFE_HP_CUT,
-	READY_FRAMES,
-	RESPAWN_SHIELD,
-	REGEN_UP,
-	ROCK_HP,
-	STALL_RESTOCK,
-	SUPPLY_SP,
-	TREE_HP,
-	TURRET_DAMAGE,
-	TURRET_HP,
-	TURRET_RANGE,
-	TURRET_RELOAD,
-	TURRET_SHELL_SPEED,
-	TURRET_SWING,
-	TURRET_TRACK,
-	ZAP_DAMAGE,
-	ZAP_LIVE,
-	ZAP_PERIOD,
-	ZAP_WARN,
-} from './constants';
+import { FPS, TUNE } from './constants';
 import { cpuInput } from './ai';
-import { ITEMS, Item, SWORD_PARTS, TIRES, Tire, WEAPONS, WEAPON_COUNT, Weapon } from './items';
+import { ITEMS, Item, TIRE_COUNT, Tire, WEAPONS, WEAPON_COUNT, Weapon, isSpecial } from './items';
 import { levelMap } from './levels';
 import { generateMap } from './mapgen';
 import { ITEM_CHARS, getRecipe, type MapDef } from './maps';
 import { driveTank } from './movement';
-import { MAX_SP, ev, hurtTank, teamOf } from './rules';
+import { collect, loadSpecial, takes } from './pickups';
+import { ev, hurtTank, teamOf } from './rules';
+import { standingCell, stepShrink } from './shrink';
 import { DIR_X, DIR_Y, dirDelta, dirOf, wrapDir } from './tables';
 import {
 	BulletKind,
@@ -64,17 +26,11 @@ import {
 	type TanksConst,
 	type TanksState,
 } from './types';
-import { fireWeapon, stepBullet } from './weapons';
-import { cellAt, cellCenter, clearShot, isGround, owns, stallOffer } from './world';
+import { fireSpecial, fireWeapon, stepBullet } from './weapons';
+import { blockHp, cellAt, cellCenter, clearShot, isGround, stallOffer } from './world';
 
 /** Which corner each seat starts in: two players face each other across the diagonal. */
 const SPAWN_ORDER = [0, 3, 1, 2];
-const TILE_HP: Record<number, number> = {
-	[Tile.tree]: TREE_HP,
-	[Tile.brick]: BRICK_HP,
-	[Tile.rock]: ROCK_HP,
-	[Tile.turret]: TURRET_HP,
-};
 
 const TILE_CHARS: Record<string, number> = {
 	T: Tile.tree,
@@ -148,7 +104,7 @@ function zapPhases(map: MapDef): number[] {
 	let strips = 0;
 	for (let cell = 0; cell < zap.length; cell++) {
 		if (at(cell) !== '=' || zap[cell]! >= 0) continue;
-		const phase = (strips++ * 97) % ZAP_PERIOD;
+		const phase = (strips++ * 97) % TUNE.ZAP_PERIOD;
 		const queue = [cell];
 		zap[cell] = phase;
 		while (queue.length) {
@@ -168,9 +124,9 @@ function zapPhases(map: MapDef): number[] {
 export function zapState(c: TanksConst, cell: number, tick: number): number {
 	const phase = c.zap[cell]!;
 	if (phase < 0) return 0;
-	const at = (tick + phase) % ZAP_PERIOD;
-	if (at < ZAP_LIVE) return 2;
-	return at >= ZAP_PERIOD - ZAP_WARN ? 1 : 0;
+	const at = (tick + phase) % TUNE.ZAP_PERIOD;
+	if (at < TUNE.ZAP_LIVE) return 2;
+	return at >= TUNE.ZAP_PERIOD - TUNE.ZAP_WARN ? 1 : 0;
 }
 
 /** Follow each run of track from one station to the next. A line is a single path, never a fork. */
@@ -218,13 +174,14 @@ export function cartPos(c: TanksConst, line: readonly number[], at: number): [nu
 	return [x, y];
 }
 
-/** A fresh tank at seat `i`'s corner, hull on one of the eight headings, turret on the centre of the map. */
+/** A fresh tank at seat `i`'s corner, on the one of the eight headings nearest the centre of the map. */
 function newTank(c: TanksConst, i: number, lives: number, home: number): TankState {
 	const [x, y] = cellCenter(c, home);
-	const dir = dirOf(c.w / 2 - x, c.h / 2 - y);
-	const body = wrapDir(Math.round(dir / 32) * 32);
-	const weak = c.config.players[i]!.hp;
+	const body = wrapDir(Math.round(dirOf(c.w / 2 - x, c.h / 2 - y) / 32) * 32);
+	const setup = c.config.players[i]!;
+	const weak = setup.hp;
 	const hp = weak ?? maxHpFor(c);
+	const armor = setup.armor ?? TUNE.BASE_ARMOR;
 	return {
 		alive: true,
 		lives,
@@ -234,25 +191,38 @@ function newTank(c: TanksConst, i: number, lives: number, home: number): TankSta
 		home,
 		x,
 		y,
-		dir,
+		dir: body,
 		body,
 		hp,
 		maxHp: hp,
-		mp: BASE_MP,
-		maxMp: BASE_MP,
-		regen: BASE_REGEN,
-		sp: weak === undefined ? BASE_SP : 0,
+		armor,
+		maxArmor: armor,
+		armorWait: 0,
+		power: setup.power ?? 1,
+		boost: 0,
+		haste: 0,
+		mp: TUNE.BASE_MP,
+		maxMp: TUNE.BASE_MP,
+		regen: TUNE.BASE_REGEN,
+		sp: weak === undefined ? TUNE.BASE_SP : 0,
 		vx: 0,
 		vy: 0,
 		heat: 0,
 		burn: 0,
 		riding: false,
-		money: 0,
+		money: setup.money ?? 0,
 		kills: 0,
 		weapons: 1 << Weapon.cannon,
 		weapon: Weapon.cannon,
-		ammo: new Array<number>(WEAPON_COUNT).fill(0),
+		special: -1,
+		rounds: 0,
+		specialCd: 0,
 		cannonLv: 0,
+		hpLv: 0,
+		mpLv: 0,
+		regenLv: 0,
+		atkLv: 0,
+		armorLv: 0,
 		charge: 0,
 		tires: 1 << Tire.wheels,
 		tire: Tire.wheels,
@@ -262,6 +232,7 @@ function newTank(c: TanksConst, i: number, lives: number, home: number): TankSta
 		burstTimer: 0,
 		carrying: false,
 		beamLen: 0,
+		pillar: 0,
 		flaming: false,
 		swing: 0,
 		swingWith: Weapon.cannon,
@@ -276,6 +247,7 @@ function newTank(c: TanksConst, i: number, lives: number, home: number): TankSta
 		lx: 0,
 		ly: 0,
 		prevFire: false,
+		prevSpecial: false,
 		prevSwap: false,
 		prevDash: false,
 		prevGear: false,
@@ -289,7 +261,7 @@ export function livesOf(c: TanksConst): number {
 }
 
 function maxHpFor(c: TanksConst): number {
-	return BASE_HP - LIFE_HP_CUT * (livesOf(c) - 1);
+	return TUNE.BASE_HP - TUNE.LIFE_HP_CUT * (livesOf(c) - 1);
 }
 
 export function buildState(c: TanksConst): TanksState {
@@ -308,7 +280,7 @@ export function buildState(c: TanksConst): TanksState {
 			else if (ch >= '1' && ch <= '4') continue;
 			else if (ch !== '.' && ITEM_CHARS[ch] === undefined)
 				throw new Error(`map "${map.id}" has an unknown cell "${ch}"`);
-			hp[cell] = TILE_HP[tile[cell]!] ?? 0;
+			hp[cell] = blockHp(tile[cell]!);
 			item[cell] = map.items?.[cell] ?? ITEM_CHARS[ch] ?? Item.none;
 		}
 	}
@@ -335,7 +307,7 @@ export function buildState(c: TanksConst): TanksState {
 	return {
 		tick: 0,
 		phase: Phase.ready,
-		phaseTimer: READY_FRAMES,
+		phaseTimer: TUNE.READY_FRAMES,
 		tile,
 		hp,
 		item,
@@ -349,7 +321,7 @@ export function buildState(c: TanksConst): TanksState {
 		bullets: [],
 		carts: c.lines.map(() => ({ at: 0, dir: 0, rider: -1, hit: 0 })),
 		nextId: 1,
-		overtime: false,
+		shrinking: false,
 		winner: -1,
 		events: [],
 	};
@@ -394,8 +366,9 @@ function stepFrame(s: TanksState, c: TanksConst, inputs: readonly TankInput[]): 
 		else if (t.reserve) deploy(s, c, i);
 	}
 	const frame = s.tanks.map((t, i) => {
-		if (!t.alive) return IDLE_INPUT;
-		return c.config.players[i]!.cpu ? cpuInput(s, c, i) : (inputs[i] ?? IDLE_INPUT);
+		const p = c.config.players[i]!;
+		if (!t.alive || p.sandbag) return IDLE_INPUT;
+		return p.cpu ? cpuInput(s, c, i) : (inputs[i] ?? IDLE_INPUT);
 	});
 	for (let i = 0; i < s.tanks.length; i++) if (s.tanks[i]!.alive) stepTank(s, c, i, frame[i]!);
 	for (const cell of c.stalls) if (s.cd[cell]! > 0) s.cd[cell]!--;
@@ -408,7 +381,7 @@ function stepFrame(s: TanksState, c: TanksConst, inputs: readonly TankInput[]): 
 	s.bullets = kept.concat(s.bullets);
 
 	if (s.phase === Phase.play) {
-		stepOvertime(s, c);
+		stepShrink(s, c);
 		checkWinner(s, c);
 	} else if (--s.phaseTimer <= 0) {
 		s.phase = Phase.over;
@@ -417,25 +390,21 @@ function stepFrame(s: TanksState, c: TanksConst, inputs: readonly TankInput[]): 
 	s.tick++;
 }
 
-function stepOvertime(s: TanksState, c: TanksConst): void {
-	const limit = c.config.timeLimitSec * FPS;
-	const played = s.tick - READY_FRAMES;
-	if (limit <= 0 || played < limit) return;
-	if (!s.overtime) {
-		s.overtime = true;
-		ev(s, 'overtime');
-	}
-	if ((played - limit) % OVERTIME_INTERVAL !== 0) return;
-	for (let j = 0; j < s.tanks.length; j++) hurtTank(s, j, OVERTIME_DAMAGE, -1);
-}
-
-/** Back at its corner with the starting kit; what it earned (kills, money) it keeps. */
+/**
+ * Back at its corner with the starting kit; what it earned (kills, money) it keeps. With no
+ * ground left to stand on it stays down for good.
+ */
 function respawn(s: TanksState, c: TanksConst, i: number): void {
 	const old = s.tanks[i]!;
-	const t = newTank(c, i, old.lives, old.home);
+	const home = standingCell(s, c, old.home);
+	if (home < 0) {
+		old.lives = 0;
+		return;
+	}
+	const t = newTank(c, i, old.lives, home);
 	t.kills = old.kills;
 	t.money = old.money;
-	t.shield = RESPAWN_SHIELD;
+	t.shield = TUNE.RESPAWN_SHIELD;
 	t.ai.think = 0;
 	s.tanks[i] = t;
 	ev(s, 'respawn', t.x, t.y, i);
@@ -454,8 +423,9 @@ function deploy(s: TanksState, c: TanksConst, i: number): void {
 	if (fallen < (c.config.players[i]!.after ?? 0)) return;
 	let home = s.tanks[i]!.home;
 	let clear = -1;
-	for (const corner of c.corners) {
-		if (corner === undefined) continue;
+	for (const given of c.corners) {
+		const corner = given === undefined ? -1 : standingCell(s, c, given);
+		if (corner < 0) continue;
 		const [x, y] = cellCenter(c, corner);
 		let nearest = Infinity;
 		for (const o of s.tanks) if (o.alive) nearest = Math.min(nearest, (o.x - x) ** 2 + (o.y - y) ** 2);
@@ -464,8 +434,9 @@ function deploy(s: TanksState, c: TanksConst, i: number): void {
 			home = corner;
 		}
 	}
+	if (clear < 0) return;
 	const t = newTank(c, i, 0, home);
-	t.shield = RESPAWN_SHIELD;
+	t.shield = TUNE.RESPAWN_SHIELD;
 	s.tanks[i] = t;
 	ev(s, 'respawn', t.x, t.y, i);
 }
@@ -480,7 +451,7 @@ function checkWinner(s: TanksState, c: TanksConst): void {
 		team = mine;
 	}
 	s.phase = Phase.ended;
-	s.phaseTimer = END_FRAMES;
+	s.phaseTimer = TUNE.END_FRAMES;
 	s.winner = team;
 }
 
@@ -493,23 +464,31 @@ function stepTank(s: TanksState, c: TanksConst, i: number, inp: TankInput): void
 	if (t.stun > 0) t.stun--;
 	if (t.dashCd > 0) t.dashCd--;
 	if (t.shield > 0) t.shield--;
+	if (t.specialCd > 0) t.specialCd--;
+	if (t.boost > 0) t.boost--;
+	if (t.haste > 0) t.haste--;
+	if (t.armorWait > 0) t.armorWait--;
+	else t.armor = Math.min(t.maxArmor, t.armor + TUNE.ARMOR_REGEN);
 	t.beamLen = 0;
+	t.pillar = 0;
 	t.flaming = false;
 
+	if (c.config.armory) armory(t, inp);
 	if (inp.swap && !t.prevSwap) cycleWeapon(t);
 	t.prevSwap = inp.swap;
 	if (inp.weaponPick >= 0 && inp.weaponPick < WEAPON_COUNT && t.weapons & (1 << inp.weaponPick))
 		t.weapon = inp.weaponPick;
 
-	if (inp.aim >= 0) t.dir = wrapDir(inp.aim);
-	else if (inp.turn) t.dir = wrapDir(t.dir + Math.sign(inp.turn) * TURRET_SWING);
-
 	// A tank on the cart is carried: it can still aim and shoot, but not steer or pick things up.
 	if (!t.riding) driveTank(s, c, i, inp);
+	// With nothing aiming it, the turret faces the way the hull does.
+	t.dir = inp.aim >= 0 ? wrapDir(inp.aim) : t.body;
 	fireWeapon(s, c, i, inp.fire);
 	t.prevFire = inp.fire;
+	fireSpecial(s, c, i, inp.special);
 	if (!t.alive || t.riding || t.air > 0) return;
-	touchCell(s, c, i);
+	// A sandbag would sit on the coins its own wreck left in its corner.
+	if (!c.config.players[i]!.sandbag) touchCell(s, c, i);
 	if (t.alive) stepGround(s, c, i);
 }
 
@@ -522,18 +501,29 @@ function stepGround(s: TanksState, c: TanksConst, i: number): void {
 	const cell = cellAt(c, t.x, t.y);
 	const tile = s.tile[cell];
 	if (tile === Tile.lava) {
-		if (t.heat < LAVA_IGNITE_FRAMES) t.heat++;
-		else t.burn = BURN_FRAMES;
+		if (t.heat < TUNE.LAVA_IGNITE_FRAMES) t.heat++;
+		else t.burn = TUNE.BURN_FRAMES;
 	} else if (t.heat > 0) t.heat--;
 	if (tile === Tile.water) t.burn = 0;
 	if (tile === Tile.zap && zapState(c, cell, s.tick) === 2) {
 		if (s.tick % 15 === 0) ev(s, 'zap', t.x, t.y);
-		hurtTank(s, i, ZAP_DAMAGE, -1, s.tick % 15 !== 0);
+		hurtTank(s, c, i, TUNE.ZAP_DAMAGE, -1, s.tick % 15 !== 0);
 	}
 	if (t.burn <= 0 || !t.alive) return;
 	t.burn--;
 	if (t.burn % 20 === 0) ev(s, 'burn', t.x, t.y);
-	hurtTank(s, i, BURN_DAMAGE, -1, true);
+	hurtTank(s, c, i, TUNE.BURN_DAMAGE, -1, true);
+}
+
+/** The armory hands out whatever is picked: a weapon, a full special weapon, a tyre. */
+function armory(t: TankState, inp: TankInput): void {
+	const w = inp.weaponPick;
+	if (w >= 0 && w < WEAPON_COUNT) {
+		if (!isSpecial(w)) t.weapons |= 1 << w;
+		else if (t.special !== w) loadSpecial(t, w);
+		else t.rounds = WEAPONS[w]!.ammo;
+	}
+	if (inp.tirePick >= 0 && inp.tirePick < TIRE_COUNT) t.tires |= 1 << inp.tirePick;
 }
 
 function cycleWeapon(t: TankState): void {
@@ -555,7 +545,7 @@ function stepTurrets(s: TanksState, c: TanksConst): void {
 		if (s.cd[cell]! > 0) s.cd[cell]!--;
 		const [x, y] = cellCenter(c, cell);
 		let target = -1;
-		let best = TURRET_RANGE * TURRET_RANGE;
+		let best = TUNE.TURRET_RANGE * TUNE.TURRET_RANGE;
 		s.tanks.forEach((t, j) => {
 			if (!t.alive || t.air > 0) return;
 			const d = (t.x - x) ** 2 + (t.y - y) ** 2;
@@ -567,7 +557,7 @@ function stepTurrets(s: TanksState, c: TanksConst): void {
 		const t = s.tanks[target];
 		if (!t) continue;
 		const delta = dirDelta(s.aim[cell]!, dirOf(t.x - x, t.y - y));
-		s.aim[cell] = wrapDir(s.aim[cell]! + Math.max(-TURRET_TRACK, Math.min(TURRET_TRACK, delta)));
+		s.aim[cell] = wrapDir(s.aim[cell]! + Math.max(-TUNE.TURRET_TRACK, Math.min(TUNE.TURRET_TRACK, delta)));
 		if (s.cd[cell]! > 0 || Math.abs(delta) > 6) continue;
 		const dir = s.aim[cell]!;
 		s.bullets.push({
@@ -577,16 +567,16 @@ function stepTurrets(s: TanksState, c: TanksConst): void {
 			team: -1,
 			x: x + DIR_X[dir]! * 0.6,
 			y: y + DIR_Y[dir]! * 0.6,
-			vx: DIR_X[dir]! * TURRET_SHELL_SPEED,
-			vy: DIR_Y[dir]! * TURRET_SHELL_SPEED,
-			life: Math.ceil(TURRET_RANGE / TURRET_SHELL_SPEED),
+			vx: DIR_X[dir]! * TUNE.TURRET_SHELL_SPEED,
+			vy: DIR_Y[dir]! * TUNE.TURRET_SHELL_SPEED,
+			life: Math.ceil(TUNE.TURRET_RANGE / TUNE.TURRET_SHELL_SPEED),
 			weapon: Weapon.cannon,
-			damage: TURRET_DAMAGE,
+			damage: TUNE.TURRET_DAMAGE,
 			bounce: 0,
 			dir,
 			pierce: 0,
 		});
-		s.cd[cell] = TURRET_RELOAD;
+		s.cd[cell] = TUNE.TURRET_RELOAD;
 		ev(s, 'turret', x, y, dir);
 	}
 }
@@ -600,69 +590,26 @@ function touchCell(s: TanksState, c: TanksConst, i: number): void {
 	const item = s.item[cell]!;
 	const entered = cell !== t.cell;
 	t.cell = cell;
-	if (item !== Item.none && isGround(tile)) {
+	if (item !== Item.none && isGround(tile) && takes(c, i, item)) {
 		s.item[cell] = Item.none;
 		collect(s, c, t, item);
 		ev(s, 'pickup', t.x, t.y, item);
 	} else if (!entered) return;
-	else if (tile === Tile.stall) buy(s, c, t, cell);
+	else if (tile === Tile.stall) buy(s, c, i, cell);
 	else if (tile === Tile.station) enterStation(s, c, i, cell);
 	else if (tile === Tile.teleport) warp(s, c, t, cell);
 }
 
-/** A stall's door only lets in a tank that can pay, so arriving inside is the sale. */
-function buy(s: TanksState, c: TanksConst, t: TankState, cell: number): void {
+/** A stall's door only lets in a tank that can pay, so arriving inside is the sale. An enemy of a stage never buys. */
+function buy(s: TanksState, c: TanksConst, i: number, cell: number): void {
+	const t = s.tanks[i]!;
+	if (c.config.players[i]!.grade) return;
 	const item = stallOffer(s, t, cell);
 	if (item <= 0) return;
 	t.money -= ITEMS[item]!.price;
 	collect(s, c, t, item);
-	s.cd[cell] = STALL_RESTOCK;
+	s.cd[cell] = TUNE.STALL_RESTOCK;
 	ev(s, 'buy', t.x, t.y, item);
-}
-
-function collect(s: TanksState, c: TanksConst, t: TankState, item: number): void {
-	const def = ITEMS[item]!;
-	if (owns(t, item)) {
-		t.money += DUPLICATE_REFUND;
-		return;
-	}
-	if (def.money) t.money += def.money;
-	else if (def.weapon !== undefined) {
-		t.weapons |= 1 << def.weapon;
-		t.weapon = def.weapon;
-		t.ammo[def.weapon] = WEAPONS[def.weapon]!.ammo;
-		forgeSword(s, t);
-	} else if (item === Item.cannonUp) {
-		t.cannonLv++;
-		t.charge = 0;
-	} else if (def.tire !== undefined) {
-		t.tires |= 1 << def.tire;
-		// Never swap onto a tyre that would sink where the tank stands.
-		const onWater = s.tile[cellAt(c, t.x, t.y)] === Tile.water;
-		if (!onWater || TIRES[def.tire]!.water) {
-			t.tire = def.tire;
-			t.dashT = 0;
-		}
-	} else if (item === Item.heart) t.hp = Math.min(t.maxHp, t.hp + HEART_HEAL);
-	else if (item === Item.battery) t.mp = t.maxMp;
-	else if (item === Item.supply) t.sp = Math.min(MAX_SP, t.sp + SUPPLY_SP);
-	else if (item === Item.regenUp) t.regen += REGEN_UP;
-	else if (item === Item.mpUp) {
-		t.maxMp += MP_UP;
-		t.mp += MP_UP;
-	} else if (item === Item.hpUp) {
-		t.maxHp += HP_UP;
-		t.hp += HP_UP;
-	}
-}
-
-/** The axe, the hammer and the drill axe, all owned, become the laser sword. */
-function forgeSword(s: TanksState, t: TankState): void {
-	if (!SWORD_PARTS.every((w) => t.weapons & (1 << w))) return;
-	for (const w of SWORD_PARTS) t.weapons &= ~(1 << w);
-	t.weapons |= 1 << Weapon.laserSword;
-	t.weapon = Weapon.laserSword;
-	ev(s, 'fuse', t.x, t.y, Weapon.laserSword);
 }
 
 function warp(s: TanksState, c: TanksConst, t: TankState, cell: number): void {
@@ -695,11 +642,11 @@ function enterStation(s: TanksState, c: TanksConst, i: number, cell: number): vo
 function board(s: TanksState, k: number, i: number): void {
 	const t = s.tanks[i]!;
 	const cart = s.carts[k]!;
-	if (t.money < CART_FARE) {
+	if (t.money < TUNE.CART_FARE) {
 		ev(s, 'deny', t.x, t.y);
 		return;
 	}
-	t.money -= CART_FARE;
+	t.money -= TUNE.CART_FARE;
 	t.riding = true;
 	t.vx = 0;
 	t.vy = 0;
@@ -716,7 +663,7 @@ function stepCarts(s: TanksState, c: TanksConst): void {
 		if (cart.dir === 0) return;
 		if (cart.rider >= 0 && !s.tanks[cart.rider]!.alive) cart.rider = -1;
 		const last = line.length - 1;
-		cart.at = Math.max(0, Math.min(last, cart.at + cart.dir * CART_SPEED));
+		cart.at = Math.max(0, Math.min(last, cart.at + cart.dir * TUNE.CART_SPEED));
 		const [x, y] = cartPos(c, line, cart.at);
 		const rider = s.tanks[cart.rider];
 		if (rider) {
@@ -725,11 +672,11 @@ function stepCarts(s: TanksState, c: TanksConst): void {
 		}
 		s.tanks.forEach((t, j) => {
 			if (!t.alive || t.air > 0 || j === cart.rider || cart.hit & (1 << j)) return;
-			if (Math.abs(t.x - x) >= CART_REACH || Math.abs(t.y - y) >= CART_REACH) return;
+			if (Math.abs(t.x - x) >= TUNE.CART_REACH || Math.abs(t.y - y) >= TUNE.CART_REACH) return;
 			// A tank on a platform is beside the track, not on it.
 			if (s.tile[cellAt(c, t.x, t.y)] === Tile.station) return;
 			cart.hit |= 1 << j;
-			hurtTank(s, j, CART_DAMAGE, cart.rider);
+			hurtTank(s, c, j, TUNE.CART_DAMAGE, cart.rider);
 		});
 
 		if (cart.at !== 0 && cart.at !== last) return;
