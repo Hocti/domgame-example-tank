@@ -1,6 +1,6 @@
 // The rules every other part of the simulation leans on: events, teams, damage to tanks and to
 // the grid, and blasts.
-import { BOSS_HIT_R, FRAGILE_R, TANK_HIT_R, TUNE } from './constants';
+import { BOSS_HALF, BOSS_HIT_R, FRAGILE_R, ROBOT_HALF, ROBOT_HIT_R, TANK_HALF, TANK_HIT_R, TUNE } from './constants';
 import {
 	ITEMS,
 	Item,
@@ -108,9 +108,23 @@ export function isBoss(c: TanksConst, i: number): boolean {
 	return i >= 0 && c.config.players[i]!.boss === true;
 }
 
-/** How much farther out than an ordinary tank's the hit circle of tank `j` reaches: the boss's bulk. */
+export function isRobot(c: TanksConst, i: number): boolean {
+	return i >= 0 && c.config.players[i]!.robot === true;
+}
+
+/** Half the side of tank `i`'s hull, in tiles. */
+export function hullHalf(c: TanksConst, i: number): number {
+	return isRobot(c, i) ? ROBOT_HALF : isBoss(c, i) ? BOSS_HALF : TANK_HALF;
+}
+
+/** The radius of tank `i` as a shot sees it. */
+export function hitRadius(c: TanksConst, i: number): number {
+	return isRobot(c, i) ? ROBOT_HIT_R : isBoss(c, i) ? BOSS_HIT_R : TANK_HIT_R;
+}
+
+/** How much farther out than an ordinary tank's the hit circle of tank `j` reaches: a boss's bulk. */
 export function bulk(c: TanksConst, j: number): number {
-	return isBoss(c, j) ? BOSS_HIT_R - TANK_HIT_R : 0;
+	return hitRadius(c, j) - TANK_HIT_R;
 }
 
 /**
@@ -334,7 +348,7 @@ export function hitTile(
 
 /**
  * Everything within `r` of (x, y): blocks and turrets take the blow, and so does every tank but
- * the owner's allies — the owner itself is never spared, unless it is the boss.
+ * the owner's allies — the owner itself too, unless it is a boss or `spareOwner` says so.
  */
 export function blast(
 	s: TanksState,
@@ -344,7 +358,8 @@ export function blast(
 	r: number,
 	dmg: number,
 	tileDmg: readonly [number, number, number],
-	by: number
+	by: number,
+	spareOwner = false
 ): void {
 	const team = teamOf(c, by);
 	const reach = Math.ceil(r);
@@ -362,7 +377,7 @@ export function blast(
 	for (let j = 0; j < s.tanks.length; j++) {
 		const t = s.tanks[j]!;
 		if (!t.alive || t.air > 0 || (j !== by && team >= 0 && teamOf(c, j) === team)) continue;
-		if (j === by && isBoss(c, j)) continue;
+		if (j === by && (spareOwner || isBoss(c, j))) continue;
 		if ((t.x - x) ** 2 + (t.y - y) ** 2 < (r + bulk(c, j)) ** 2) hurtTank(s, c, j, dmg, by, false, [x, y]);
 	}
 	ev(s, 'blast', x, y, Math.round(r * 10));

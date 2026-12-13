@@ -113,7 +113,7 @@ describe('every control is reachable on a pad', () => {
 	});
 
 	it('stage select: the campaign, locked stages included, and the drawn levels', async () => {
-		await expectNoIslands(await show('main', 'app-campaign'), 12);
+		await expectNoIslands(await show('main', 'app-campaign'), 13);
 		newLevel();
 		await expectNoIslands(await show('main', 'app-campaign', { tab: 1 }), 5);
 	});

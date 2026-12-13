@@ -56,9 +56,10 @@ describe('difficulty', () => {
 				expect(p.power).toBeCloseTo(normal[i]!.power! * k, 9);
 			});
 		}
-		const bosses = campaignConfig(STAGES.length - 1, { money: 0 }, 'easy').players.filter((p) => p.boss);
+		const three = STAGES.findIndex((stage) => stage.bosses === 3);
+		const bosses = campaignConfig(three, { money: 0 }, 'easy').players.filter((p) => p.boss);
 		for (const p of bosses)
-			expect([p.hp, p.power]).toEqual([TUNE.BOSS_HP * TUNE.EASY_POWER, TUNE.BOSS_POWER * TUNE.EASY_POWER]);
+			expect([p.hp, p.power]).toEqual([TUNE.BOSS_GROUP_HP * TUNE.EASY_POWER, TUNE.BOSS_POWER * TUNE.EASY_POWER]);
 		expect(levelConfig({ ...blankLevel('l', 'l') }, 'hard').difficulty).toBe('hard');
 	});
 

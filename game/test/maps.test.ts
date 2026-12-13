@@ -97,11 +97,12 @@ describe('campaign', () => {
 		expect(turrets[turrets.length - 1]).toBe(Math.max(...turrets));
 	});
 
-	it('ends with the bosses: one alone, then three at once', () => {
-		expect(STAGES.slice(-2).map((stage) => [stage.bosses, stage.foes.length])).toEqual([
-			[1, 0],
-			[3, 0],
+	it('ends with the bosses: one alone, then three at once, then the giant robot', () => {
+		expect(STAGES.slice(-3).map((stage) => [stage.bosses, stage.foes.length, stage.robot ?? false])).toEqual([
+			[1, 0, false],
+			[3, 0, false],
+			[1, 0, true],
 		]);
-		expect(STAGES.slice(0, -2).every((stage) => !stage.bosses)).toBe(true);
+		expect(STAGES.slice(0, -3).every((stage) => !stage.bosses)).toBe(true);
 	});
 });

@@ -10,7 +10,7 @@ export const CPU_NAMES: readonly string[] = [t2('CPU · Easy'), t2('CPU · Norma
 /** What a seat is called on the HUD and the result screen. */
 export function seatLabel(config: MatchConfig, i: number): string {
 	const p = config.players[i]!;
-	if (p.boss) return t('Boss');
+	if (p.boss && p.cpu) return t('Boss');
 	if (p.cpu) return t('CPU {{n}}', { n: i + 1 });
 	return config.solo ? t('You') : t('Player {{n}}', { n: i + 1 });
 }
@@ -39,7 +39,7 @@ export function seatName(controllerIndex: number): string {
 /** The short tag drawn over a tank on the field: which player it is, or that nobody is driving it. */
 export function seatTag(config: MatchConfig, i: number): string {
 	const p = config.players[i]!;
-	return p.boss ? t('BOSS') : p.cpu ? t('CPU') : t('P{{n}}', { n: i + 1 });
+	return p.boss && p.cpu ? t('BOSS') : p.cpu ? t('CPU') : t('P{{n}}', { n: i + 1 });
 }
 
 /** `icon` names a picture of `assets/icons/`. */

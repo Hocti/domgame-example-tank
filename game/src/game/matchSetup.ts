@@ -39,13 +39,16 @@ export function enemyStrength(difficulty: Difficulty): number {
 	return difficulty === 'easy' ? TUNE.EASY_POWER : difficulty === 'hard' ? TUNE.HARD_POWER : 1;
 }
 
-/** The human on the solo seat, with what the stage before left them. */
-function soloSeat(start: StageStart): PlayerSetup {
+/**
+ * The human on the solo seat, with what the stage before left them — or, with `asBoss` (F1 held
+ * as the stage starts, or the stage held down on a touch screen), a boss of their own: `HERO_HP`
+ * and `HERO_ARMOR`, no money, no kit, driven through `boss.ts`.
+ */
+function soloSeat(start: StageStart, asBoss = false): PlayerSetup {
+	const seat = { controllerIndex: SOLO_CONTROLLER, cpu: 0, team: 0, color: 0 };
+	if (asBoss) return { ...seat, hp: TUNE.HERO_HP, armor: TUNE.HERO_ARMOR, power: TUNE.BOSS_POWER, boss: true };
 	return {
-		controllerIndex: SOLO_CONTROLLER,
-		cpu: 0,
-		team: 0,
-		color: 0,
+		...seat,
 		...(start.money ? { money: start.money } : {}),
 		...(start.kit ? { kit: start.kit } : {}),
 	};
@@ -56,9 +59,15 @@ function soloSeat(start: StageStart): PlayerSetup {
  * as tough as their grade. Sandbags are only the enemies there from the start: one that never
  * stays down would hold every reinforcement back.
  */
-function soloPlayers(foes: readonly Foe[], start: StageStart, strength: number, sandbag = false): PlayerSetup[] {
+function soloPlayers(
+	foes: readonly Foe[],
+	start: StageStart,
+	strength: number,
+	sandbag = false,
+	asBoss = false
+): PlayerSetup[] {
 	return [
-		soloSeat(start),
+		soloSeat(start, asBoss),
 		...(sandbag ? foes.filter((f) => !f.after) : foes).map((f, k) => {
 			const grade = foeGrade(f.level);
 			return {
@@ -77,34 +86,44 @@ function soloPlayers(foes: readonly Foe[], start: StageStart, strength: number, 
 	];
 }
 
-/** One human on the solo seat against `count` bosses, which have no armour to grow back: their plating is `BOSS_FRONT_TAKEN`. */
-function bossPlayers(count: number, start: StageStart, strength: number): PlayerSetup[] {
+/**
+ * One human on the solo seat against `count` bosses, which have no armour: their plating is
+ * `BOSS_FRONT_TAKEN`. Several at once have `BOSS_GROUP_HP` each; the giant robot `ROBOT_HP`.
+ */
+function bossPlayers(count: number, start: StageStart, strength: number, asBoss = false, robot = false): PlayerSetup[] {
 	return [
-		soloSeat(start),
+		soloSeat(start, asBoss),
 		...Array.from({ length: count }, (_, k): PlayerSetup => ({
 			controllerIndex: -1,
 			cpu: CPU_LEVEL_MAX,
 			team: 1,
 			color: 1 + (k % 3),
-			hp: TUNE.BOSS_HP * strength,
+			hp: (robot ? TUNE.ROBOT_HP : count > 1 ? TUNE.BOSS_GROUP_HP : TUNE.BOSS_HP) * strength,
 			armor: 0,
 			power: TUNE.BOSS_POWER * strength,
 			boss: true,
+			...(robot ? { robot } : {}),
 		})),
 	];
 }
 
-/** Stage `stage` of the campaign, the player starting with what the stage before was cleared with. */
+/**
+ * Stage `stage` of the campaign, the player starting with what the stage before was cleared with
+ * — or, `asBoss`, as a boss against the stage's own enemies.
+ */
 export function campaignConfig(
 	stage: number,
 	start: StageStart = { money: 0 },
-	difficulty: Difficulty = 'normal'
+	difficulty: Difficulty = 'normal',
+	asBoss = false
 ): MatchConfig {
 	const def = STAGES[stage]!;
 	const strength = enemyStrength(difficulty);
 	return {
 		mapId: def.mapId,
-		players: def.bosses ? bossPlayers(def.bosses, start, strength) : soloPlayers(def.foes, start, strength),
+		players: def.bosses
+			? bossPlayers(def.bosses, start, strength, asBoss, def.robot)
+			: soloPlayers(def.foes, start, strength, false, asBoss),
 		timeLimitSec: def.bosses ? TUNE.BOSS_TIME_LIMIT : TUNE.SOLO_TIME_LIMIT,
 		seed: randomSeed(),
 		stage,

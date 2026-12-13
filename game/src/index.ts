@@ -6,6 +6,7 @@ import { initGameI18n } from './i18n';
 import { initInput } from './input';
 import { startFrameLoop } from './clock';
 import { boot } from './app';
+import { listenForCheats } from './cheats';
 import { listenForTuningReload, loadTuning } from './tuning';
 import './components';
 import './screens';
@@ -16,6 +17,7 @@ export async function mountGame(container: HTMLDivElement): Promise<void> {
 	await loadAssets();
 	await loadTuning();
 	listenForTuningReload();
+	listenForCheats();
 	initInput();
 	const uim = UIMaster.create(container);
 	const cw = ControlWrap.getInstance();

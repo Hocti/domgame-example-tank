@@ -5,7 +5,7 @@ A grid-arena tank battler for 1–4 players, modelled on Bomberman and on the ow
 from a recipe and the match seed: clumps of trees, brick walls and rock (at most half the map), hazards (mud, electric strips,
 turrets, ice, lava, water, conveyors, rails), walled shops — and loot everywhere, about a fifth of
 it power-ups. Tanks break the terrain to reach each other and the loot inside it, and the last
-tank rolling wins. Published as a web build at <https://tank2004.vercel.app>. The game's name on screen
+tank rolling wins. Published as a web build on Cloudflare R2 at <https://pub-c4fc89a0a637475aa083d39dacfab991.r2.dev/index.html>. The game's name on screen
 is **Tank!** — one tank, an exclamation mark (owner, 2026-12-13; `package.json`'s `game.title`); the
 id everywhere else (`GAME_ID`, folders, storage keys) stays `tanks`.
 
@@ -60,7 +60,8 @@ Run it: `pnpm shell -F shell-web -Game tanks` (web), `pnpm play steam -G tanks` 
 | `maps.ts` | the map legend, the `RECIPES` (arena styles), the campaign's `STAGES`, the enemy line-ups (`Foe`, `FOE_PRESETS`) and what each grade of enemy is worth (`foeGrade`) |
 | `levels.ts` | a drawn level (`LevelDef`): painting, resizing, scattering loot, and `levelMap` — the level as a match reads it |
 | `items.ts` | weapons, tyres, items: what each one is (icon, name, help, kind). Their numbers come from the CSVs |
-| `boss.ts` | the bosses of the last two stages: their attacks (`BossMove`), their wind-ups, their bulk (crushing, trampling, keeping off each other) |
+| `boss.ts` | the bosses of stages 8–10: their attacks (`BossMove`), their wind-ups, their bulk (crushing, trampling, keeping off each other); the player's own boss (`hero`) |
+| `robot.ts` | the giant robot of stage 10: its moves (punch, sweep, stomp, rain, swipe), its fists in flight |
 | `constants.ts` | FPS, the collision sizes, and `TUNE` — the numbers of `objects.csv` |
 | `tuning.ts` | reads and checks the four CSVs, puts their numbers in play, `tuningFingerprint()` |
 | `ai.ts` | the CPU driver — runs inside the simulation, from state only |
@@ -124,6 +125,7 @@ Rules a change here must keep — they are what lets this match run online throu
 | Money cannon | A held weapon (`kind` `money`): each shot costs `MONEY_SHOT_COST` coins and hits for ⌊coins carried ÷ `MONEY_DAMAGE_DIV`⌋, counted before paying; with too few coins it does not fire. **Only a shop sells it** (`SHOP_ONLY`, price 100): never on the ground, never in a wreck, and nobody picks one up (`takes`) | `fireMoney` |
 | Hit stop | A loud hit of at least `HIT_STOP_MIN` (HP + armour) freezes the tank `HIT_STOP_FRAMES` (`TankState.stop`: no driving, no firing, its buttons read again afterwards; the renderer shakes it), then knocks it `KNOCK_PER_DAMAGE` tiles a point (at most `KNOCK_MAX`) away from where the blow came from — a shell's flight, a blast's centre, else the attacker — through the recoil push `kx` / `ky` | `hurtTank`'s `hitStop`, `stepTank` |
 | Auto-aim | `TankInput.auto` (Settings › Controls › Auto-aim, this machine's human seats): with nothing aiming (`aim` −1) the turret stays on the enemy with the least HP within `AUTO_AIM_RANGE` that a shell could reach in a straight line (`clearShot`), the nearer of two equally hurt — firing or not, so it never swings back to the hull between shots (owner, 2026-12-13); none, and it faces the hull's way | `autoAim` |
+| Mortar | Lands between `MORTAR_MIN_RANGE` (3) and its reach (`life`, 6) along the turret: on the enemy nearest that line within a blast of it; with none, on the first block or turret the line crosses; with neither, at full reach. Its blast never hurts the tank that fired it (owner, 2026-12-13). A ricochet never hits its owner either, bounced back or not | `mortarRange`, `burst` |
 | C4 and bombs | C4: fire plants a charge at the tank's cell; with `C4_PER_TANK` down, the next press sets them all off, wherever the tank is (no energy). A charge whose owner is destroyed is taken away. Bombs: short cooldown, `BOMBS_PER_TANK` ticking at once | `trigger`, `detonate` |
 | Shooting things down | A bomb on the ground, a rocket of the pod and a homing missile in flight (the boss's too) go off on their next step when another tank's attack reaches them: a shell or a thrown rock passing within `FRAGILE_R` (it is spent), a beam, flame or rail crossing them, a blow, the spiked shockwave. A blast also sets off its owner's own bombs beside it, so bombs chain | `rules.ts`'s `shootDown` |
 | Aiming line | This machine's human tanks draw a thin line out of the barrel to a sight on what the weapon in hand would hit: red an enemy, yellow a block or wall, white open ground at the end of its reach (a mortar: where it lands). None for a bomb or C4 | `aimMark`, `render.ts`'s `drawAim` |
@@ -166,9 +168,10 @@ CPUs go for a crown before anything else (`ai.ts`'s `itemValue`).
 
 ## The bosses
 
-Stages 8 and 9, the last two (`Stage.bosses`): the player against tanks **three cells across**
-(`PlayerSetup.boss`, `BOSS_HALF`) — stage 8 one, in the middle of the `arena` recipe; stage 9
-three, on the 25 × 25 `colosseum`, one in each corner the player does not start in (`bossHome`).
+Stages 8–10, the last three (`Stage.bosses`): the player against tanks **three cells across**
+(`PlayerSetup.boss`, `BOSS_HALF`) — stage 8 one of `BOSS_HP` (2000), in the middle of the `arena`
+recipe; stage 9 three of `BOSS_GROUP_HP` (1000) each, on the 25 × 25 `colosseum`, one in each
+corner the player does not start in (`bossHome`) — and stage 10 the giant robot (below).
 Each is a `TankState` like any other, so shells, blasts, blows and auto-aim find it through the
 usual rules (`rules.ts`'s `bulk` is how much farther out its hit circle reaches) — but `boss.ts`
 drives it, not `TankInput`, and what it is doing is its entry of `TanksState.bosses`
@@ -179,17 +182,17 @@ slim bar per boss, edged in its hull's colour; the camera holds the player and t
 
 | Thing | Rule | Where |
 |---|---|---|
-| Plating and weak point | A hit takes `BOSS_FRONT_TAKEN` of its damage, unless it comes from within `BOSS_REAR_ARC` headings of straight behind the hull: then `BOSS_REAR_TAKEN`, a `weak` event, a larger orange number and a flash of the core drawn at its back. Where a shell lands is what counts; for a blast, its centre; for anything else, where the attacker stands. Never frozen or knocked by a hit | `hurtTank`, `fromBehind` |
+| Plating and weak point | No armour. A hit takes `BOSS_FRONT_TAKEN` (1×, owner 2026-12-13) of its damage, unless it comes from within `BOSS_REAR_ARC` headings of straight behind the hull: then `BOSS_REAR_TAKEN`, a `weak` event, a larger orange number and a flash of the core drawn at its back. Where a shell lands is what counts; for a blast, its centre; for anything else, where the attacker stands. Never frozen or knocked by a hit | `hurtTank`, `fromBehind` |
 | Slow | Hull `BOSS_HULL_TURN` and turret `BOSS_AIM_TURN` headings a frame, both under 1: a tank on wheels circling it up close outruns both. 20% faster than at first, its damage (`BOSS_POWER`) 40% higher and its landing (`BOSS_SLAM_DAMAGE`) doubled (owner, 2026-12-13) | `approach`, `turns` |
 | Bulk | Flattens every tree, wall, rock and turret under it (what they hid stays); stopped only by the arena's edge, steel, water, a stall. A tank under it is hurt every frame and pushed out. Its own blasts do not hurt it | `crush`, `trample`, `blocked` |
 | Between attacks | Drives at the player until `KEEP_OFF` away; the main gun fires a charged cannon shell when the turret is lined up, but not at a tank nearer than `GUN_NEAR`. After `BOSS_IDLE_FRAMES` (half that under `BOSS_RAGE_HP`) it picks an attack from the seed, weighted by where the player stands, never the same twice running | `idle`, `gun`, `pickMove` |
 | Broadside | The burst (`weapons.csv`) from five guns on **both** flanks: for a player at its side | `broadside` |
 | Rockets | Three homing missiles | `rockets` |
 | Lasers | Three lines appear one after another, each fixed on where the player is then; a rail fires along each in the same order | `lasers`, `lasersFired` |
-| Bombs | Dropped behind it, where its weak point is: for a player behind it | `bombs` |
+| Bombs | Thrown out of its back onto the ground behind it, where its weak point is: for a player behind it. Each arcs through the air `BOSS_BOMB_FLIGHT` frames (`BulletKind.lob`, nothing can shoot it down yet) and only then ticks. Its own blasts never hurt a boss | `bombs`, `stepBullet` |
 | Jump | Crouches, leaps to where the player stood (out of reach in the air), lands as a blast `BOSS_SLAM_RADIUS` wide | `jump` |
 | Charge | Spikes out while the hull lines up, then straight ahead over everything; ramming the edge leaves it stuck `BOSS_CHARGE_STUCK` frames, back turned | `charge`, `charging` |
-| Pillar of light | Only under `BOSS_PILLAR_HP` of its HP and after three other attacks: the longest wind-up (`BOSS_PILLAR_WINDUP`), the turret fixed for its last part, then the aurora `BOSS_PILLAR_HALF` wide, sweeping `BOSS_PILLAR_TURN` a frame | `pillar` |
+| Pillar of light | Only under `BOSS_PILLAR_HP` of its HP and after three other attacks: the longest wind-up (`BOSS_PILLAR_WINDUP`), the turret fixed for its last part, then the aurora `BOSS_PILLAR_HALF` wide, sweeping `BOSS_PILLAR_TURN` a frame. **The sweep picks left or right on its first turn and never turns the other way** (`BossState.spin`; owner, 2026-12-13): a target that gets past it leaves it standing | `pillar` |
 
 **Every attack shows itself first** (`windupOf`, `render.ts`'s `drawBossSigns`): the sectors the
 side guns cover, the laser lines, the landing circle, the lane of the charge, light gathering at
@@ -197,6 +200,51 @@ the main gun. A new attack needs its sign before it needs its damage. All its nu
 `BOSS_*` rows of `objects.csv`; its weapons' own numbers are their rows of `weapons.csv`, scaled by
 `BOSS_POWER`. The stage has no time limit unless `BOSS_TIME_LIMIT` says so. The camera holds the
 player and the boss both.
+
+## The giant robot (stage 10)
+
+`robot.ts`, on the 25 × 21 `foundry` (`Stage.robot`, `PlayerSetup.robot`): **five cells across**
+(`ROBOT_HALF`, `hullHalf` / `hitRadius` in `rules.ts`), `ROBOT_HP` (3000), the bosses' plating, weak
+point (its back, where the reactor glows), damage share, bulk and rage. Its hull is its body, its
+turret its head. Every number is a `ROBOT_*` row of `objects.csv`. Between moves it walks at the
+player and fires a shell from each eye when the head is lined up. Each move shows itself first
+(`render.ts`'s `drawRobotSign`):
+
+| Move | What happens | Its sign |
+|---|---|---|
+| Punch | An arm draws back while its lane follows the target, then holds; the fist flies `ROBOT_FIST_RANGE`, smashing every block, and flies home. Each leg hurts a tank once. In a rage both fists go, `ROBOT_FIST_GAP` apart | the lane |
+| Sweep | The eyes glow; the arc (`ROBOT_SWEEP_ARC` either side of the target) is fixed and the eye beam crosses it end to end, the way drawn from the seed | the arc, its starting edge |
+| Stomp | Three rings of shock spread out, each with three openings (`ROBOT_WAVE_OPENING`): a tank in an opening, or in the air, is passed by | the next ring's openings, pale wedges |
+| Rain | Marks appear one by one — the first on the target, the rest round it — and a missile lands on each `ROBOT_RAIN_DELAY` later. It keeps walking | each mark filling |
+| Swipe | Only for a tank close in front: an arm sweeps that ground, tanks and blocks alike | the sector |
+
+Its state is its `BossState`: `fists` in flight, the rain's `marks`, the stomp's `hits` (and its
+openings in `aims`). A player cannot be the robot.
+
+## The player as a boss (F1, or a held stage)
+
+A cheat (owner, 2026-12-13): **hold F1 while picking a campaign stage, or hold the stage down for
+5 s** (a touch screen has no F1; `src/cheats.ts`'s `playAsBoss` and `bossHold`, a red bar fills
+from the second second) and the player's seat is a boss (`campaignConfig`'s `asBoss`: `HERO_HP`
+500, `HERO_ARMOR` 100 that grows back like a tank's, `BOSS_POWER`, no coins or kit) against the
+stage as it is — on stages 8–10, boss against boss. It takes hits as every boss does: 1× from the
+front, `BOSS_REAR_TAKEN` on its back. **A stage cleared as a boss leads to the next one as a boss**
+(the result panel's Next stage). It starts a cell in from its own corner. It is the same tank and
+the same moves as the CPU's boss (`boss.ts`'s `hero`, `isHero`), driven by its `TankInput`:
+
+| Input | Does | Where |
+|---|---|---|
+| Stick | Turns the hull at `HERO_HULL_TURN`, drives at `HERO_SPEED` once it nearly faces that way; not during lasers, the jump or the pillar | `drive` |
+| Aim / auto-aim | Turns the turret at `HERO_AIM_TURN` | `hero` |
+| Swap, or a tapped icon on its HUD card (`weaponPick`) | Steps through / picks its armaments (`HERO_ARMS`): main gun, broadside, rockets, lasers, bombs, jump. It picks up no other weapon | `hero` |
+| Fire | The armament picked: the main gun's charged shell every `BOSS_GUN_RELOAD`, or that attack with its wind-up. Lasers lock along the turret; the jump leaps `HERO_JUMP_RANGE` tiles along the aim (nearer if that landing is blocked), then waits `HERO_JUMP_COOLDOWN` | `hero`, `mainGun`, `landing` |
+| Dash | The charge, straight ahead after `HERO_CHARGE_WINDUP` (the stick may still bring the hull round); `HERO_CHARGE_COOLDOWN` | `charge`, `chargeWindup` |
+| Special | The pillar of light along the aim; `HERO_PILLAR_COOLDOWN` | `pillar` |
+
+It never runs `stepTank`, so it picks up nothing (coins stay under it) and buys nothing (a stall stops
+its hull); it flattens every block it drives into, as every boss does. After an attack it stands only
+`HERO_RECOVER` frames. The HUD gives it a card of its own (`GameScreen.renderHeroCard`); a stage cleared
+as a boss opens the next one but records no coins or gear (`recordClear` without a tank).
 
 ## The balance files
 
@@ -409,11 +457,14 @@ online room, a password on a room, spectating, joining a match in progress.
 
 ## Verifying a change
 
-**When a task is finished, deploy it to Vercel** (owner, 2026-12-12) — the live build is how the
-owner plays it. First bump `game/package.json`'s `version`: the title screen shows it, and it is
-how the owner tells which build is live. In `apps/shell-web`:
-`GAME=tanks npx vite build --outDir <dir>`, then
-`vercel deploy <dir>/ --prod --project tank2004` → <https://tank2004.vercel.app>.
+**When a task is finished, publish it to Cloudflare R2** (owner, 2026-12-13: the frontend is no
+longer deployed to Vercel) — the live build is how the owner plays it. First bump
+`game/package.json`'s `version`: the title screen shows it, and it is how the owner tells which
+build is live. From the framework root:
+`GAME=tanks pnpm exec turbo run build --filter=shell-web`, then
+`node apps/shell-web/scripts/r2-upload.mjs tank-web` → <https://pub-c4fc89a0a637475aa083d39dacfab991.r2.dev/index.html>
+(→ [../../docs/agent/dev-build.md](../../docs/agent/dev-build.md)). Old files stay in the bucket;
+nothing names them once `index.html` is replaced.
 
 `pnpm --filter tanks typecheck` and `pnpm --filter tanks test`, then play it: campaign stage 1 to
 a win, stage 8 (the boss) through each of its attacks, a four-tank versus match joined from two controllers, pause and resume from both a keyboard and a pad — and once with

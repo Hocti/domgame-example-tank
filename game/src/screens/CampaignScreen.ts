@@ -7,6 +7,7 @@ import { t, t2 } from '../i18n';
 import { icon } from '../icons';
 import { nav } from '../app';
 import { STAGES, getRecipe } from '../game/maps';
+import { bossHold, playAsBoss } from '../cheats';
 import { campaignConfig, levelConfig } from '../game/matchSetup';
 import { myLevels } from '../store/levels';
 import { settings } from '../store/settings';
@@ -20,6 +21,8 @@ export class CampaignScreen extends AnimScreen {
 	static readonly tag = 'app-campaign';
 	static suspendOnExit = false;
 	tab = 0;
+	/** A stage has been started: the tap that ends a long hold must not start it again. */
+	private started = false;
 
 	captureInput(ip: Input): boolean {
 		if (NO(ip)) {
@@ -50,28 +53,55 @@ export class CampaignScreen extends AnimScreen {
 		nav.toCampaign(next);
 	}
 
+	/** Stage `i`, as a boss when F1 is down or `asBoss` says so (the stage was held down). */
+	private play(i: number, asBoss: boolean): void {
+		if (this.started) return;
+		this.started = true;
+		nav.toGame(campaignConfig(i, stageStart(i), settings.get().difficulty, asBoss || playAsBoss()), {
+			kind: 'campaign',
+		});
+	}
+
 	private renderStages() {
 		const cleared = settings.get().campaign.cleared;
 		return STAGES.map((stage, i) => {
 			const map = getRecipe(stage.mapId);
+			const hold = bossHold(() => {
+				if (i <= cleared) this.play(i, true);
+			});
 			return html`<app-btn
 				name=${`stage-${i}`}
+				class="relative block touch-none select-none [-webkit-touch-callout:none]"
 				?lock=${i > cleared}
 				lockhelp=${t2('Beat the stage before it first.')}
 				help=${
-					(stage.bosses ?? 0) > 1
-						? t2('Three bosses at once, one from each corner. Do not let them pin you down between them.')
-						: stage.bosses
+					stage.robot
+						? t2(
+								'The giant robot: five cells across. Its fists fly and come back, its eyes sweep, its stomps send out rings — stand in an opening. Its back is its weak point.'
+							)
+						: (stage.bosses ?? 0) > 1
 							? t2(
-									'The boss, alone: three cells across and slow to turn. Its plating shrugs off most of a hit — get behind it.'
+									'Three bosses at once, one from each corner. Do not let them pin you down between them.'
 								)
-							: t2(
-									'Destroy every enemy tank inside two minutes. The coins you finish with go with you to the next stage.'
-								)
+							: stage.bosses
+								? t2(
+										'The boss, alone: three cells across and slow to turn. Its back is its weak point — get behind it.'
+									)
+								: t2(
+										'Destroy every enemy tank inside two minutes. The coins you finish with go with you to the next stage.'
+									)
 				}
-				@callback=${() =>
-					nav.toGame(campaignConfig(i, stageStart(i), settings.get().difficulty), { kind: 'campaign' })}
+				.onContext=${() => undefined}
+				@pointerdown=${hold.down}
+				@pointerup=${hold.up}
+				@pointerleave=${hold.up}
+				@pointercancel=${hold.up}
+				@callback=${() => this.play(i, false)}
 			>
+				<span
+					class="boss-hold pointer-events-none absolute inset-x-3 bottom-1 h-1 origin-left rounded bg-red-500"
+					style="transform:scaleX(0)"
+				></span>
 				<span class="flex w-[38rem] items-center justify-between gap-6">
 					<span>${t('Stage {{n}}', { n: i + 1 })}</span>
 					<span class="flex-1 text-left opacity-80">${t(map.name)} · ${map.w}×${map.h}</span>

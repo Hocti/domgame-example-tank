@@ -5,6 +5,90 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## 2026-12-13 (15) — boss rebalance, player boss reworked, long-press boss on touch, stage 10 giant robot; R2
+
+**Done** (tests 585 → 629; rules in AGENTS.md › The bosses, › The giant robot, › The player as a boss):
+
+- **Boss**: `BOSS_HP` 2000, front 1×, weak point (back) 5×, no armour.
+- **Player as boss**: 500 HP + 100 armour (grows back). Dash = charge straight ahead (5 s cooldown);
+  the jump is now one of the armaments (fire), still on its 10 s cooldown.
+- **Touch**: hold a stage 5 s → it starts as a boss (a red bar fills). The HUD card's armament icons
+  can be tapped (touch has no swap button).
+- **A stage cleared as a boss leads to the next one as a boss.**
+- **Stage 10: the giant robot** on the 25 × 21 `foundry` — five cells across, 3000 HP. Rocket fists
+  (out and back; both in a rage), eye-beam sweep, stomp with three shock rings that have openings,
+  missile rain, close-range swipe; eye shells between moves. Every move is drawn on the ground first.
+- zh-Hant catalog complete (445 / 445). Version 0.14.0.
+- **Hosting moved to Cloudflare R2**, bucket `tank-web`:
+  <https://pub-c4fc89a0a637475aa083d39dacfab991.r2.dev/index.html>. Vercel is no longer used for the frontend.
+
+**Verified**: typecheck, 629 tests. Headless Chrome against a production build: stage select with
+10 stages; stage 10 with every robot move forced in turn (lane + fist hit, sweep arc + beam, rings with
+openings, rain marks, swipe); phone size with touch — stage 1 held 5 s (bar filling at 3 s) started as
+a boss with 500 HP / 100 armour, the jump icon tapped picked the jump, the stage won → Next stage was
+stage 2 as a boss again.
+
+**Not verified**: the robot's balance played by hand (3000 HP, its damage); the player boss's charge by
+eye; the hold on a real phone (iOS long-press callout is suppressed by CSS only).
+
+**Decisions the owner did not spell out** — change them in the named place:
+
+- "boss 2000hp" is stage 8's boss (`BOSS_HP`). Stage 9's three stay at `BOSS_GROUP_HP` 1000 each — now
+  much weaker than before, as the front no longer cuts hits to a quarter.
+- The player boss takes hits by the same plating rules (front 1×, back 5×).
+- The jump as an armament keeps its 10 s cooldown (`HERO_JUMP_COOLDOWN`) and leaps along the aim.
+- The charge wind-up for the player is 15 frames (`HERO_CHARGE_WINDUP`), the CPU boss's stays 55.
+- The hold works with a mouse too; 5 s (`BOSS_HOLD_MS` in `src/cheats.ts`).
+- The robot cannot be played as; on stage 10 a player boss fights the robot.
+- `ONLINE_GAME_ID` stays v6: versus and the wire format are unchanged.
+
+**Next.** The owner plays stage 10 and tunes the `ROBOT_*` rows; stage 9's `BOSS_GROUP_HP` with front
+hits now at 1×.
+
+## 2026-12-13 (14) — F1: play as the boss; stage 9 bosses 1000 HP; mortar auto-range; thrown boss bombs; one-way pillar
+
+**Done** (tests 573 → 585; rules in AGENTS.md › The player as a boss (F1), › The bosses, › Mortar row):
+
+- **Hold F1 while picking a campaign stage: the player is a boss** against the stage as it is.
+  Stick drives (tank-steered), swap steps through its own armaments (main gun, broadside, rockets,
+  lasers, bombs), dash is the jump (10 s cooldown), special is the pillar of light (15 s). Picks
+  nothing up, cannot enter a shop, flattens blocks it drives into. Own HUD card with cooldowns.
+- **Stage 9**: each of the three bosses has 1000 HP (`BOSS_GROUP_HP`). Stage 8 stays 1500.
+- **Boss bombs are thrown**: each arcs out of its back for `BOSS_BOMB_FLIGHT` frames, then ticks.
+  Its own blasts never hurt it (already so; now tested for the thrown ones).
+- **The pillar's sweep picks left or right once** and never reverses — the CPU's and the player's.
+- **Mortar**: lands 3–6 tiles out on the enemy nearest its line, else the first block, else at 6;
+  never hurts the tank that fired it. `weapons.csv` mortar `life` 4.5 → 6 (now its farthest landing).
+- zh-Hant catalog complete (441 / 441).
+
+**Verified**: typecheck, 585 tests. Headless Chrome against a production build, real F1 held while
+clicking the stage: stage 2 as the boss (card, driving through bricks with coins left lying, broadside
+wind-up, a bomb in mid-air, jump, the pillar), stage 9 plain (three bosses, 1000 HP each) and stage 9 as
+the boss against three bosses, pillar firing.
+
+**Not verified**: the feel and balance of the boss as a player (enemy CPUs sit at its back and chip
+it); F1 in Electron and on a pad-only setup (F1 needs a keyboard); touch (no swap button, so a touch
+player keeps the main gun). **Not committed, not deployed.** `weapons.csv` already held uncommitted
+number changes of the owner's (cannon+1, beam, flame, aurora) — left as they were.
+
+**Decisions the owner did not spell out** — change them in the named place:
+
+- "反彈彈" read as: the ricochet must not hurt its owner either. It already could not; a test now
+  holds it. The mortar is the one that changed.
+- The player boss has the CPU boss's HP, damage and plating (`BOSS_HP`, `BOSS_POWER`), no difficulty
+  scaling. Faster than the CPU's: `HERO_*` rows of `objects.csv`.
+- "行過時自動攻擊障礙物" = the boss's bulk flattening what it drives into (`crush`), not a gun.
+- The spiked charge is not one of its armaments (not in the list asked for); it could be added to
+  `HERO_ARMS`.
+- The jump lands 5 tiles the way the stick points (the hull's way with no stick), nearer when blocked.
+- The pillar on 15 s cooldown; after any attack the player's boss stands 12 frames, not 45.
+- Its bombs still go behind it, as the CPU boss's do.
+- A pillar that has picked its way **holds** when the target is on the other side; it does not go the
+  long way round.
+- A stage cleared as a boss opens the next but records no coins or gear.
+
+**Next.** The owner plays the F1 boss on a few stages and tunes the `HERO_*` rows; then entry (13)'s list.
+
 ## 2026-12-13 (13) — the owner's tuning list: stage 9, difficulty, carried gear, new dashes, power-ups
 
 **Done** (tests 526 → 573; rules in AGENTS.md › The rules in one table, › The bosses):

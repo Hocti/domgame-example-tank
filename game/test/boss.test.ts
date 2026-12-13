@@ -39,10 +39,10 @@ function play(game: TanksGame, move: number, frames: number): Ev[] {
 	return events;
 }
 
-describe('the last stage', () => {
-	const last = STAGES.length - 1;
+describe('the stage of three bosses', () => {
+	const last = STAGES.findIndex((stage) => stage.bosses === 3);
 
-	it('is three bosses on a 25 × 25 arena, one in each corner the player does not start in', () => {
+	it('is three bosses of BOSS_GROUP_HP on a 25 × 25 arena, one in each corner the player does not start in', () => {
 		const game = new TanksGame({ ...campaignConfig(last), seed: 'three' });
 		const { fullState: s, fullConst: c } = game;
 		expect([c.w, c.h]).toEqual([25, 25]);
@@ -55,7 +55,7 @@ describe('the last stage', () => {
 			[23.5, 1.5],
 			[23.5, 23.5],
 		]);
-		for (const b of s.bosses) expect(s.tanks[b.tank]!.maxHp).toBe(TUNE.BOSS_HP);
+		for (const b of s.bosses) expect(s.tanks[b.tank]!.maxHp).toBe(TUNE.BOSS_GROUP_HP);
 	});
 
 	it('plays the same from the same seed; the bosses never drive into each other, and do not all strike at once', () => {
@@ -287,11 +287,15 @@ describe("the boss's attacks", () => {
 		expect(health(me)).toBe(FULL - WEAPONS[Weapon.rail]!.damage);
 	});
 
-	it('drops its bombs behind itself, and is not hurt by them', () => {
+	it('throws its bombs behind itself — each in the air before it ticks — and is not hurt by them', () => {
 		const { game, s, me, it } = fight();
 		place(it, MID[0], MID[1], RIGHT);
 		place(me, 14.5, 5.5);
-		play(game, BossMove.bombs, TUNE.BOSS_BOMB_GAP * TUNE.BOSS_BOMBS);
+		play(game, BossMove.bombs, TUNE.BOSS_BOMB_GAP + 1);
+		const first = s.bullets.find((k) => k.kind === BulletKind.lob)!;
+		expect(first.x).toBeGreaterThan(it.x - BOSS_HALF);
+		expect(s.bullets.some((k) => k.kind === BulletKind.bomb)).toBe(false);
+		run(game, TUNE.BOSS_BOMB_GAP * (TUNE.BOSS_BOMBS - 1) + TUNE.BOSS_BOMB_FLIGHT);
 		const bombs = s.bullets.filter((k) => k.kind === BulletKind.bomb);
 		expect(bombs).toHaveLength(TUNE.BOSS_BOMBS);
 		for (const bomb of bombs) expect(bomb.x).toBeLessThan(it.x - BOSS_HALF);

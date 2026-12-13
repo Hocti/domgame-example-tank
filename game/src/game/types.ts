@@ -107,6 +107,8 @@ export type PlayerSetup = {
 	 * the middle of the arena; several take the corners the player does not.
 	 */
 	boss?: boolean;
+	/** With `boss`: the giant robot of stage 10 — five cells across, driven by `robot.ts`. */
+	robot?: boolean;
 	/** What it starts with in hand instead of the starting kit: the gear carried over from the stage before. */
 	kit?: Kit;
 	/**
@@ -297,6 +299,8 @@ export const BulletKind = {
 	charged: 6,
 	/** The fully charged cannon's giant shell: it breaks through what it hits. */
 	giant: 7,
+	/** A bomb a boss has thrown, in the air: where it lands it becomes a ticking `bomb`. */
+	lob: 8,
 } as const;
 
 export type Bullet = {
@@ -370,6 +374,8 @@ export type EvKind =
 	| 'lock'
 	/** A hit on the boss's weak point, tank `n`. */
 	| 'weak'
+	/** The player's boss now fires `HERO_ARMS[n]`. */
+	| 'arm'
 	| 'end';
 
 /** Something that happened this frame, for sound and particles. Never read by the simulation. */
@@ -406,6 +412,33 @@ export type BossState = {
 	aims: number[];
 	/** Whether the charge under way has rammed the edge of the arena. */
 	rammed: boolean;
+	/** The player's boss: which of `HERO_ARMS` fire uses. */
+	arm: number;
+	/** The player's boss: frames until its jump may be used again. */
+	cool: number;
+	/** The robot's rocket fists in flight. */
+	fists: Fist[];
+	/** The robot's missile rain: a mark per missile as x, y and the frame of the move it appeared on. */
+	marks: number[];
+	/** The robot's stomp: per ring, which tanks it has hit (a bit per seat). Its openings are `aims`, three per ring. */
+	hits: number[];
+	/** The pillar's sweep: 0 until its first turn, then −1 or 1, the only way it turns from there. */
+	spin: number;
+};
+
+/** A fist the robot has launched: out along `dir` until `ROBOT_FIST_RANGE`, then home to its shoulder. */
+export type Fist = {
+	x: number;
+	y: number;
+	dir: number;
+	/** −1 the left arm's, 1 the right's. */
+	side: number;
+	/** Tiles flown out so far. */
+	out: number;
+	/** On its way home. */
+	back: boolean;
+	/** Tanks this leg of its flight has hit, a bit per seat. */
+	hit: number;
 };
 
 /**

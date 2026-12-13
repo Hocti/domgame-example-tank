@@ -6,7 +6,8 @@
 // machine. Driving lives in `movement.ts`, weapons in `weapons.ts`, shared rules in `rules.ts`.
 import { FPS, TUNE } from './constants';
 import { cpuInput } from './ai';
-import { bossHome, buildBosses, crush, stepBosses } from './boss';
+import { bossHome, buildBosses, crush, inside, stepBosses } from './boss';
+import { stepRobots } from './robot';
 import {
 	ITEMS,
 	Item,
@@ -325,10 +326,18 @@ export function buildState(c: TanksConst): TanksState {
 	c.stalls.forEach((cell, k) => (item[cell] = map.stalls[k] ?? Item.none));
 
 	let starters = 0;
-	const bosses = c.config.players.filter((p) => p.boss).length;
+	const bosses = c.config.players.filter((p) => p.boss && p.cpu).length;
 	const corners = SPAWN_ORDER.map((k) => c.corners[k]!);
 	let boss = 0;
 	const tanks = c.config.players.map((p, i) => {
+		if (p.boss && !p.cpu) {
+			const corner = c.corners[SPAWN_ORDER[starters++]!];
+			if (corner === undefined) throw new Error(`map "${map.id}" has no spawn for seat ${i}`);
+			const t = newTank(c, i, 0, inside(c, corner));
+			t.special = -1;
+			t.rounds = 0;
+			return t;
+		}
 		// A boss faces the first corner: the player's.
 		if (p.boss) {
 			const home = bossHome(c, boss++, bosses, corners);
@@ -376,7 +385,7 @@ export function buildState(c: TanksConst): TanksState {
 		winner: -1,
 		events: [],
 	};
-	for (const b of state.bosses) crush(state, c, tanks[b.tank]!, true);
+	for (const b of state.bosses) crush(state, c, b.tank, true);
 	return state;
 }
 
@@ -441,11 +450,12 @@ function stepFrame(s: TanksState, c: TanksConst, inputs: readonly TankInput[]): 
 	}
 	const frame = s.tanks.map((t, i) => {
 		const p = c.config.players[i]!;
-		if (!t.alive || p.sandbag || p.boss) return IDLE_INPUT;
+		if (!t.alive || p.sandbag || (p.boss && p.cpu)) return IDLE_INPUT;
 		return p.cpu ? cpuInput(s, c, i) : (inputs[i] ?? IDLE_INPUT);
 	});
 	for (let i = 0; i < s.tanks.length; i++) if (s.tanks[i]!.alive && !isBoss(c, i)) stepTank(s, c, i, frame[i]!);
-	stepBosses(s, c);
+	stepBosses(s, c, frame);
+	stepRobots(s, c);
 	for (const b of s.bosses) {
 		const boss = s.tanks[b.tank]!;
 		if (boss.alive && boss.air === 0) stepGround(s, c, b.tank);

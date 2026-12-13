@@ -17,8 +17,11 @@ export function stageStart(stage: number): StageStart {
 	return { money: stageCoins(stage), ...(kit ? { kit } : {}) };
 }
 
-/** Stage `stage` cleared by `tank`: the best coins kept, and the gear it finished with on, for the next stage. */
-export function recordClear(stage: number, tank: TankState): void {
+/**
+ * Stage `stage` cleared by `tank`: the best coins kept, and the gear it finished with on, for the
+ * next stage. Cleared as a boss (no `tank`), only the next stage opens: a boss has nothing to hand on.
+ */
+export function recordClear(stage: number, tank?: TankState): void {
 	const { cleared, carry, kits } = settings.get().campaign;
 	const coins = [...carry];
 	const gear = [...kits];
@@ -26,8 +29,10 @@ export function recordClear(stage: number, tank: TankState): void {
 		coins[k] ??= 0;
 		gear[k] ??= null;
 	}
-	coins[stage] = Math.max(coins[stage]!, tank.money);
-	gear[stage] = savedKit(tank);
+	if (tank) {
+		coins[stage] = Math.max(coins[stage]!, tank.money);
+		gear[stage] = savedKit(tank);
+	}
 	settings.set({ campaign: { cleared: Math.max(cleared, stage + 1), carry: coins, kits: gear } });
 }
 

@@ -6,6 +6,7 @@ import { t } from '../i18n';
 import { icon } from '../icons';
 import { nav } from '../app';
 import { STAGES } from '../game/maps';
+import { playAsBoss } from '../cheats';
 import { campaignConfig } from '../game/matchSetup';
 import { TIRES, WEAPONS } from '../game/items';
 import { seatCss } from '../game/palette';
@@ -34,7 +35,7 @@ export class ResultPanel extends AnimPanel {
 		const body = Math.max(this.config.players.length * 3.6, buttons * 3.9);
 		const lines = beaten && stage + 1 === STAGES.length ? 11 : 9;
 		this.style.cssText = `${PANEL_STYLE};padding:1.5rem;height:clamp(14rem,calc(100% - 3rem),${lines + body}rem);overflow:hidden`;
-		if (beaten) recordClear(stage, this.state.tanks[0]!);
+		if (beaten) recordClear(stage, this.config.players[0]!.boss ? undefined : this.state.tanks[0]!);
 		sfx(outcomeOf(this.config, this.state).good ? 'win' : 'lose');
 		super.connectedCallback();
 	}
@@ -45,9 +46,11 @@ export class ResultPanel extends AnimPanel {
 
 	private again = () => nav.toGame({ ...this.config, seed: randomSeed() });
 
+	/** A stage cleared as a boss leads to the next one as a boss too. */
 	private next = () => {
 		const stage = this.config.stage! + 1;
-		nav.toGame(campaignConfig(stage, stageStart(stage), settings.get().difficulty));
+		const asBoss = playAsBoss() || this.config.players[0]!.boss === true;
+		nav.toGame(campaignConfig(stage, stageStart(stage), settings.get().difficulty, asBoss));
 	};
 
 	private backLabel(): string {
@@ -58,7 +61,7 @@ export class ResultPanel extends AnimPanel {
 	/** The weapon in hand, the special weapon and the tyres a tank finished with; a reinforcement that never rolled out has none. */
 	private gear(i: number) {
 		const tank = this.state.tanks[i]!;
-		// The boss is its own arsenal.
+		// A boss is its own arsenal.
 		if (this.config.players[i]!.boss) return '';
 		if (tank.reserve) return html`<span class="text-white/40">—</span>`;
 		const weapon = WEAPONS[tank.weapon]!;

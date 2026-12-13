@@ -178,6 +178,8 @@ export const RECIPES: readonly Recipe[] = [
 	{ ...none, id: 'arena', name: t2('Proving Ground'), w: 17, h: 13, blocks: 0.3, mix: [4, 4, 2] },
 	// Three bosses from three corners: room to run between them, and cover none of them minds.
 	{ ...none, id: 'colosseum', name: t2('Colosseum'), w: 25, h: 25, blocks: 0.3, mix: [4, 4, 2] },
+	// The giant robot's: wide enough to run from its fists and round its back, walls it walks through.
+	{ ...none, id: 'foundry', name: t2('Foundry'), w: 25, h: 21, blocks: 0.28, mix: [1, 6, 3] },
 ];
 
 export function getRecipe(id: string): Recipe {
@@ -197,9 +199,10 @@ export type Foe = {
 
 /**
  * `bosses`: the stage is that many bosses instead of a line-up of `foes` — one alone in the middle
- * of the arena, several in the corners the player does not start in.
+ * of the arena, several in the corners the player does not start in. `robot`: the boss is the
+ * giant robot (`robot.ts`).
  */
-export type Stage = { mapId: string; foes: readonly Foe[]; bosses?: number };
+export type Stage = { mapId: string; foes: readonly Foe[]; bosses?: number; robot?: boolean };
 
 const foe = (level: number, hp: number, after = 0): Foe => ({ level, hp, after });
 
@@ -233,6 +236,7 @@ export const STAGES: readonly Stage[] = [
 	},
 	{ mapId: 'arena', foes: [], bosses: 1 },
 	{ mapId: 'colosseum', foes: [], bosses: 3 },
+	{ mapId: 'foundry', foes: [], bosses: 1, robot: true },
 ];
 
 /**

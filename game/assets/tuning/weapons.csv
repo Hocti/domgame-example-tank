@@ -1,29 +1,29 @@
-# Weapons. One row per weapon; the game reads this file at start and again on F5.
-# Times are frames (60 = one second). Distances are tiles. Speeds are tiles per frame. A blank cell is 0.
-# slot: attack = picked up into the weapon list (fired with fire, costs energy). special = goes in the special slot (own trigger, no energy, gone when ammo runs out).
-# ammo: rounds a special weapon comes with. cost: energy per shot (per frame for beam / flame / drill). cooldown: frames after a shot before the next.
-# damage: per hit to a tank or turret (per frame for held weapons). tree / brick / rock: per hit to that block (blocks have tree_hp etc. in objects.csv; 99 = one blow).
-# speed / life: shell speed and frames it flies (beam / flame / mortar: life is reach in tiles). accel: speed a shell gains per frame (a rocket).
-# shots / spread / pellets / parallel / jitter: a volley. shots fan out spread headings apart (256 = full turn); each shot is pellets shells, scattered by up to jitter headings; parallel puts shells side by side this far apart.
-# burst / burst_gap: shells (a special weapon: volleys per round) per press and frames between them. bounce: wall bounces. homing: headings turned per frame. splash: blast radius in tiles.
-# stun: frames the tank cannot drive after firing. recoil: tiles each volley pushes the tank backwards (each shot of a burst, each rocket; none under a twin shot, which pushes both ways).
-# money: the money cannon, sold in shops only. cost and damage are not read: a shot costs MONEY_SHOT_COST coins and does the coins carried ÷ MONEY_DAMAGE_DIV (objects.csv).
-# claw: out of the game for now (items.ts's HIDDEN_WEAPONS); its row stays so it can come back.
-# cannon+1 / cannon+2: the upgraded cannon's charged shots — one cannon upgrade gives both. charge = frames the trigger must be held; pierce = things the shell breaks through.
+# Weapons. One row per weapon; the game reads this file at start and again on F5.,,,,,,,,,,,,,,,,,,,,,,,,,,,
+# Times are frames (60 = one second). Distances are tiles. Speeds are tiles per frame. A blank cell is 0.,,,,,,,,,,,,,,,,,,,,,,,,,,,
+# slot: attack = picked up into the weapon list (fired with fire, costs energy). special = goes in the special slot (own trigger, no energy, gone when ammo runs out).,,,,,,,,,,,,,,,,,,,,,,,,
+# ammo: rounds a special weapon comes with. cost: energy per shot (per frame for beam / flame / drill). cooldown: frames after a shot before the next.,,,,,,,,,,,,,,,,,,,,,,,,,,,
+# damage: per hit to a tank or turret (per frame for held weapons). tree / brick / rock: per hit to that block (blocks have tree_hp etc. in objects.csv; 99 = one blow).,,,,,,,,,,,,,,,,,,,,,,,,,,,
+# speed / life: shell speed and frames it flies (beam / flame: life is reach in tiles; mortar: its farthest landing). accel: speed a shell gains per frame (a rocket).,,,,,,,,,,,,,,,,,,,,,,,,,,,
+# shots / spread / pellets / parallel / jitter: a volley. shots fan out spread headings apart (256 = full turn); each shot is pellets shells, scattered by up to jitter headings; parallel puts shells side by side this far apart.,,,,,,,,,,,,,,,,,,,,,,,,,,
+# burst / burst_gap: shells (a special weapon: volleys per round) per press and frames between them. bounce: wall bounces. homing: headings turned per frame. splash: blast radius in tiles.,,,,,,,,,,,,,,,,,,,,,,,,,,,
+# stun: frames the tank cannot drive after firing. recoil: tiles each volley pushes the tank backwards (each shot of a burst, each rocket; none under a twin shot, which pushes both ways).,,,,,,,,,,,,,,,,,,,,,,,,,
+# money: the money cannon, sold in shops only. cost and damage are not read: a shot costs MONEY_SHOT_COST coins and does the coins carried ÷ MONEY_DAMAGE_DIV (objects.csv).,,,,,,,,,,,,,,,,,,,,,,,,,,
+# claw: out of the game for now (items.ts's HIDDEN_WEAPONS); its row stays so it can come back.,,,,,,,,,,,,,,,,,,,,,,,,,,,
+# cannon+1 / cannon+2: the upgraded cannon's charged shots — one cannon upgrade gives both. charge = frames the trigger must be held; pierce = things the shell breaks through.,,,,,,,,,,,,,,,,,,,,,,,,,,,
 id,name,slot,ammo,cost,cooldown,damage,tree,brick,rock,speed,accel,life,shots,spread,pellets,parallel,jitter,burst,burst_gap,bounce,homing,splash,stun,recoil,charge,pierce,price
 cannon,Cannon,attack,,7.5,18,8,1,1,,0.24,,90,1,,1,,,1,,,,,,0.1,,,
-cannon+1,Cannon charged 1,attack,,15,,22,4,4,,0.28,,,,,,,,,,,,,,0.3,28,,
+cannon+1,Cannon charged 1,attack,,15,,20,4,4,,0.28,,,,,,,,,,,,,,0.3,28,,
 cannon+2,Cannon charged 2,attack,,33,,45,99,99,99,0.2,,,,,,,,,,,,,14,0.8,76,3,
 burst,Burst,attack,,22.5,95,6,1,1,,0.28,,90,1,,1,,,5,5,,,,,0.08,,,15
 gatling,Gatling,special,120,,5,2.6,0.3,0.3,,0.3,,32,1,,1,,9,1,,,,,,0.14,,,40
 ricochet,Ricochet,attack,,10.5,24,9,,,,0.24,,160,1,,1,,,1,,3,,,,0.1,,,15
 shotgun,Shotgun,attack,,15,34,4.5,1,1,,0.26,,24,3,14,3,,3,1,,,,,,0.35,,,18
-beam,Beam,attack,,0.75,,0.6,0.25,0.15,,,,7,1,,1,,,1,,,,,,,,,22
-flame,Flamethrower,attack,,0.825,,0.45,0.5,,,,,4.6,1,,1,,,1,,,,,,,,,20
+beam,Beam,attack,,0.75,,0.45,0.25,0.15,,,,7,1,,1,,,1,,,,,,,,,22
+flame,Flamethrower,attack,,0.825,,0.6,0.5,,,,,4.6,1,,1,,,1,,,,,,,,,20
 rail,Railgun,special,3,,60,45,99,99,,,,,1,,1,,,1,,,,,20,1,,,60
 missile,Homing missile,special,4,,40,20,3,3,,0.13,,150,1,,1,,,1,,,3,0.9,,0.15,,,35
 rockets,Rocket pod,special,3,,45,10,2,2,,0.04,0.012,70,1,,1,0.14,2,4,6,,,0.9,,0.1,,,20
-mortar,Mortar,attack,,22.5,60,22,99,99,,,,4.5,1,,1,,,1,,,,1.2,,0.25,,,25
+mortar,Mortar,attack,,22.5,60,22,99,99,,,,6,1,,1,,,1,,,,1.2,,0.25,,,25
 c4,C4,attack,,18,20,80,99,99,,,,,1,,1,,,1,,,,1.4,,,,,15
 bomb,Bomb,attack,,18,12,40,99,99,,,,,1,,1,,,1,,,,1.6,,,,,15
 axe,Axe,attack,,4.5,22,14,99,2,,,,,1,,1,,,1,,,,,,,,,8
@@ -31,6 +31,6 @@ hammer,Hammer,attack,,7.5,32,20,2,99,,,,,1,,1,,,1,,,,,,,,,8
 drillAxe,Drill axe,attack,,0.18,,0.7,0.35,0.35,0.5,,,,1,,1,,,1,,,,,,,,,12
 claw,Claw,attack,,6,28,12,,,,,,,1,,1,,,1,,,,,,,,,10
 nuke,Nuke shell,special,1,,60,60,99,99,99,0.12,,120,1,,1,,,1,,,,2.6,45,1.5,,,90
-aurora,Super aurora cannon,special,100,,,3,2,2,2,,,,1,,1,,,1,,,,,,,,,75
+aurora,Super aurora cannon,special,100,,,5,2,2,2,,,,1,,1,,,1,,,,,,,,,75
 laserSword,Laser sword,attack,,6,18,30,99,99,99,,,,1,,1,,,1,,,,,,,,,
 money,Money cannon,attack,,,30,,1,1,,0.26,,90,1,,1,,,1,,,,,,0.2,,,100

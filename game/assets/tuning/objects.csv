@@ -74,6 +74,7 @@ BOMB_FUSE_FRAMES,90,
 BOMBS_PER_TANK,4,Most bombs of one tank ticking at once
 C4_PER_TANK,1,Charges one tank can have down; with this many down, fire sets them all off
 MORTAR_FLIGHT,40,
+MORTAR_MIN_RANGE,3,Nearest tiles a mortar lands; it lands on the enemy (else the block) its line crosses between this and its reach (weapons.csv life)
 AURORA_DRAIN,0.5,Aurora rounds spent per frame the trigger is held
 MONEY_SHOT_COST,5,Coins one shot of the money cannon costs
 MONEY_DAMAGE_DIV,5,The money cannon hits for the coins carried (before paying) divided by this
@@ -114,12 +115,13 @@ SCORE_RESPAWN_FRAMES,180,Frames a destroyed tank is gone
 SCORE_RESTOCK_FRAMES,120,Frames between two power-ups appearing on empty ground
 SCORE_RESTOCK_SHARE,0.25,No power-up appears while this share of the open ground already holds something
 # the boss of the last stage: three cells across, alone against the player. Its weapons are rows of weapons.csv: burst (broadsides), missile, rail (lasers), bomb, aurora (pillar of light), cannon (main gun)
-BOSS_HP,1500,
+BOSS_HP,2000,
+BOSS_GROUP_HP,1000,HP of each boss when several come at once (the last stage)
 BOSS_POWER,0.84,Share of the usual damage every hit of the boss does — its weapons, its slam, its charge, its hull
 BOSS_REWARD,160,Coins its wreck leaves (a wreck turns into DROP_COINS coin items at most: four gems)
 BOSS_TIME_LIMIT,0,Seconds the boss stage lasts; 0 = no limit
-BOSS_FRONT_TAKEN,0.25,Share of a hit that gets through its plating
-BOSS_REAR_TAKEN,1.5,Share of a hit on its back — the weak point
+BOSS_FRONT_TAKEN,1,Share of a hit that gets through its plating (1 = all of it)
+BOSS_REAR_TAKEN,5,Share of a hit on its back — the weak point
 BOSS_REAR_ARC,40,Headings either side of straight behind the hull that count as its back (64 = a quarter turn)
 BOSS_SPEED,0.028,
 BOSS_HULL_TURN,0.48,Headings per frame the hull turns
@@ -137,6 +139,7 @@ BOSS_LASER_WINDUP,45,Frames from the last line appearing to the first laser
 BOSS_LASER_GAP,12,Frames between two lasers
 BOSS_BOMBS,4,Bombs it drops behind itself
 BOSS_BOMB_GAP,18,
+BOSS_BOMB_FLIGHT,26,Frames a bomb it throws is in the air before it lands and starts ticking
 BOSS_JUMP_WINDUP,40,Frames it crouches before the jump
 BOSS_JUMP_FRAMES,60,Frames in the air
 BOSS_SLAM_RADIUS,2.7,Tiles from its middle the landing hurts
@@ -152,3 +155,51 @@ BOSS_PILLAR_FRAMES,150,Frames the pillar lasts
 BOSS_PILLAR_HALF,0.8,Half the pillar's width in tiles
 BOSS_PILLAR_TURN,0.36,Headings per frame the turret sweeps while the pillar is firing
 BOSS_RECOVER,45,Frames it stands still after an attack
+# the player as the boss (hold F1 while starting a campaign stage, or hold the stage 5 s on a touch screen). Its plating and weak point are the BOSS_ rows
+HERO_HP,500,
+HERO_ARMOR,100,Armour on top of HP; grows back like a tank's (ARMOR_REGEN after ARMOR_REGEN_WAIT)
+HERO_SPEED,0.045,Tiles per frame
+HERO_HULL_TURN,1.6,Headings per frame the hull turns toward the stick
+HERO_AIM_TURN,2.4,Headings per frame the turret turns toward the aim
+HERO_JUMP_RANGE,5,Tiles the jump (one of its armaments) leaps along the aim; shorter when that landing is blocked
+HERO_JUMP_COOLDOWN,600,Frames between two jumps
+HERO_PILLAR_COOLDOWN,900,Frames between two pillars of light (the special weapon)
+HERO_CHARGE_WINDUP,15,Frames its spikes come out before the charge (dash); the CPU boss waits BOSS_CHARGE_WINDUP
+HERO_CHARGE_COOLDOWN,300,Frames between two charges
+HERO_RECOVER,12,Frames it stands after an attack (the CPU boss waits BOSS_RECOVER)
+# the giant robot of stage 10: five cells across, alone against the player, the BOSS_ rows for its plating, weak point (its back), damage share, bulk and rage. Its eye shells are cannon shells
+ROBOT_HP,3000,
+ROBOT_SPEED,0.022,Tiles per frame it walks
+ROBOT_TURN,0.55,Headings per frame its body turns
+ROBOT_HEAD_TURN,1.2,Headings per frame its head turns
+ROBOT_IDLE_FRAMES,80,Frames between two attacks (halved under BOSS_RAGE_HP)
+ROBOT_EYE_RELOAD,50,Frames between two pairs of eye shells (between attacks when the head is lined up)
+ROBOT_EYE_DAMAGE,14,Per eye shell
+ROBOT_PUNCH_WINDUP,40,Frames an arm draws back before its fist flies; under rage both fists fly
+ROBOT_FIST_SPEED,0.32,
+ROBOT_FIST_RANGE,13,Tiles a fist flies before it comes back
+ROBOT_FIST_DAMAGE,60,Per tank a fist passes through (once out and once back)
+ROBOT_FIST_GAP,30,Frames between the two fists under rage
+ROBOT_SWEEP_WINDUP,55,Frames its eyes glow before the sweep
+ROBOT_SWEEP_FRAMES,70,Frames the eye beam takes from one end of its arc to the other
+ROBOT_SWEEP_ARC,48,Headings either side of the target the eye beam sweeps
+ROBOT_SWEEP_HALF,0.45,Half the eye beam's width in tiles
+ROBOT_STOMP_WINDUP,45,Frames a foot is raised before the stomp
+ROBOT_WAVES,3,Shock rings a stomp sends out
+ROBOT_WAVE_GAP,32,Frames between two rings
+ROBOT_WAVE_SPEED,0.13,Tiles per frame a ring grows
+ROBOT_WAVE_REACH,11,Tiles from its middle a ring dies out
+ROBOT_WAVE_DAMAGE,35,To a tank on the ground a ring passes under
+ROBOT_WAVE_OPENING,14,Headings either side of each of a ring's three openings: stand in one and the ring passes you by
+ROBOT_RAIN_WINDUP,30,Frames its shoulder racks open before the missile rain
+ROBOT_RAIN_COUNT,9,Missiles of one rain
+ROBOT_RAIN_GAP,7,Frames between two marks on the ground
+ROBOT_RAIN_DELAY,70,Frames from a mark appearing to its missile landing
+ROBOT_RAIN_RADIUS,1.3,
+ROBOT_RAIN_DAMAGE,40,
+ROBOT_RAIN_SCATTER,3.5,Tiles round the target the marks after the first may land
+ROBOT_SWIPE_WINDUP,26,Frames an arm is raised before it sweeps the ground in front; only for a tank close in front
+ROBOT_SWIPE_REACH,4.8,
+ROBOT_SWIPE_ARC,56,Headings either side of straight ahead the swipe covers
+ROBOT_SWIPE_DAMAGE,70,
+ROBOT_RECOVER,40,Frames it stands after an attack

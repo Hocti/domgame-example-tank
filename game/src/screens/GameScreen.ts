@@ -33,6 +33,7 @@ import {
 	isHeld,
 	isTool,
 } from '../game/items';
+import { BossMove, HERO_ARMS, isHero } from '../game/boss';
 import { getRecipe } from '../game/maps';
 import { TanksSim, type TanksMatchSession } from '../game/matchGame';
 import { seatCss } from '../game/palette';
@@ -101,6 +102,7 @@ const SOUNDS: Partial<Record<Ev['k'], SfxName>> = {
 	windup: 'windup',
 	lock: 'lock',
 	weak: 'weak',
+	arm: 'gear',
 };
 
 function badge(text: string) {
@@ -599,7 +601,7 @@ export class GameScreen extends AnimScreen {
 	private cardSeats(): { left: number[]; right: number[]; foes: number; bosses: number[] } {
 		const tanks = this.match.fullState.tanks;
 		if (!this.config.solo) return { left: [0, 3], right: [2, 1], foes: -1, bosses: [] };
-		const bosses = this.match.fullState.bosses.map((b) => b.tank);
+		const bosses = this.match.fullState.bosses.map((b) => b.tank).filter((i) => !isHero(this.match.fullConst, i));
 		const foes = tanks.filter((k, i) => i > 0 && (k.alive || k.reserve || k.respawn > 0)).length;
 		return { left: [0], right: [], foes: bosses.length ? -1 : foes, bosses };
 	}
@@ -622,7 +624,9 @@ export class GameScreen extends AnimScreen {
 			class="w-[20rem] rounded-lg border-2 border-red-400/70 bg-black/60 px-3 py-2 font-black leading-tight"
 		>
 			<div class="flex items-center justify-between text-[1.2rem]">
-				<span class="text-red-300">${icon('ui-boss')} ${t('Boss')}</span>
+				<span class="text-red-300"
+					>${icon('ui-boss')} ${this.config.players[i]!.robot ? t('Giant robot') : t('Boss')}</span
+				>
 				<span class="tabular-nums">${Math.ceil(hp)}</span>
 			</div>
 			<div class="mt-1 h-[1.1rem] overflow-hidden rounded bg-white/15">${fill}</div>
@@ -663,10 +667,59 @@ export class GameScreen extends AnimScreen {
 		</div>`;
 	}
 
+	/**
+	 * The player's card when they are a boss (F1, or a stage held down): HP and armour, the
+	 * armaments fire steps through (swap picks; the jump greyed while it cools down), the pillar of
+	 * light and the charge, each greyed with the seconds left until it is ready.
+	 */
+	private renderHeroCard(i: number) {
+		const s = this.match.fullState;
+		const tank = s.tanks[i]!;
+		const boss = s.bosses.find((b) => b.tank === i)!;
+		const color = seatCss(this.config.players[i]!.color);
+		const ready = (frames: number) => badge(frames > 0 ? String(Math.ceil(frames / FPS)) : '');
+		return html`<div
+			class="w-[36rem] rounded-lg border-2 bg-black/60 px-2 py-1 text-[1.1rem] ${tank.alive ? '' : 'opacity-40 grayscale'}"
+			style="border-color:${color}"
+		>
+			<div class="flex items-center justify-between gap-2 font-bold leading-tight">
+				<span style="color:${color}">${icon('ui-boss')} ${seatLabel(this.config, i)}</span>
+				<span>${icon('ui-kills')}${tank.kills}</span>
+			</div>
+			<div class="mt-[0.3em] flex flex-col gap-[0.2em]">
+				${this.renderBar(t('HP'), tank.hp, tank.maxHp, 'bg-emerald-400')}
+				${tank.maxArmor > 0 ? this.renderBar(t('Armour'), tank.armor, tank.maxArmor, 'bg-slate-200') : ''}
+			</div>
+			<div class="mt-[0.35em] flex items-center gap-[0.15em] whitespace-nowrap text-[1.9rem] leading-none">
+				${HERO_ARMS.map(
+					(arm, k) =>
+						html`<span
+							class="pointer-events-auto rounded p-[0.1em] ${k === boss.arm ? 'bg-accent/30 ring-2 ring-accent' : 'opacity-45'} ${arm.move === BossMove.jump && boss.cool > 0 ? 'grayscale' : ''}"
+							@pointerdown=${() => this.touch?.pick(k)}
+							title=${t(arm.name)}
+							>${icon(arm.icon)}${arm.move === BossMove.jump ? ready(boss.cool) : ''}</span
+						>`
+				)}
+				<span class="mx-[0.1em] text-white/30">|</span>
+				<span
+					class="rounded p-[0.1em] ${tank.specialCd > 0 ? 'opacity-40 grayscale' : 'bg-fuchsia-400/30 ring-2 ring-fuchsia-400'}"
+					>${icon('w-aurora')}${ready(tank.specialCd)}</span
+				>
+				<span class="mx-[0.1em] text-white/30">|</span>
+				<span
+					class="rounded p-[0.1em] ${tank.dashCd > 0 ? 'opacity-40 grayscale' : 'bg-sky-400/30 ring-2 ring-sky-400'}"
+					>${icon('t-spiked')}${ready(tank.dashCd)}</span
+				>
+				<span class="ml-auto text-[0.5em] font-bold text-white/80">${t(HERO_ARMS[boss.arm]!.name)}</span>
+			</div>
+		</div>`;
+	}
+
 	private renderCard(i: number) {
 		const tank: TankState | undefined = this.match.fullState.tanks[i];
 		const p = this.config.players[i];
 		if (!tank || !p) return '';
+		if (isHero(this.match.fullConst, i)) return this.renderHeroCard(i);
 		const color = seatCss(p.color);
 		const lives = livesOf(this.match.fullConst);
 		const owned = Array.from({ length: WEAPON_COUNT }, (_, w) => w).filter((w) => tank.weapons & (1 << w));
@@ -719,28 +772,28 @@ export class GameScreen extends AnimScreen {
 								title=${`${t(WEAPONS[tank.weapon]!.name)} · ${t(TIRES[tank.tire]!.name)}`}
 							>
 								${held.map(
-								(w) =>
-									html`<span
-										class="rounded p-[0.1em] ${w === tank.weapon ? 'bg-accent/30 ring-2 ring-accent' : 'opacity-45'}"
-										>${icon(WEAPONS[w]!.icon)}${badge(w === Weapon.cannon && tank.charger ? '★' : '')}</span
-									>`
-							)}
+									(w) =>
+										html`<span
+											class="rounded p-[0.1em] ${w === tank.weapon ? 'bg-accent/30 ring-2 ring-accent' : 'opacity-45'}"
+											>${icon(WEAPONS[w]!.icon)}${badge(w === Weapon.cannon && tank.charger ? '★' : '')}</span
+										>`
+								)}
 								${tank.carrying ? html`<span class="rounded bg-white/20 p-[0.1em]">${icon('o-rock')}</span>` : ''}
 								<span class="mx-[0.1em] text-white/30">|</span>
 								<span
 									class="rounded p-[0.1em] ${tank.special >= 0 ? 'bg-fuchsia-400/30 ring-2 ring-fuchsia-400' : 'opacity-30 grayscale'}"
 									>${icon(tank.special >= 0 ? WEAPONS[tank.special]!.icon : NO_SPECIAL)}${badge(
-									tank.special >= 0 ? String(Math.ceil(tank.rounds)) : ''
-								)}</span
+										tank.special >= 0 ? String(Math.ceil(tank.rounds)) : ''
+									)}</span
 								>
 								<span class="mx-[0.1em] text-white/30">|</span>
 								${tires.map(
-								(k) =>
-									html`<span
-										class="rounded p-[0.1em] ${k === tank.tire ? 'bg-sky-400/30 ring-2 ring-sky-400' : 'opacity-45'} ${k === tank.tire && tank.dashCd > 0 ? 'grayscale' : ''}"
-										>${icon(TIRES[k]!.icon)}</span
-									>`
-							)}
+									(k) =>
+										html`<span
+											class="rounded p-[0.1em] ${k === tank.tire ? 'bg-sky-400/30 ring-2 ring-sky-400' : 'opacity-45'} ${k === tank.tire && tank.dashCd > 0 ? 'grayscale' : ''}"
+											>${icon(TIRES[k]!.icon)}</span
+										>`
+								)}
 								${tank.burn > 0 ? icon('fx-fire') : ''}
 								${boosts.map(([item, frames]) => html`<span>${icon(ITEMS[item]!.icon)}${badge(String(Math.ceil(frames / FPS)))}</span>`)}
 							</div>`

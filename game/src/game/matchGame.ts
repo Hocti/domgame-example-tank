@@ -125,6 +125,7 @@ const matchConfigCodec: ValueCodec<MatchConfig> = {
 				!optional(p.after, whole) ||
 				!optional(p.sandbag, (v) => typeof v === 'boolean') ||
 				!optional(p.boss, (v) => typeof v === 'boolean') ||
+				!optional(p.robot, (v) => typeof v === 'boolean') ||
 				!optional(
 					p.kit,
 					(v) => isRecord(v) && whole(v.weapon) && whole(v.special) && finite(v.rounds) && whole(v.tire)

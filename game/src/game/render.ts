@@ -9,8 +9,31 @@
 // `autoStart: false`: the game loop is the only loop, and `draw()` presents the frame it just
 // simulated. Particles and popups are presentation only, so `Math.random()` is fine here.
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
-import { BossMove, MUZZLE, PORT_GAP, PORT_TILT, charging, lasersFired, windupOf } from './boss';
-import { BOSS_HALF, TUNE } from './constants';
+import {
+	BossMove,
+	HERO_ARMS,
+	MUZZLE,
+	PORT_GAP,
+	PORT_TILT,
+	chargeWindup,
+	charging,
+	lasersFired,
+	windupOf,
+} from './boss';
+import { BOSS_HALF, ROBOT_HALF, TUNE } from './constants';
+import {
+	EYE_APART,
+	EYE_OUT,
+	FIST_R,
+	MARK,
+	SHOULDER,
+	WAVE_HALF,
+	inOpening,
+	shoulder,
+	sweepFrom,
+	waveAt,
+	waveRadius,
+} from './robot';
 import { iconTexture, loadIconTextures } from './iconTextures';
 import { CHARGED_SHOTS, ITEMS, Item, TIRES, Tire, WEAPONS, Weapon, gearKind, type GearKind } from './items';
 import { SEAT_COLORS } from './palette';
@@ -291,13 +314,13 @@ const DAMAGE_LIFE = 48;
 /** How far a tank in a hit stop shakes either way, in tiles. **tuning** */
 const HIT_SHAKE = 0.07;
 
-/** The living boss nearest tank `t` — any living one, with nobody to measure from. */
+/** The living boss nearest tank `t`, other than `t` itself — any living one, with nobody to measure from. */
 function nearestBoss(state: TanksState, t: TankState | undefined): TankState | undefined {
 	let best: TankState | undefined;
 	let near = Infinity;
 	for (const b of state.bosses) {
 		const o = state.tanks[b.tank]!;
-		if (!o.alive) continue;
+		if (!o.alive || o === t) continue;
 		const d = t ? (o.x - t.x) ** 2 + (o.y - t.y) ** 2 : 0;
 		if (d < near) {
 			near = d;
@@ -326,6 +349,8 @@ export class TanksRenderer {
 	private goneShown = 0;
 	private gBeams = new Graphics();
 	private gShots = new Graphics();
+	/** The robot's fists in flight, over the tanks. */
+	private gFists = new Graphics();
 	private gParticles = new Graphics();
 
 	private tileSprites: Sprite[] = [];
@@ -453,6 +478,7 @@ export class TanksRenderer {
 		config.players.forEach((p, i) => {
 			const color = SEAT_COLORS[p.color % SEAT_COLORS.length]!;
 			const big = p.boss === true;
+			const robot = p.robot === true;
 			const look = GRADE_LOOK[p.grade ?? 0] ?? GRADE_LOOK[0]!;
 			const tag = new Text({
 				text: this.tags[i] ?? '',
@@ -465,14 +491,18 @@ export class TanksRenderer {
 				},
 			});
 			tag.anchor.set(0.5, 1);
-			tag.position.set(0, (big ? -1.85 : -0.7) * PX);
+			tag.position.set(0, (robot ? -2.95 : big ? -1.85 : -0.7) * PX);
 			const view: TankView = {
 				root: new Container(),
-				shadow: big
-					? new Graphics()
-							.roundRect(-1.3 * PX, -1.3 * PX, 2.6 * PX, 2.6 * PX, 30)
-							.fill({ color: 0x000000, alpha: 0.4 })
-					: new Graphics().ellipse(0, 0.3 * PX, 0.36 * PX, 0.14 * PX).fill({ color: 0x000000, alpha: 0.35 }),
+				shadow: robot
+					? new Graphics().ellipse(0, 0, 2.3 * PX, 2.1 * PX).fill({ color: 0x000000, alpha: 0.4 })
+					: big
+						? new Graphics()
+								.roundRect(-1.3 * PX, -1.3 * PX, 2.6 * PX, 2.6 * PX, 30)
+								.fill({ color: 0x000000, alpha: 0.4 })
+						: new Graphics()
+								.ellipse(0, 0.3 * PX, 0.36 * PX, 0.14 * PX)
+								.fill({ color: 0x000000, alpha: 0.35 }),
 				body: new Container(),
 				hull: new Graphics(),
 				turret: new Graphics(),
@@ -485,7 +515,8 @@ export class TanksRenderer {
 				shownWeapon: -1,
 				shownTire: -1,
 			};
-			if (big) {
+			if (robot) view.weapon.visible = view.tire.visible = false;
+			else if (big) {
 				view.turret
 					.roundRect(0, -13, MUZZLE * PX, 26, 5)
 					.fill({ color: 0x868e96 })
@@ -530,6 +561,7 @@ export class TanksRenderer {
 			this.cartLayer,
 			this.gBeams,
 			this.tankLayer,
+			this.gFists,
 			this.toolLayer,
 			this.gShots,
 			this.gParticles,
@@ -728,7 +760,7 @@ export class TanksRenderer {
 
 	/** How far out the boss's spikes are, 0..1: they come out over the first half of a charge's wind-up. */
 	private spikes(b: BossState): number {
-		return b.move === BossMove.charge ? Math.min(1, b.t / (TUNE.BOSS_CHARGE_WINDUP * 0.5)) : 0;
+		return b.move === BossMove.charge ? Math.min(1, b.t / (chargeWindup(this.cnst, b) * 0.5)) : 0;
 	}
 
 	/**
@@ -819,12 +851,327 @@ export class TanksRenderer {
 	}
 
 	/**
+	 * The giant robot's body, pointing along +x: two feet that step as it walks (one raised before
+	 * a stomp), the torso with its chest plate in the seat's colour, a shoulder and an arm each side
+	 * ending in a fist — gone while that fist flies, drawn back before a punch — missile racks on
+	 * the shoulders that open before the rain, and at its back the reactor that is its weak point.
+	 */
+	private drawRobotBody(g: Graphics, state: TanksState, b: BossState, t: TankState, color: number): void {
+		const stroke = { color: OUTLINE, width: 4, join: 'round' } as const;
+		const steel = 0x5c6470;
+		const dark = 0x343a40;
+		g.clear();
+		const step = Math.sin((t.x + t.y) * 2.2) * 0.42 * PX;
+		const raised = b.move === BossMove.stomp ? this.stompFoot(b) : 0;
+		for (const side of [-1, 1]) {
+			const lift = side === 1 ? raised : 0;
+			const fx = side * step;
+			const fy = side * 1.05 * PX;
+			const grow = 1 + lift * 0.25;
+			g.roundRect(fx - 0.75 * PX * grow, fy - 0.42 * PX * grow, 1.5 * PX * grow, 0.84 * PX * grow, 14)
+				.fill({ color: lift > 0 ? 0x6c757d : dark })
+				.stroke(stroke);
+			g.rect(fx + 0.45 * PX * grow, fy - 0.3 * PX * grow, 0.2 * PX * grow, 0.6 * PX * grow).fill({ color: NOSE });
+		}
+		g.roundRect(-1.15 * PX, -1.55 * PX, 2.1 * PX, 3.1 * PX, 26)
+			.fill({ color: steel })
+			.stroke({ color: OUTLINE, width: 6 });
+		g.roundRect(-0.55 * PX, -0.95 * PX, 1.25 * PX, 1.9 * PX, 16)
+			.fill({ color })
+			.stroke(stroke);
+		for (const y of [-0.5, 0, 0.5])
+			g.rect(-0.35 * PX, y * PX - 3, 0.85 * PX, 6).fill({ color: OUTLINE, alpha: 0.35 });
+		const flying = new Set(b.fists.map((f) => f.side));
+		const drawn = b.move === BossMove.punch && b.t <= windupOf(BossMove.punch) ? Math.min(1, b.t / 12) : 0;
+		const raisedArm = b.move === BossMove.swipe && b.t <= windupOf(BossMove.swipe) ? Math.min(1, b.t / 10) : 0;
+		const racks = b.move === BossMove.rain ? Math.min(1, b.t / Math.max(1, TUNE.ROBOT_RAIN_WINDUP)) : 0;
+		for (const side of [-1, 1]) {
+			const sy = side * SHOULDER * PX;
+			const back = side === b.spin ? drawn : 0;
+			const reachOut = raisedArm * 0.5;
+			const fx = (0.95 - back * 1.2 + reachOut) * PX;
+			const fy = sy + side * reachOut * 0.4 * PX;
+			g.roundRect(-0.2 * PX, sy - 0.22 * PX, fx + 0.2 * PX, 0.44 * PX, 8)
+				.fill({ color: dark })
+				.stroke(stroke);
+			if (flying.has(side)) {
+				g.circle(fx, fy, 0.3 * PX).fill({ color: 0xff922b, alpha: 0.6 + 0.4 * Math.random() });
+				g.circle(fx, fy, 0.16 * PX).fill({ color: 0xfff3bf });
+			} else this.fist(g, fx, fy, color, back > 0 || raisedArm > 0);
+			g.circle(0, sy, 0.62 * PX)
+				.fill({ color: steel })
+				.stroke({ color: OUTLINE, width: 5 });
+			g.roundRect(-0.42 * PX, sy - 0.3 * PX, 0.6 * PX, 0.6 * PX, 8)
+				.fill({ color: dark })
+				.stroke({ color: OUTLINE, width: 3 });
+			for (let n = 0; n < 4; n++) {
+				const rx = -0.3 * PX + (n % 2) * 0.28 * PX;
+				const ry = sy - 0.16 * PX + Math.floor(n / 2) * 0.3 * PX;
+				g.circle(rx + 0.06 * PX, ry, 6 + 3 * racks).fill({ color: racks > 0 ? 0xff6b6b : 0x868e96 });
+			}
+		}
+		const pulse = 0.5 + 0.5 * Math.sin(state.tick * 0.15);
+		g.roundRect(-1.6 * PX, -0.6 * PX, 0.6 * PX, 1.2 * PX, 12)
+			.fill({ color: 0x212529 })
+			.stroke({ color: OUTLINE, width: 5 });
+		g.circle(-1.3 * PX, 0, 0.5 * PX + 6 * pulse).fill({ color: 0xff922b, alpha: 0.4 });
+		g.circle(-1.3 * PX, 0, 0.36 * PX)
+			.fill({ color: this.weakFlash > 0 ? 0xffffff : 0xff6b00 })
+			.stroke({ color: 0xffe066, width: 4 });
+		g.circle(-1.3 * PX, 0, 0.14 * PX + 3 * pulse).fill({ color: 0xfff3bf });
+	}
+
+	/** How far the stomping foot is raised, 0..1: up through the wind-up, and again before each later ring. */
+	private stompFoot(b: BossState): number {
+		const rings = Math.max(1, Math.round(TUNE.ROBOT_WAVES));
+		for (let k = 0; k < rings; k++) {
+			const until = waveAt(k) - b.t;
+			const lead = k === 0 ? windupOf(BossMove.stomp) : TUNE.ROBOT_WAVE_GAP * 0.7;
+			if (until >= 0 && until < lead) return 1 - until / lead;
+		}
+		return 0;
+	}
+
+	/** A fist, knuckles along +x. `hot`: its thruster lit, about to fly or swing. */
+	private fist(g: Graphics, x: number, y: number, color: number, hot: boolean): void {
+		const r = FIST_R * PX;
+		if (hot) g.circle(x - r * 0.9, y, r * 0.6).fill({ color: 0xff922b, alpha: 0.5 + 0.5 * Math.random() });
+		g.roundRect(x - r, y - r * 0.85, r * 1.9, r * 1.7, 14)
+			.fill({ color: 0x868e96 })
+			.stroke({ color: OUTLINE, width: 4 });
+		for (let n = -1; n <= 1; n++)
+			g.roundRect(x + r * 0.45, y + n * r * 0.52 - r * 0.22, r * 0.5, r * 0.44, 5).fill({ color });
+	}
+
+	/** The head, looking along +x: a dome with a visor and two eyes that burn brighter before the sweep. */
+	private drawRobotHead(g: Graphics, state: TanksState, b: BossState, color: number): void {
+		g.clear();
+		const glow =
+			b.move === BossMove.sweep
+				? Math.min(1, b.t / Math.max(1, TUNE.ROBOT_SWEEP_WINDUP))
+				: b.reload > TUNE.ROBOT_EYE_RELOAD - 6
+					? 0.6
+					: 0;
+		g.circle(0.1 * PX, 0, 0.72 * PX)
+			.fill({ color: 0x495057 })
+			.stroke({ color: OUTLINE, width: 5 });
+		g.moveTo(0.1 * PX, -0.72 * PX)
+			.lineTo(-0.2 * PX, -0.95 * PX)
+			.lineTo(-0.3 * PX, -0.6 * PX)
+			.closePath()
+			.fill({ color })
+			.stroke({ color: OUTLINE, width: 3 });
+		g.moveTo(0.1 * PX, 0.72 * PX)
+			.lineTo(-0.2 * PX, 0.95 * PX)
+			.lineTo(-0.3 * PX, 0.6 * PX)
+			.closePath()
+			.fill({ color })
+			.stroke({ color: OUTLINE, width: 3 });
+		g.roundRect(0.35 * PX, -0.55 * PX, 0.5 * PX, 1.1 * PX, 10)
+			.fill({ color: 0x212529 })
+			.stroke({ color: OUTLINE, width: 3 });
+		for (const side of [-1, 1]) {
+			const ey = side * EYE_APART * PX;
+			const ex = (EYE_OUT - 0.45) * PX;
+			if (glow > 0) g.circle(ex, ey, 12 + 16 * glow).fill({ color: 0xff2d2d, alpha: 0.25 + 0.3 * glow });
+			g.circle(ex, ey, 9).fill({ color: glow > 0 ? 0xffffff : 0xff6b6b });
+		}
+		const blink = 0.5 + 0.5 * Math.sin(state.tick * 0.3);
+		g.circle(-0.25 * PX, 0, 5).fill({ color: 0x69db7c, alpha: blink });
+	}
+
+	/** Every fist in flight, with the chain of flame behind it back to its shoulder. */
+	private drawFists(b: BossState, t: TankState): void {
+		const g = this.gFists;
+		const color = SEAT_COLORS[this.cnst.config.players[b.tank]!.color % SEAT_COLORS.length]!;
+		for (const f of b.fists) {
+			const [hx, hy] = shoulder(t, f.side);
+			g.moveTo(hx * PX, hy * PX)
+				.lineTo(f.x * PX, f.y * PX)
+				.stroke({ color: 0xffa94d, width: 6, alpha: 0.35 });
+			const trail = f.back ? 1 : -1;
+			for (let n = 1; n <= 3; n++) {
+				this.particles.push({
+					x: f.x + trail * DIR_X[f.dir]! * 0.6 * n * 0.5,
+					y: f.y + trail * DIR_Y[f.dir]! * 0.6 * n * 0.5,
+					vx: (Math.random() - 0.5) * 0.03,
+					vy: (Math.random() - 0.5) * 0.03,
+					life: 12,
+					max: 12,
+					color: n === 1 ? 0xffe066 : 0xff8a2b,
+					size: 5,
+				});
+			}
+			g.circle(f.x * PX, f.y * PX, FIST_R * PX + 6).fill({ color: 0xff922b, alpha: 0.25 });
+			const a = radians(f.dir);
+			const cos = Math.cos(a);
+			const sin = Math.sin(a);
+			const r = FIST_R * PX;
+			const corner = (lx: number, ly: number): [number, number] => [
+				f.x * PX + lx * cos - ly * sin,
+				f.y * PX + lx * sin + ly * cos,
+			];
+			const pts = [
+				corner(-r, -r * 0.85),
+				corner(r * 0.9, -r * 0.85),
+				corner(r * 0.9, r * 0.85),
+				corner(-r, r * 0.85),
+			];
+			g.poly(pts.flat()).fill({ color: 0x868e96 }).stroke({ color: OUTLINE, width: 4 });
+			for (let n = -1; n <= 1; n++) {
+				const [kx, ky] = corner(r * 0.7, n * r * 0.52);
+				g.circle(kx, ky, r * 0.22).fill({ color });
+			}
+		}
+	}
+
+	/** What the robot is about to do, on the ground: a fist's lane, the eye beam's arc, the stomp's rings and openings, the rain's marks, the swipe's reach. */
+	private drawRobotSign(state: TanksState, b: BossState): void {
+		const t = state.tanks[b.tank];
+		if (!t?.alive) return;
+		const g = this.gBeams;
+		const x = t.x * PX;
+		const y = t.y * PX;
+		const wind = windupOf(b.move);
+		const p = wind > 0 ? Math.min(1, b.t / wind) : 0;
+		const blink = 0.5 + 0.5 * Math.sin(state.tick * (0.25 + p * 0.5));
+		if (b.move === BossMove.punch) {
+			const lanes = b.aims.map((dir, k) => ({ dir, side: k === 0 ? b.spin : -b.spin }));
+			lanes.forEach(({ dir, side }, k) => {
+				const gone =
+					b.fists.some((f) => f.side === side) ||
+					(k === 0 && b.t > wind) ||
+					(k === 1 && b.t > wind + TUNE.ROBOT_FIST_GAP);
+				if (gone) return;
+				const [sx, sy] = shoulder(t, side);
+				const ux = DIR_X[dir]!;
+				const uy = DIR_Y[dir]!;
+				const len = TUNE.ROBOT_FIST_RANGE * PX;
+				const half = FIST_R * PX;
+				const ax = sx * PX;
+				const ay = sy * PX;
+				g.moveTo(ax - uy * half, ay + ux * half)
+					.lineTo(ax - uy * half + ux * len, ay + ux * half + uy * len)
+					.lineTo(ax + uy * half + ux * len, ay - ux * half + uy * len)
+					.lineTo(ax + uy * half, ay - ux * half)
+					.closePath()
+					.fill({ color: 0xff2d2d, alpha: 0.08 + 0.22 * blink * (k === 0 ? p : 1) });
+				g.moveTo(ax, ay)
+					.lineTo(ax + ux * len, ay + uy * len)
+					.stroke({ color: b.t > wind * 0.6 || k > 0 ? 0xffffff : 0xff6b6b, width: 3, alpha: 0.8 });
+			});
+		} else if (b.move === BossMove.sweep && b.t <= wind && b.aims.length) {
+			const from = sweepFrom(b);
+			const to = from + b.spin * 2 * TUNE.ROBOT_SWEEP_ARC;
+			const a = radians(Math.min(from, to));
+			const z = radians(Math.max(from, to));
+			const r = 14 * PX;
+			g.moveTo(x, y)
+				.arc(x, y, r, a, z)
+				.closePath()
+				.fill({ color: 0xff2d2d, alpha: 0.06 + 0.18 * p * blink });
+			const fa = radians(from);
+			g.moveTo(x, y)
+				.lineTo(x + Math.cos(fa) * r, y + Math.sin(fa) * r)
+				.stroke({ color: 0xffffff, width: 3, alpha: 0.5 + 0.5 * blink });
+			const tip = radians(to);
+			const ax = x + Math.cos(tip) * r * 0.5;
+			const ay = y + Math.sin(tip) * r * 0.5;
+			g.circle(ax, ay, 10).fill({ color: 0xffffff, alpha: 0.7 * blink });
+		} else if (b.move === BossMove.stomp && b.aims.length) {
+			const rings = b.hits.length;
+			const reach = TUNE.ROBOT_WAVE_REACH * PX;
+			let shown = false;
+			for (let k = 0; k < rings; k++) {
+				const r = waveRadius(b, k);
+				if (r >= 0) this.drawRing(g, b, k, x, y, r * PX, 0xffd8a8, 0.85);
+				else if (!shown && b.t < waveAt(k)) {
+					shown = true;
+					// The next ring's openings: where to stand.
+					for (let n = 0; n < 3; n++) {
+						const at = b.aims[k * 3 + n]!;
+						const a = radians(at - TUNE.ROBOT_WAVE_OPENING);
+						const z = radians(at + TUNE.ROBOT_WAVE_OPENING);
+						g.moveTo(x, y)
+							.arc(x, y, reach, a, z)
+							.closePath()
+							.fill({ color: 0xd0ebff, alpha: 0.22 + 0.18 * blink });
+					}
+					this.drawRing(g, b, k, x, y, reach, 0xff2d2d, 0.25 + 0.3 * blink);
+				}
+			}
+		} else if (b.move === BossMove.rain) {
+			for (let m = 0; m < b.marks.length; m += MARK) {
+				const left = TUNE.ROBOT_RAIN_DELAY - (b.t - b.marks[m + 2]!);
+				if (left < 0) continue;
+				const q = 1 - left / TUNE.ROBOT_RAIN_DELAY;
+				const mx = b.marks[m]! * PX;
+				const my = b.marks[m + 1]! * PX;
+				const r = TUNE.ROBOT_RAIN_RADIUS * PX;
+				g.circle(mx, my, r)
+					.fill({ color: 0xff2d2d, alpha: 0.08 + 0.2 * q })
+					.stroke({ color: 0xff2d2d, width: 3, alpha: 0.9 });
+				g.circle(mx, my, r * q).stroke({ color: 0xffffff, width: 3, alpha: 0.7 });
+				g.moveTo(mx - 12, my)
+					.lineTo(mx + 12, my)
+					.stroke({ color: 0xffffff, width: 2 });
+				g.moveTo(mx, my - 12)
+					.lineTo(mx, my + 12)
+					.stroke({ color: 0xffffff, width: 2 });
+			}
+		} else if (b.move === BossMove.swipe && b.t <= wind + 8) {
+			const a = radians(t.body - TUNE.ROBOT_SWIPE_ARC);
+			const z = radians(t.body + TUNE.ROBOT_SWIPE_ARC);
+			const r = TUNE.ROBOT_SWIPE_REACH * PX;
+			const struck = b.t > wind;
+			g.moveTo(x, y)
+				.arc(x, y, r, a, z)
+				.closePath()
+				.fill({ color: struck ? 0xffffff : 0xff2d2d, alpha: struck ? 0.5 : 0.08 + 0.25 * p * blink });
+		}
+	}
+
+	/** Ring `k` of a stomp at radius `r` (pixels): drawn everywhere but its three openings. */
+	private drawRing(
+		g: Graphics,
+		b: BossState,
+		k: number,
+		x: number,
+		y: number,
+		r: number,
+		color: number,
+		alpha: number
+	): void {
+		const steps = 64;
+		let open = true;
+		for (let n = 0; n <= steps; n++) {
+			const dir = (n * 256) / steps;
+			const a = radians(dir);
+			const px = x + Math.cos(a) * r;
+			const py = y + Math.sin(a) * r;
+			const gap = inOpening(b, k, Math.round(dir) % 256);
+			if (gap) {
+				if (!open) g.stroke({ color, width: WAVE_HALF * 2 * PX * 0.6, alpha });
+				open = true;
+				continue;
+			}
+			if (open) g.moveTo(px, py);
+			else g.lineTo(px, py);
+			open = false;
+		}
+		if (!open) g.stroke({ color, width: WAVE_HALF * 2 * PX * 0.6, alpha });
+	}
+
+	/**
 	 * What the boss is about to do, drawn on the ground before it happens: the sectors its side
 	 * guns cover, the three laser lines, where it will land, the lane of its charge, the pillar
 	 * of light gathering at the main gun.
 	 */
 	private drawBossSigns(state: TanksState): void {
-		for (const b of state.bosses) this.drawBossSign(state, b);
+		for (const b of state.bosses) {
+			if (this.cnst.config.players[b.tank]!.robot) this.drawRobotSign(state, b);
+			else this.drawBossSign(state, b);
+		}
 	}
 
 	private drawBossSign(state: TanksState, b: BossState): void {
@@ -870,7 +1217,7 @@ export class TanksRenderer {
 				.fill({ color: 0xff2d2d, alpha: 0.1 + 0.25 * q })
 				.stroke({ color: 0xff2d2d, width: 4, alpha: 0.9 });
 			g.circle(lx, ly, r * q).stroke({ color: 0xffffff, width: 3, alpha: 0.7 });
-		} else if (b.move === BossMove.charge && (b.t <= wind || charging(b))) {
+		} else if (b.move === BossMove.charge && (b.t <= chargeWindup(this.cnst, b) || charging(this.cnst, b))) {
 			const ux = DIR_X[t.body]!;
 			const uy = DIR_Y[t.body]!;
 			const half = BOSS_HALF * PX;
@@ -1035,7 +1382,7 @@ export class TanksRenderer {
 			else if (e.k === 'rail' && this.nearFocus(state, e.x, e.y) < 0.5) this.kick(0.45);
 			else if (e.k === 'hit' && mine) this.kick(0.6);
 			else if (e.k === 'windup') this.kick(e.n === BossMove.pillar ? 0.5 : 0.2);
-			else if (e.k === 'land' && state.bosses.length && !e.n) this.kick(0.7);
+			else if (e.k === 'land' && state.bosses.length) this.kick(e.n ? 0.3 : 0.7);
 			else if (e.k === 'boom') {
 				this.kick(mine ? 1 : 0.5);
 				this.flashScreen(mine ? 0.75 : 0.35);
@@ -1123,10 +1470,12 @@ export class TanksRenderer {
 				this.ring(e.x, e.y, 2.6, 0xffe066, 30, 10);
 				this.ring(e.x, e.y, 1.6, 0xff8a2b, 22, 8);
 				this.popup('fx-boom', e.x, e.y, 2);
-				if (bosses.has(e.n)) this.bossWreck(e.x, e.y);
+				if (bosses.has(e.n))
+					this.bossWreck(e.x, e.y, this.cnst.config.players[e.n]!.robot ? ROBOT_HALF : BOSS_HALF);
 			} else if (e.k === 'pickup' || e.k === 'buy') this.popup(ITEMS[e.n]!.icon, e.x, e.y - 0.4, 0.5);
 			else if (e.k === 'deny') this.popup('fx-deny', e.x, e.y - 0.4, 0.5);
 			else if (e.k === 'gear') this.popup(TIRES[e.n]!.icon, e.x, e.y - 0.4, 0.55);
+			else if (e.k === 'arm') this.popup(HERO_ARMS[e.n]!.icon, e.x, e.y - 1.9, 0.8);
 			else if (e.k === 'blast') {
 				const r = Math.max(0.5, e.n / 10);
 				this.burst(e.x, e.y, 0xff8a2b, Math.round(20 * r), 0.1 * r);
@@ -1185,10 +1534,10 @@ export class TanksRenderer {
 	}
 
 	/** The boss goes up piece by piece: blasts all over where its hull was. */
-	private bossWreck(x: number, y: number): void {
-		for (let n = 0; n < 9; n++) {
-			const bx = x + (Math.random() * 2 - 1) * BOSS_HALF;
-			const by = y + (Math.random() * 2 - 1) * BOSS_HALF;
+	private bossWreck(x: number, y: number, half: number): void {
+		for (let n = 0; n < (half > BOSS_HALF ? 16 : 9); n++) {
+			const bx = x + (Math.random() * 2 - 1) * half;
+			const by = y + (Math.random() * 2 - 1) * half;
 			this.burst(bx, by, 0xff8a2b, 24, 0.16);
 			this.burst(bx, by, 0x495057, 12, 0.08);
 			this.ring(bx, by, 1.5 + Math.random() * 2, n % 2 ? 0xffe066 : 0xff8a2b, 24 + n * 5, 9);
@@ -1418,6 +1767,7 @@ export class TanksRenderer {
 
 	private drawTanks(state: TanksState): void {
 		this.gBeams.clear();
+		this.gFists.clear();
 		this.drawBossSigns(state);
 		if (this.weakFlash > 0) this.weakFlash--;
 		state.tanks.forEach((t, i) => {
@@ -1427,9 +1777,10 @@ export class TanksRenderer {
 			const setup = this.cnst.config.players[i]!;
 			const color = SEAT_COLORS[setup.color % SEAT_COLORS.length]!;
 			const boss = state.bosses.find((b) => b.tank === i) ?? null;
+			const robot = setup.robot === true;
 			// How far from its middle the tank's gun ends, and how big it is on screen next to an ordinary one.
-			const reach = boss ? MUZZLE : 0.5;
-			const bulk = boss ? BOSS_HALF / 0.34 : 1;
+			const reach = robot ? EYE_OUT : boss ? MUZZLE : 0.5;
+			const bulk = robot ? ROBOT_HALF / 0.34 : boss ? BOSS_HALF / 0.34 : 1;
 			// A spiked charge digging in shakes as hard as a hit.
 			const digging = t.dashT >= TUNE.CHARGE_FRAMES && TIRES[t.tire]!.dash === 'charge';
 			const shake = t.stop > 0 || digging ? HIT_SHAKE * PX : 0;
@@ -1455,7 +1806,13 @@ export class TanksRenderer {
 			view.crown.visible = state.crown?.wearer === i;
 			view.crown.y = (-1.22 + 0.04 * Math.sin(state.tick * 0.12)) * PX;
 
-			if (boss) {
+			if (boss && robot) {
+				this.drawRobotBody(view.hull, state, boss, t, color);
+				this.drawRobotHead(view.turret, state, boss, color);
+				this.drawFists(boss, t);
+				if (t.hp < t.maxHp * TUNE.BOSS_RAGE_HP && state.tick % 4 === 0)
+					this.burst(t.x + Math.random() * 3 - 1.5, t.y + Math.random() * 3 - 1.5, 0x343a40, 1, 0.03);
+			} else if (boss) {
 				this.drawBossHull(view.hull, state, boss, color);
 				if (t.hp < t.maxHp * TUNE.BOSS_RAGE_HP && state.tick % 5 === 0)
 					this.burst(t.x + Math.random() * 2 - 1, t.y + Math.random() * 2 - 1, 0x343a40, 1, 0.03);
@@ -1484,8 +1841,8 @@ export class TanksRenderer {
 			}
 
 			// One row: HP on the left, armour after it — so the armour is seen to go before the HP does.
-			const bw = (boss ? 2.6 : 0.9) * PX;
-			const by = (boss ? -1.74 : -0.64) * PX;
+			const bw = (robot ? 4.2 : boss ? 2.6 : 0.9) * PX;
+			const by = (robot ? -2.8 : boss ? -1.74 : -0.64) * PX;
 			const bh = boss ? 12 : 8;
 			const hpW = (bw * t.maxHp) / (t.maxHp + t.maxArmor);
 			view.bars.clear();
@@ -1509,7 +1866,7 @@ export class TanksRenderer {
 				this.gBeams.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: 0xffffff, width: 5 });
 			}
 			if (t.pillar > 0) {
-				const wide = boss ? TUNE.BOSS_PILLAR_HALF * 2 * PX : 0.95 * PX;
+				const wide = robot ? TUNE.ROBOT_SWEEP_HALF * 2 * PX : boss ? TUNE.BOSS_PILLAR_HALF * 2 * PX : 0.95 * PX;
 				this.drawAurora(x0, y0, (t.x + ux * t.pillar) * PX, (t.y + uy * t.pillar) * PX, state.tick, wide);
 			}
 			if (t.boost > 0 && (t.boost > 90 || state.tick % 8 < 5)) {
@@ -1633,6 +1990,16 @@ export class TanksRenderer {
 				const sprite = this.sprite('o-rock', 0.7);
 				sprite.position.set(x, y);
 				sprite.rotation = b.life * 0.3;
+			} else if (b.kind === BulletKind.lob) {
+				// A bomb a boss throws: up out of its back and down where it will tick.
+				const p = 1 - b.life / Math.max(1, TUNE.BOSS_BOMB_FLIGHT);
+				const lift = Math.sin(p * Math.PI) * 2.2 * PX;
+				this.gShots
+					.ellipse(x, y, 12 * (0.5 + p * 0.5), 6 * (0.5 + p * 0.5))
+					.fill({ color: 0x000000, alpha: 0.35 });
+				const sprite = this.sprite('w-bomb', 0.6 + 0.25 * Math.sin(p * Math.PI));
+				sprite.position.set(x, y - lift);
+				sprite.rotation = p * Math.PI * 3;
 			} else if (b.kind === BulletKind.mortar) {
 				const p = 1 - b.life / TUNE.MORTAR_FLIGHT;
 				const lift = Math.sin(p * Math.PI) * 1.4 * PX;

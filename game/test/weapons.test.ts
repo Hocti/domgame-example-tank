@@ -183,6 +183,67 @@ describe('heavy weapons', () => {
 		expect(game.fullState.tile[2]).toBe(Tile.brick);
 	});
 
+	it('lands a mortar on the enemy its line crosses within MORTAR_MIN_RANGE..reach, before any block', () => {
+		const game = startGame(['1..B...2....', '............', '3..........4'], [human(0), human(1)]);
+		const [a, b] = game.fullState.tanks;
+		place(b!, 5.5, 0.5);
+		arm(a!, Weapon.mortar);
+		run(game, 1, fire());
+		const shell = game.fullState.bullets.find((k) => k.kind === BulletKind.mortar)!;
+		expect(shell.vx * TUNE.MORTAR_FLIGHT).toBeCloseTo(5, 5);
+		run(game, TUNE.MORTAR_FLIGHT + 2);
+		expect(health(b!)).toBe(FULL - WEAPONS[Weapon.mortar]!.damage);
+		expect(game.fullState.tile[3]).toBe(Tile.brick);
+	});
+
+	it('with no enemy in line, lands a mortar on the first block from MORTAR_MIN_RANGE out; with neither, at full reach', () => {
+		const game = startGame(
+			[
+				'1..B.B......',
+				'............',
+				'............',
+				'............',
+				'............',
+				'............',
+				'............',
+				'3..........4',
+			],
+			[human(0), human(1)]
+		);
+		const a = game.fullState.tanks[0]!;
+		arm(a, Weapon.mortar);
+		run(game, 1, fire());
+		const shell = game.fullState.bullets.find((k) => k.kind === BulletKind.mortar)!;
+		expect(shell.vx * TUNE.MORTAR_FLIGHT).toBeCloseTo(TUNE.MORTAR_MIN_RANGE, 5);
+		run(game, TUNE.MORTAR_FLIGHT + 2);
+		expect(game.fullState.tile[3]).toBe(Tile.floor);
+		expect(game.fullState.tile[5]).toBe(Tile.brick);
+		run(game, WEAPONS[Weapon.mortar]!.cooldown);
+		run(game, 1, fire(DOWN));
+		const down = game.fullState.bullets.find((k) => k.kind === BulletKind.mortar)!;
+		expect(down.vy * TUNE.MORTAR_FLIGHT).toBeCloseTo(WEAPONS[Weapon.mortar]!.life, 5);
+	});
+
+	it('never hurts the tank that fired a mortar, even standing where it lands', () => {
+		const game = startGame(['1.......2...', '............', '3..........4'], [human(0), human(1)]);
+		const a = game.fullState.tanks[0]!;
+		arm(a, Weapon.mortar);
+		run(game, 1, fire());
+		place(a, 0.5 + WEAPONS[Weapon.mortar]!.life, 0.5);
+		run(game, TUNE.MORTAR_FLIGHT + 2);
+		expect(game.fullState.events.some((e) => e.k === 'blast')).toBe(false);
+		expect(health(a)).toBe(FULL);
+	});
+
+	it('never hurts the tank that fired a ricochet, bouncing straight back through it', () => {
+		const game = startGame(['1..#', '....', '3..4'], [human(0), human(1)]);
+		const a = game.fullState.tanks[0]!;
+		arm(a, Weapon.ricochet);
+		run(game, 1, fire());
+		run(game, 60);
+		expect(health(a)).toBe(FULL);
+	});
+
 	it('sets a tank alight with the flamethrower', () => {
 		const game = startGame(['1.2.', '....', '3..4'], [human(0), human(1)]);
 		const b = game.fullState.tanks[1]!;

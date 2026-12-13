@@ -12,6 +12,9 @@ export const ROCK_R = 0.3;
 export const BOSS_HALF = 1.4;
 /** The boss as a shot sees it: a circle round its middle. */
 export const BOSS_HIT_R = 1.4;
+/** Half the side of the giant robot (stage 10): five cells across. */
+export const ROBOT_HALF = 2.4;
+export const ROBOT_HIT_R = 2.3;
 /** How close a shot must pass to a bomb or a rocket in flight to set it off. */
 export const FRAGILE_R = 0.28;
 /** The fastest a shell may fly: under a hit circle's diameter, so no step jumps a tank. */
@@ -82,6 +85,7 @@ export const TUNE_KEYS = [
 	'BOMBS_PER_TANK',
 	'C4_PER_TANK',
 	'MORTAR_FLIGHT',
+	'MORTAR_MIN_RANGE',
 	'AURORA_DRAIN',
 	'MONEY_SHOT_COST',
 	'MONEY_DAMAGE_DIV',
@@ -118,6 +122,7 @@ export const TUNE_KEYS = [
 	'SCORE_RESTOCK_FRAMES',
 	'SCORE_RESTOCK_SHARE',
 	'BOSS_HP',
+	'BOSS_GROUP_HP',
 	'BOSS_POWER',
 	'BOSS_REWARD',
 	'BOSS_TIME_LIMIT',
@@ -140,6 +145,7 @@ export const TUNE_KEYS = [
 	'BOSS_LASER_GAP',
 	'BOSS_BOMBS',
 	'BOSS_BOMB_GAP',
+	'BOSS_BOMB_FLIGHT',
 	'BOSS_JUMP_WINDUP',
 	'BOSS_JUMP_FRAMES',
 	'BOSS_SLAM_RADIUS',
@@ -155,6 +161,52 @@ export const TUNE_KEYS = [
 	'BOSS_PILLAR_HALF',
 	'BOSS_PILLAR_TURN',
 	'BOSS_RECOVER',
+	'HERO_HP',
+	'HERO_ARMOR',
+	'HERO_SPEED',
+	'HERO_HULL_TURN',
+	'HERO_AIM_TURN',
+	'HERO_JUMP_RANGE',
+	'HERO_JUMP_COOLDOWN',
+	'HERO_PILLAR_COOLDOWN',
+	'HERO_CHARGE_WINDUP',
+	'HERO_CHARGE_COOLDOWN',
+	'HERO_RECOVER',
+	'ROBOT_HP',
+	'ROBOT_SPEED',
+	'ROBOT_TURN',
+	'ROBOT_HEAD_TURN',
+	'ROBOT_IDLE_FRAMES',
+	'ROBOT_EYE_RELOAD',
+	'ROBOT_EYE_DAMAGE',
+	'ROBOT_PUNCH_WINDUP',
+	'ROBOT_FIST_SPEED',
+	'ROBOT_FIST_RANGE',
+	'ROBOT_FIST_DAMAGE',
+	'ROBOT_FIST_GAP',
+	'ROBOT_SWEEP_WINDUP',
+	'ROBOT_SWEEP_FRAMES',
+	'ROBOT_SWEEP_ARC',
+	'ROBOT_SWEEP_HALF',
+	'ROBOT_STOMP_WINDUP',
+	'ROBOT_WAVES',
+	'ROBOT_WAVE_GAP',
+	'ROBOT_WAVE_SPEED',
+	'ROBOT_WAVE_REACH',
+	'ROBOT_WAVE_DAMAGE',
+	'ROBOT_WAVE_OPENING',
+	'ROBOT_RAIN_WINDUP',
+	'ROBOT_RAIN_COUNT',
+	'ROBOT_RAIN_GAP',
+	'ROBOT_RAIN_DELAY',
+	'ROBOT_RAIN_RADIUS',
+	'ROBOT_RAIN_DAMAGE',
+	'ROBOT_RAIN_SCATTER',
+	'ROBOT_SWIPE_WINDUP',
+	'ROBOT_SWIPE_REACH',
+	'ROBOT_SWIPE_ARC',
+	'ROBOT_SWIPE_DAMAGE',
+	'ROBOT_RECOVER',
 ] as const;
 export type TuneKey = (typeof TUNE_KEYS)[number];
 

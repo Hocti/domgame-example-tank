@@ -1,9 +1,9 @@
 // Pulling the trigger, and everything that flies afterwards.
-import { BOSS_HALF, FRAGILE_R, MAX_SHELL_SPEED, ROCK_R, SHELL_R, TANK_HALF, TANK_HIT_R, TUNE } from './constants';
+import { FRAGILE_R, MAX_SHELL_SPEED, ROCK_R, SHELL_R, TANK_HALF, TANK_HIT_R, TUNE } from './constants';
 import { CHARGED_SHOTS, ITEMS, Item, WEAPONS, Weapon, isTool, type WeaponDef } from './items';
 import { collect, takes } from './pickups';
 import { frameDraw } from './random';
-import { blast, bulk, enemyNear, ev, hitTile, hurtTank, isBoss, shootDown, spend, teamOf } from './rules';
+import { blast, bulk, enemyNear, ev, hitTile, hullHalf, hurtTank, isBoss, shootDown, spend, teamOf } from './rules';
 import { DIRS, DIR_X, DIR_Y, dirDelta, dirOf, wrapDir } from './tables';
 import { BulletKind, Tile, type Bullet, type TankState, type TanksConst, type TanksState } from './types';
 import { cellAt, cellCenter, clearShot, crossesWall, isBlock, isGround, stopsShots, tankOverlapsCell } from './world';
@@ -179,9 +179,9 @@ function trigger(s: TanksState, c: TanksConst, i: number): void {
 		t.cooldown = def.cooldown;
 		ev(s, 'throw', t.x, t.y);
 	} else if (def.kind === 'mortar') {
-		const speed = def.life / TUNE.MORTAR_FLIGHT;
 		for (const ahead of gunFan(t)) {
 			const dir = wrapDir(t.dir + ahead);
+			const speed = mortarRange(s, c, i, dir) / TUNE.MORTAR_FLIGHT;
 			const vx = DIR_X[dir]! * speed;
 			const vy = DIR_Y[dir]! * speed;
 			spawn(s, c, i, t.weapon, BulletKind.mortar, t.x, t.y, vx, vy, TUNE.MORTAR_FLIGHT);
@@ -193,6 +193,44 @@ function trigger(s: TanksState, c: TanksConst, i: number): void {
 		if (grabRock(s, c, i)) t.cooldown = 12;
 		else if (grabItem(s, c, i)) t.cooldown = def.cooldown;
 	} else swingTool(s, c, i, t.weapon);
+}
+
+/**
+ * How far along heading `dir` tank `i`'s mortar comes down (owner, 2026-12-13): between
+ * `MORTAR_MIN_RANGE` and its reach (`life`), on the enemy nearest the line within a blast of it;
+ * with none, on the first block or turret the line crosses; with neither, at full reach.
+ */
+export function mortarRange(s: TanksState, c: TanksConst, i: number, dir: number): number {
+	const t = s.tanks[i]!;
+	const def = WEAPONS[Weapon.mortar]!;
+	const near = TUNE.MORTAR_MIN_RANGE;
+	const far = Math.max(near, def.life);
+	const ux = DIR_X[dir]!;
+	const uy = DIR_Y[dir]!;
+	const along = (x: number, y: number): number => Math.max(near, Math.min(far, (x - t.x) * ux + (y - t.y) * uy));
+	const team = teamOf(c, i);
+	let best = -1;
+	let bestOff = Infinity;
+	s.tanks.forEach((o, j) => {
+		if (j === i || !o.alive || o.air > 0 || teamOf(c, j) === team) return;
+		const d = along(o.x, o.y);
+		const ox = o.x - t.x - ux * d;
+		const oy = o.y - t.y - uy * d;
+		const off = Math.sqrt(ox * ox + oy * oy);
+		if (off >= def.splash + TANK_HIT_R + bulk(c, j) || off >= bestOff) return;
+		best = d;
+		bestOff = off;
+	});
+	if (best >= 0) return best;
+	for (let d = near; d <= far; d += 0.25) {
+		const cell = cellAt(c, t.x + ux * d, t.y + uy * d);
+		if (cell < 0) break;
+		const tile = s.tile[cell]!;
+		if (!isBlock(tile) && tile !== Tile.turret) continue;
+		const [x, y] = cellCenter(c, cell);
+		return along(x, y);
+	}
+	return far;
 }
 
 /** The money cannon: a shot costs coins, and hits for a share of every coin carried before paying. */
@@ -472,8 +510,9 @@ export function aimMark(s: TanksState, c: TanksConst, i: number): AimMark | null
 	const def = WEAPONS[t.weapon]!;
 	if (!t.carrying && (def.kind === 'bomb' || def.kind === 'c4')) return null;
 	if (!t.carrying && def.kind === 'mortar') {
-		const x = Math.max(0, Math.min(c.w - 0.01, t.x + ux * def.life));
-		const y = Math.max(0, Math.min(c.h - 0.01, t.y + uy * def.life));
+		const d = mortarRange(s, c, i, t.dir);
+		const x = Math.max(0, Math.min(c.w - 0.01, t.x + ux * d));
+		const y = Math.max(0, Math.min(c.h - 0.01, t.y + uy * d));
 		const under = enemyNear(s, c, teamOf(c, i), x, y, def.splash + TANK_HIT_R) >= 0;
 		return { x, y, on: under ? 'tank' : 'open' };
 	}
@@ -722,6 +761,16 @@ export function stepBullet(s: TanksState, c: TanksConst, b: Bullet): boolean {
 		burst(s, c, b);
 		return false;
 	}
+	if (b.kind === BulletKind.lob) {
+		b.x += b.vx;
+		b.y += b.vy;
+		if (--b.life > 0) return true;
+		b.kind = BulletKind.bomb;
+		b.life = TUNE.BOMB_FUSE_FRAMES;
+		b.vx = 0;
+		b.vy = 0;
+		return true;
+	}
 	if (b.kind === BulletKind.mortar) {
 		b.x += b.vx;
 		b.y += b.vy;
@@ -813,9 +862,10 @@ function impact(s: TanksState, c: TanksConst, b: Bullet, x: number, y: number): 
 	if (def.splash) blast(s, c, x, y, def.splash, def.damage, def.tileDmg, b.owner);
 }
 
+/** A bomb, a charge or a mortar shell goes off. A mortar never hurts the tank that fired it (owner, 2026-12-13). */
 function burst(s: TanksState, c: TanksConst, b: Bullet): void {
 	const def = WEAPONS[b.weapon]!;
-	blast(s, c, b.x, b.y, def.splash, def.damage, def.tileDmg, b.owner);
+	blast(s, c, b.x, b.y, def.splash, def.damage, def.tileDmg, b.owner, b.kind === BulletKind.mortar);
 }
 
 function bounce(s: TanksState, c: TanksConst, b: Bullet, px: number, py: number): void {
@@ -866,7 +916,7 @@ function landRock(s: TanksState, c: TanksConst, cell: number, b: Bullet): void {
 	const free =
 		cell >= 0 &&
 		s.tile[cell] === Tile.floor &&
-		!s.tanks.some((t, j) => t.alive && tankOverlapsCell(t, c, cell, isBoss(c, j) ? BOSS_HALF : TANK_HALF));
+		!s.tanks.some((t, j) => t.alive && tankOverlapsCell(t, c, cell, hullHalf(c, j)));
 	if (free) {
 		s.tile[cell] = Tile.rock;
 		s.hp[cell] = TUNE.ROCK_HP;

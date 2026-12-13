@@ -215,6 +215,11 @@ export class TouchControls extends HTMLElement {
 		this.specialRounds.textContent = t.special >= 0 ? String(Math.ceil(t.rounds)) : '';
 	}
 
+	/** Hold weapon `k` from the next frame, as tapping its icon does: the HUD's own icons call this too. */
+	pick(k: number): void {
+		this.weaponPick = k;
+	}
+
 	/** Let go of everything — on pause. */
 	release(): void {
 		this.move.x = this.move.y = this.aim.x = this.aim.y = 0;
