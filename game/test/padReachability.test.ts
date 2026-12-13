@@ -120,7 +120,11 @@ describe('every control is reachable on a pad', () => {
 	});
 
 	it('controls', async () => {
-		await expectNoIslands(await show('panel', 'app-controls'), 5);
+		await expectNoIslands(await show('panel', 'app-controls'), 6);
+	});
+
+	it('touch layout: the control, its size and place, reset and done', async () => {
+		await expectNoIslands(await show('panel', 'app-touch-layout'), 6);
 	});
 
 	it('keyboard mapping: the seat count, every key of every seat, and a reset per seat', async () => {

@@ -7,6 +7,7 @@
 // every frame it steers for the next cell of that route, opens whatever block is in the way with
 // the best tool it owns, and fights any enemy in view — with its special weapon too, when the
 // enemy is at a distance that weapon is good for.
+import { TANK_HALF } from './constants';
 import { CHARGED_SHOTS, ITEMS, Item, SWORD_PARTS, TIRES, WEAPONS, Weapon } from './items';
 import { steeringTire } from './movement';
 import { takes } from './pickups';
@@ -40,23 +41,24 @@ export const CPU_LEVEL_MAX = LEVELS.length - 1;
 /** Ranged weapons in the order a CPU prefers them, with the distance each is good for. */
 const RANGED: readonly (readonly [number, number, number])[] = [
 	[Weapon.cluster, 2, 8],
-	[Weapon.heavy, 1, 8],
 	[Weapon.burst, 1, 7],
-	[Weapon.shotgun, 0, 2.4],
-	[Weapon.flame, 0, 2.2],
-	[Weapon.twin, 1, 8],
+	[Weapon.shotgun, 0, 4],
+	[Weapon.flame, 0, 4.4],
 	[Weapon.triple, 1, 6],
-	[Weapon.gatling, 0, 4.5],
 	[Weapon.beam, 1, 6],
 	[Weapon.ricochet, 1, 8],
+	[Weapon.twin, 1, 8],
 	[Weapon.cannon, 0, 99],
 ];
+/** The tools a tank swings by itself up against an enemy: a CPU owning one closes in to use it. */
 const MELEE = [Weapon.laserSword, Weapon.hammer, Weapon.drillAxe, Weapon.axe];
 /** The nearest and farthest a CPU fires each special weapon from: never a nuke at its own feet. */
 const SPECIAL_RANGE: Record<number, readonly [number, number]> = {
 	[Weapon.aurora]: [1, 12],
 	[Weapon.rail]: [1.5, 14],
 	[Weapon.missile]: [2.5, 9],
+	[Weapon.rockets]: [2, 8],
+	[Weapon.gatling]: [0, 5],
 	[Weapon.nuke]: [4.5, 9],
 };
 
@@ -68,6 +70,16 @@ const FLEE_FRAMES = 420;
 /** Whether `cell` is about to collapse. */
 function doomed(s: TanksState, c: TanksConst, cell: number): boolean {
 	return collapseTick(c, ringOf(c, cell)) - s.tick < FLEE_FRAMES;
+}
+/** Whether any corner of the hull is over ground about to collapse. */
+function overhangsDoom(s: TanksState, c: TanksConst, t: TankState): boolean {
+	for (const ox of [-TANK_HALF, TANK_HALF]) {
+		for (const oy of [-TANK_HALF, TANK_HALF]) {
+			const cell = cellAt(c, t.x + ox, t.y + oy);
+			if (cell >= 0 && doomed(s, c, cell)) return true;
+		}
+	}
+	return false;
 }
 let dist = new Float64Array(0);
 let prev = new Int32Array(0);
@@ -90,8 +102,7 @@ function cellCost(s: TanksState, t: TankState, cell: number): number {
 	if (tile === Tile.stall) return stallOffer(s, t, cell) > 0 ? 3 : CLOSED;
 	if (tile === Tile.tree) return has(t, Weapon.axe) ? 2 : has(t, Weapon.flame) ? 3 : 6;
 	if (tile === Tile.brick) return has(t, Weapon.hammer) ? 2 : has(t, Weapon.drillAxe) ? 4 : 8;
-	if (tile === Tile.rock)
-		return has(t, Weapon.drillAxe) || has(t, Weapon.claw) ? 4 : has(t, Weapon.heavy) ? 9 : CLOSED;
+	if (tile === Tile.rock) return has(t, Weapon.drillAxe) || has(t, Weapon.claw) ? 4 : CLOSED;
 	if (tile === Tile.water) return crossesWater(t) || ownsSkirt(t) ? 1.5 : CLOSED;
 	if (tile === Tile.mud) return 1 / tire.mud + 0.5;
 	if (tile === Tile.zap) return 3;
@@ -174,7 +185,6 @@ function itemValue(s: TanksState, c: TanksConst, i: number, cell: number): numbe
 	if (def.weapon !== undefined || def.tire !== undefined) return owns(t, item) ? 0 : 9;
 	if (item === Item.heart) return t.hp < t.maxHp * 0.6 ? 14 : 0;
 	if (item === Item.battery) return t.mp < t.maxMp * 0.4 ? 6 : 0;
-	if (item === Item.supply) return t.sp < 50 ? 8 : 0;
 	return owns(t, item) ? 0 : 8;
 }
 
@@ -242,11 +252,10 @@ function facing(t: TankState, inp: TankInput): boolean {
 	return Math.abs(dirDelta(t.body, dirOf(inp.mx, inp.my))) <= 8;
 }
 
-/** Hold `weapon`, or the laser sword it was forged into. */
+/** Hold `weapon`, when it is owned and there is energy for it. Tools are never held: they swing by themselves. */
 function pick(t: TankState, weapon: number): boolean {
-	const held = SWORD_PARTS.includes(weapon) && t.weapons & (1 << Weapon.laserSword) ? Weapon.laserSword : weapon;
-	if (!(t.weapons & (1 << held)) || t.mp < WEAPONS[held]!.cost + 4) return false;
-	t.weapon = held;
+	if (!(t.weapons & (1 << weapon)) || t.mp < WEAPONS[weapon]!.cost + 4) return false;
+	t.weapon = weapon;
 	return true;
 }
 
@@ -255,15 +264,14 @@ function affordable(t: TankState): boolean {
 }
 
 function armAgainstTank(t: TankState, d: number): void {
-	if (d < 1.3 && MELEE.some((w) => pick(t, w))) return;
 	for (const [w, min, max] of RANGED) if (d >= min && d <= max && pick(t, w)) return;
 	t.weapon = Weapon.cannon;
 }
 
+/** A weapon for the block in the way. An owned tool that breaks it is swung by itself, whatever is held. */
 function armAgainstBlock(t: TankState, tile: number): void {
-	if (tile === Tile.tree && [Weapon.axe, Weapon.flame, Weapon.drillAxe, Weapon.heavy].some((w) => pick(t, w))) return;
-	if (tile === Tile.brick && [Weapon.hammer, Weapon.drillAxe, Weapon.heavy].some((w) => pick(t, w))) return;
-	if (tile === Tile.rock && [Weapon.drillAxe, Weapon.claw, Weapon.heavy].some((w) => pick(t, w))) return;
+	if (tile === Tile.tree && !has(t, Weapon.axe) && pick(t, Weapon.flame)) return;
+	if (tile === Tile.rock && !has(t, Weapon.drillAxe) && pick(t, Weapon.claw)) return;
 	t.weapon = Weapon.cannon;
 }
 
@@ -313,11 +321,10 @@ export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 			engaged = true;
 			if (!t.carrying) armAgainstTank(t, d);
 			const kind = WEAPONS[t.weapon]!.kind;
-			const melee = kind === 'melee';
+			const melee = d < 1.6 && MELEE.some((w) => has(t, w));
 			inp.aim = wrapDir(dirOf(dx, dy) + ai.err);
 			const willing =
 				frameDraw(c.seed, Math.floor(s.tick / 20), `cpu:${i}`, 'trigger', (r) => r.next()) < lv.trigger;
-			// A CPU never pays for a shot out of its special supply.
 			inp.fire = willing && affordable(t) && (t.carrying || kind === 'claw' ? tap : true);
 			const reach = SPECIAL_RANGE[t.special];
 			inp.special = willing && reach !== undefined && d >= reach[0] && d <= reach[1];
@@ -351,12 +358,15 @@ export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 	if (inp.fire && t.weapon === Weapon.cannon && t.cannonLv > 0 && t.charge >= CHARGED_SHOTS[t.cannonLv - 1]!.frames)
 		inp.fire = false;
 	dodge(s, c, i, lv, inp);
-	// Getting off ground that is about to collapse comes before the fight and before a dodge.
+	// Getting off ground that is about to collapse comes before the fight and before a dodge —
+	// the whole hull, not only its middle: recoil shoves a tank that hangs over the edge back in.
 	// It is also never left for ground that is.
 	const here = cellAt(c, t.x, t.y);
 	const ahead = cellAt(c, t.x + inp.mx * 0.15, t.y + inp.my * 0.15);
 	if (doomed(s, c, here)) {
 		if (ai.step >= 0) steer(inp, stepX - t.x, stepY - t.y);
+	} else if (overhangsDoom(s, c, t)) {
+		steer(inp, (here % c.w) + 0.5 - t.x, Math.floor(here / c.w) + 0.5 - t.y);
 	} else if (ahead >= 0 && doomed(s, c, ahead)) {
 		inp.mx = 0;
 		inp.my = 0;

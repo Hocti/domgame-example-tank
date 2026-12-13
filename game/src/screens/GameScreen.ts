@@ -20,9 +20,19 @@ import { t } from '../i18n';
 import { nav } from '../app';
 import { FPS, TUNE } from '../game/constants';
 import { adaptInputs, aimHeading, mouseSeat, padInUse, seatControllers, type MouseAim } from '../game/inputAdapter';
-import { ITEMS, Item, NO_SPECIAL, TIRES, TIRE_COUNT, WEAPONS, WEAPON_COUNT, Weapon } from '../game/items';
+import {
+	ITEMS,
+	Item,
+	NO_SPECIAL,
+	TIRES,
+	TIRE_COUNT,
+	WEAPONS,
+	WEAPON_COUNT,
+	Weapon,
+	isHeld,
+	isTool,
+} from '../game/items';
 import { getRecipe } from '../game/maps';
-import { maxSp } from '../game/rules';
 import { TanksSim, type TanksMatchSession } from '../game/matchGame';
 import { seatCss } from '../game/palette';
 import { TanksRenderer } from '../game/render';
@@ -244,7 +254,13 @@ export class GameScreen extends AnimScreen {
 		}
 
 		const step = this.runner.advance(() => {
-			const inputs = adaptInputs(ips, this.config.players, this.touch?.sample(), this.mouseAim(ips));
+			const inputs = adaptInputs(
+				ips,
+				this.config.players,
+				this.touch?.sample(),
+				this.mouseAim(ips),
+				settings.get().controls.autoAim
+			);
 			const pick = this.armoryPicks.shift();
 			const seat = this.armorySeat;
 			if (pick && inputs[seat]) inputs[seat] = { ...inputs[seat], ...pick };
@@ -281,7 +297,7 @@ export class GameScreen extends AnimScreen {
 	 */
 	private present(s: TanksState): boolean {
 		const events = s.events;
-		this.renderer?.consume(events);
+		this.renderer?.consume(events, s);
 		this.renderer?.feel(events, s);
 		for (const e of events) {
 			const sound = SOUNDS[e.k];
@@ -542,7 +558,7 @@ export class GameScreen extends AnimScreen {
 			s.shrinking,
 			...s.tanks.map(
 				(k) =>
-					`${k.alive}${k.reserve}${k.lives}|${Math.ceil(k.respawn / FPS)}|${Math.ceil(k.hp)}/${k.maxHp}|${Math.ceil(k.armor)}|${Math.round(k.mp / 2)}/${k.maxMp}|${k.money}|${k.kills}|${Math.ceil(k.sp)}|${k.burn > 0}|${k.weapons}|${k.weapon}|${k.cannonLv}|${k.special}|${Math.ceil(k.rounds)}|${Math.ceil(k.boost / FPS)}|${Math.ceil(k.haste / FPS)}|${Math.ceil(k.shield / FPS)}|${k.tires}|${k.tire}|${k.dashCd > 0}|${k.carrying}`
+					`${k.alive}${k.reserve}${k.lives}|${Math.ceil(k.respawn / FPS)}|${Math.ceil(k.hp)}/${k.maxHp}|${Math.ceil(k.armor)}|${Math.round(k.mp / 2)}/${k.maxMp}|${k.money}|${k.kills}|${k.burn > 0}|${k.weapons}|${k.weapon}|${k.cannonLv}|${k.special}|${Math.ceil(k.rounds)}|${Math.ceil(k.boost / FPS)}|${Math.ceil(k.haste / FPS)}|${Math.ceil(k.shield / FPS)}|${k.tires}|${k.tire}|${k.dashCd > 0}|${k.carrying}`
 			),
 		].join(';');
 		if (key === this.hudKey) return;
@@ -586,6 +602,8 @@ export class GameScreen extends AnimScreen {
 		const color = seatCss(p.color);
 		const lives = livesOf(this.match.fullConst);
 		const owned = Array.from({ length: WEAPON_COUNT }, (_, w) => w).filter((w) => tank.weapons & (1 << w));
+		const held = owned.filter(isHeld);
+		const tools = owned.filter(isTool);
 		const tires = Array.from({ length: TIRE_COUNT }, (_, k) => k).filter((k) => tank.tires & (1 << k));
 		const out = !tank.alive && tank.respawn === 0 && !tank.reserve;
 		// The touch player's weapons and tyres are on the touch controls, where a tap picks them.
@@ -603,7 +621,6 @@ export class GameScreen extends AnimScreen {
 			this.renderBar(t('HP'), tank.hp, tank.maxHp, 'bg-emerald-400'),
 			this.renderBar(t('Armour'), tank.armor, Math.max(1, tank.maxArmor), 'bg-slate-200'),
 			this.renderBar(t('Energy'), tank.mp, tank.maxMp, 'bg-sky-400'),
-			this.renderBar(t('Supply'), tank.sp, maxSp(), 'bg-orange-400'),
 		];
 		return html`<div
 			class="relative overflow-hidden rounded-lg border-2 bg-black/60 px-2 py-1 ${big ? 'w-[36rem] text-[1.1rem]' : 'w-[15.5rem] text-[0.82rem]'} ${kit ? 'h-[7.6rem]' : ''} ${out ? 'opacity-40 grayscale' : ''}"
@@ -622,11 +639,18 @@ export class GameScreen extends AnimScreen {
 							class="mt-[0.35em] flex items-center gap-[0.15em] overflow-hidden whitespace-nowrap leading-none ${big ? 'text-[1.9rem]' : 'text-[1.05rem]'}"
 							title=${`${t(WEAPONS[tank.weapon]!.name)} · ${t(TIRES[tank.tire]!.name)}`}
 						>
-							${owned.map(
+							${held.map(
 								(w) =>
 									html`<span
 										class="rounded p-[0.1em] ${w === tank.weapon ? 'bg-accent/30 ring-2 ring-accent' : 'opacity-45'}"
 										>${WEAPONS[w]!.emoji}${badge(w === Weapon.cannon ? '★'.repeat(tank.cannonLv) : '')}</span
+									>`
+							)}
+							${tools.map(
+								(w) =>
+									html`<span
+										class="rounded p-[0.1em] text-[0.7em] ${tank.swing > 0 && tank.swingWith === w ? '' : 'opacity-60'}"
+										>${WEAPONS[w]!.emoji}</span
 									>`
 							)}
 							${tank.carrying ? html`<span class="rounded bg-white/20 p-[0.1em]">🪨</span>` : ''}

@@ -34,7 +34,8 @@ export const Phase = { ready: 0, play: 1, ended: 2, over: 3 } as const;
  * One seat's input for one frame — every field an integer or a boolean, because this is what
  * crosses the wire once the match is networked. `mx` / `my` are the move stick, −4..4: the way
  * to go, whatever the tyre. `aim` is a heading (0..DIRS-1) for the turret, or −1 for "nothing is
- * aiming", which leaves the turret facing the way the hull does. Aiming never fires.
+ * aiming", which leaves the turret facing the way the hull does — or, with `auto` set, turns it to
+ * the weakest enemy in a clear line while a trigger is down (`weapons.ts`'s `autoAim`). Aiming never fires.
  */
 export type TankInput = {
 	mx: number;
@@ -43,6 +44,8 @@ export type TankInput = {
 	fire: boolean;
 	/** The special weapon's trigger. */
 	special: boolean;
+	/** This player's auto-aim setting. */
+	auto: boolean;
 	swap: boolean;
 	dash: boolean;
 	gear: boolean;
@@ -58,6 +61,7 @@ export const IDLE_INPUT: TankInput = {
 	aim: -1,
 	fire: false,
 	special: false,
+	auto: false,
 	swap: false,
 	dash: false,
 	gear: false,
@@ -79,7 +83,7 @@ export type PlayerSetup = {
 	cpu: number;
 	team: number;
 	color: number;
-	/** Max HP instead of the usual; such a tank has no special supply either. A campaign's enemies. */
+	/** Max HP instead of the usual. A campaign's enemies. */
 	hp?: number;
 	/** Max armour instead of the usual. */
 	armor?: number;
@@ -167,11 +171,16 @@ export type TankState = {
 	mp: number;
 	maxMp: number;
 	regen: number;
-	/** Special supply: spent in place of HP or energy once either runs out. A tank dies when HP and this are both gone. */
-	sp: number;
 	/** Momentum, for the tyres that keep it (racing, hover) and on ice. */
 	vx: number;
 	vy: number;
+	/** The push of recoil, apart from the driving: it dies away by `RECOIL_DECAY` a frame. */
+	kx: number;
+	ky: number;
+	/** Frames left of a hit stop: the tank is frozen, and takes the knock `sx` / `sy` (added to `kx` / `ky`) when it ends. */
+	stop: number;
+	sx: number;
+	sy: number;
 	/** Frames spent on lava; at the ignition point the tank catches fire. */
 	heat: number;
 	/** Frames of burning left. */
@@ -186,6 +195,11 @@ export type TankState = {
 	/** Rounds left in it; the slot empties when they are spent. */
 	rounds: number;
 	specialCd: number;
+	/** Volleys of a special weapon's round still to come (a rocket pod's four rockets), every `burstGap` frames. */
+	salvo: number;
+	salvoT: number;
+	/** The special weapon firing them: the slot may already be empty, or hold something else. */
+	salvoW: number;
 	/** How far the cannon has been upgraded, up to the `cannonUp` item's `max`. */
 	cannonLv: number;
 	/** Upgrades taken, each up to its item's `max`: hull, energy tank, generator, attack, armour plating. */
@@ -212,7 +226,7 @@ export type TankState = {
 	/** The weapon behind the current swing — a tool drawn for one blow on a block leaves `weapon` alone. */
 	swingWith: number;
 	hurt: number;
-	/** Frames the tank cannot drive: recoil from a heavy weapon. */
+	/** Frames the tank cannot drive after firing a weapon with `stun`. */
 	stun: number;
 	dashCd: number;
 	/** Frames left of a dash's push. */
@@ -239,7 +253,8 @@ export const BulletKind = {
 	rock: 1,
 	bomb: 2,
 	shrapnel: 3,
-	mine: 4,
+	/** A planted charge: it waits until its owner fires again. */
+	c4: 4,
 	mortar: 5,
 	/** A charged cannon shell. */
 	charged: 6,
@@ -280,6 +295,8 @@ export type EvKind =
 	| 'rail'
 	| 'swing'
 	| 'hit'
+	/** `n` HP and armour taken off tank `x2`, quiet hits included. */
+	| 'dmg'
 	| 'chip'
 	| 'clink'
 	| 'break'

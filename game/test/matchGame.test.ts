@@ -24,7 +24,7 @@ describe('the tank input on the wire', () => {
 		const edges: TankInput[] = [
 			IDLE_INPUT,
 			{ ...IDLE_INPUT, mx: -4, my: 4, aim: 0, fire: true },
-			{ ...IDLE_INPUT, mx: 4, my: -4, aim: 255, special: true, swap: true, dash: true, gear: true },
+			{ ...IDLE_INPUT, mx: 4, my: -4, aim: 255, special: true, auto: true, swap: true, dash: true, gear: true },
 			{ ...IDLE_INPUT, weaponPick: 0, tirePick: 0 },
 			{ ...IDLE_INPUT, weaponPick: WEAPON_COUNT - 1, tirePick: TIRE_COUNT - 1 },
 		];
@@ -41,7 +41,7 @@ describe('the tank input on the wire', () => {
 		};
 		expect(bad(0, 9)).toBeUndefined();
 		expect(bad(0, 9 << 4)).toBeUndefined();
-		expect(bad(2, 64)).toBeUndefined();
+		expect(bad(2, 128)).toBeUndefined();
 		expect(bad(3, WEAPON_COUNT + 1)).toBeUndefined();
 		expect(bad(4, TIRE_COUNT + 1)).toBeUndefined();
 	});

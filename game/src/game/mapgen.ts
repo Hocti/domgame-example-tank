@@ -316,8 +316,7 @@ function powerUp(rng: Rng, water: boolean): number {
 	if (r < 0.24) return Item.atkUp;
 	if (r < 0.3) return Item.regenUp;
 	if (r < 0.44) return Item.heart;
-	if (r < 0.5) return Item.battery;
-	if (r < 0.55) return Item.supply;
+	if (r < 0.55) return Item.battery;
 	if (r < 0.59) return Item.cannonUp;
 	if (r < 0.66) return Item.power;
 	if (r < 0.73) return Item.haste;

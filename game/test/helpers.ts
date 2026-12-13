@@ -14,7 +14,7 @@ export const EAST = { mx: 4 } as const;
 export const WEST = { mx: -4 } as const;
 export const NORTH = { my: -4 } as const;
 export const SOUTH = { my: 4 } as const;
-/** What a fresh tank can take before special supply: armour and HP together. */
+/** What a fresh tank can take: armour and HP together. */
 export const FULL = TUNE.BASE_HP + TUNE.BASE_ARMOR;
 
 export function testMap(rows: string[], stalls: number[] = [], walls?: number[]): MapDef {
@@ -82,7 +82,7 @@ export function health(t: TankState): number {
 /** A hit big enough to destroy tank `j` outright, dealt by tank `by`. */
 export function destroy(game: TanksGame, j: number, by = -1): void {
 	const t = game.fullState.tanks[j]!;
-	hurtTank(game.fullState, game.fullConst, j, t.armor + t.hp + t.sp + 1, by);
+	hurtTank(game.fullState, game.fullConst, j, t.armor + t.hp + 1, by);
 }
 
 /** Give a tank a tyre and put it on. */

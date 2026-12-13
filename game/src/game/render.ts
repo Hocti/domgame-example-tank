@@ -12,10 +12,12 @@ import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js
 import { TUNE } from './constants';
 import { CHARGED_SHOTS, ITEMS, Item, TIRES, Tire, WEAPONS, Weapon, gearKind, type GearKind } from './items';
 import { SEAT_COLORS } from './palette';
-import { DIRS, DIR_X, DIR_Y } from './tables';
+import { DRIFT_ANGLE } from './movement';
+import { DIRS, DIR_X, DIR_Y, dirDelta, dirOf, wrapDir } from './tables';
 import { collapseTick, nextRing, ringOf } from './shrink';
 import { cartPos, zapState } from './TanksGame';
-import { BulletKind, Tile, Wall, type Ev, type TanksConst, type TanksState } from './types';
+import { BulletKind, Phase, Tile, Wall, type Ev, type TanksConst, type TanksState } from './types';
+import { aimMark } from './weapons';
 import { blockHp, isGround } from './world';
 
 const PX = 64;
@@ -266,6 +268,17 @@ const HEADROOM = 0.75;
 const SHAKE_PX = 22;
 const SHAKE_DECAY = 0.035;
 type Streak = { x: number; y: number; x2: number; y2: number; life: number };
+/** The flame at a barrel's mouth for a few frames after a shot. */
+type Flash = { x: number; y: number; dir: number; life: number; max: number; size: number };
+/** A damage number floating up from a tank: hits close together add up in one number. */
+type DamageNumber = { tank: number; text: Text; value: number; age: number; life: number };
+/** Frames a damage number keeps adding the next hit on the same tank instead of starting another. **tuning** */
+const DAMAGE_MERGE = 10;
+const DAMAGE_LIFE = 48;
+/** How far a tank in a hit stop shakes either way, in tiles. **tuning** */
+const HIT_SHAKE = 0.07;
+/** With the touch controls, the camera keeps the followed tank inside this middle share of the screen. **tuning** */
+const CENTRE_BOX = 0.5;
 
 export class TanksRenderer {
 	private app = new Application();
@@ -299,6 +312,8 @@ export class TanksRenderer {
 	private particles: Particle[] = [];
 	private popups: Popup[] = [];
 	private streaks: Streak[] = [];
+	private flashes: Flash[] = [];
+	private numbers: DamageNumber[] = [];
 	private rings: Ring[] = [];
 	private zapCells: number[] = [];
 	private flash = new Graphics();
@@ -310,8 +325,9 @@ export class TanksRenderer {
 	/** Multiplies the default cell size. */
 	zoom = 1;
 	/**
-	 * Keep the followed tank in the middle of the screen, however much of the outside of the arena
-	 * that shows. For a touch screen, whose controls cover the corners.
+	 * Keep the followed tank in the middle half of the screen, the map's edge as near the screen's
+	 * as that allows. For a touch screen: the controls cover the corners, so a tank there is not
+	 * left under a thumb, yet near a corner the arena still fills the view.
 	 */
 	centered = false;
 	readonly ready: Promise<void>;
@@ -663,12 +679,23 @@ export class TanksRenderer {
 		const wanted = (CELL_PX * this.zoom) / PX;
 		const alive = state.tanks.filter((t) => t.alive);
 		const followed = this.focus.map((i) => state.tanks[i]!).filter((t) => t.alive);
+		const clamp = (mid: number, view: number, size: number, lead = 0): number =>
+			view >= size + lead ? (size - lead) / 2 : Math.max(view / 2 - lead, Math.min(size - view / 2, mid));
 		if (this.centered) {
 			const t = followed[0];
-			if (t) return { x: t.x * PX, y: t.y * PX, scale: wanted };
-			return this.cam.scale
-				? { ...this.cam, scale: wanted }
-				: { x: (w * PX) / 2, y: (h * PX) / 2, scale: wanted };
+			if (!t)
+				return this.cam.scale
+					? { ...this.cam, scale: wanted }
+					: { x: (w * PX) / 2, y: (h * PX) / 2, scale: wanted };
+			const vw = cw / wanted;
+			const vh = ch / wanted;
+			const keep = (mid: number, at: number, view: number): number =>
+				Math.max(at - (view * CENTRE_BOX) / 2, Math.min(at + (view * CENTRE_BOX) / 2, mid));
+			return {
+				x: keep(clamp(t.x * PX, vw, w * PX), t.x * PX, vw),
+				y: keep(clamp(t.y * PX, vh, h * PX, HEADROOM * PX), t.y * PX, vh),
+				scale: wanted,
+			};
 		}
 		if (whole >= wanted) return { x: (w * PX) / 2, y: (h * PX) / 2, scale: whole };
 
@@ -684,8 +711,6 @@ export class TanksRenderer {
 			y1 = Math.max(...points.map((t) => t.y)) + FOCUS_MARGIN;
 		}
 		const scale = Math.max(whole, Math.min(wanted, cw / ((x1 - x0) * PX), ch / ((y1 - y0) * PX)));
-		const clamp = (mid: number, view: number, size: number, lead = 0): number =>
-			view >= size + lead ? (size - lead) / 2 : Math.max(view / 2 - lead, Math.min(size - view / 2, mid));
 		return {
 			x: clamp(((x0 + x1) / 2) * PX, cw / scale, w * PX),
 			y: clamp(((y0 + y1) / 2) * PX, ch / scale, h * PX, HEADROOM * PX),
@@ -757,8 +782,8 @@ export class TanksRenderer {
 		}
 	}
 
-	/** Turn one simulated frame's events into particles and popups. */
-	consume(events: readonly Ev[]): void {
+	/** Turn one simulated frame's events into particles and popups; `state` is that frame. */
+	consume(events: readonly Ev[], state: TanksState): void {
 		for (const e of events) {
 			if (e.k === 'break') this.burst(e.x, e.y, DEBRIS[e.n] ?? 0xffffff, 10, 0.07);
 			else if (e.k === 'chip') this.burst(e.x, e.y, DEBRIS[e.n] ?? 0xffffff, 1, 0.05);
@@ -767,19 +792,29 @@ export class TanksRenderer {
 				this.burst(e.x, e.y, 0xffffff, 6, 0.07);
 				this.burst(e.x, e.y, 0xffd43b, 6, 0.05);
 				this.ring(e.x, e.y, 0.7, 0xffffff, 12, 4);
-			} else if (e.k === 'shot') {
-				const t = this.lastState?.tanks[e.n];
+			} else if (e.k === 'dmg') this.damage(state, e.x2, e.n);
+			else if (e.k === 'shot') {
+				const t = state.tanks[e.n];
 				if (t) {
 					const mx = t.x + DIR_X[t.dir]! * 0.55;
 					const my = t.y + DIR_Y[t.dir]! * 0.55;
+					this.muzzle(mx, my, t.dir, 1);
+					if (WEAPONS[t.weapon]!.back)
+						this.muzzle(
+							t.x - DIR_X[t.dir]! * 0.55,
+							t.y - DIR_Y[t.dir]! * 0.55,
+							wrapDir(t.dir + DIRS / 2),
+							1
+						);
 					this.burst(mx, my, 0xffe066, 4, 0.04);
 					this.ring(mx, my, 0.3, 0xfff3bf, 8, 3);
 				}
 			} else if (e.k === 'charged') {
-				const t = this.lastState?.tanks[e.n];
+				const t = state.tanks[e.n];
 				if (t) {
 					const mx = t.x + DIR_X[t.dir]! * 0.6;
 					const my = t.y + DIR_Y[t.dir]! * 0.6;
+					this.muzzle(mx, my, t.dir, e.x2 ? 2.2 : 1.5);
 					this.ring(mx, my, e.x2 ? 1.2 : 0.6, e.x2 ? 0xf783ac : 0xffe066, 16, e.x2 ? 8 : 5);
 					this.burst(mx, my, e.x2 ? 0xf783ac : 0xffe066, e.x2 ? 16 : 8, 0.07);
 				}
@@ -815,9 +850,13 @@ export class TanksRenderer {
 			else if (e.k === 'burn') this.burst(e.x, e.y, 0xff922b, 3, 0.04);
 			else if (e.k === 'zap') this.burst(e.x, e.y, 0xfff3a0, 8, 0.09);
 			else if (e.k === 'dash' || e.k === 'jump') this.burst(e.x, e.y, 0xe9ecef, 10, 0.06);
-			else if (e.k === 'turret') this.burst(e.x + DIR_X[e.n]! * 0.6, e.y + DIR_Y[e.n]! * 0.6, 0xffd43b, 5, 0.05);
-			else if (e.k === 'rail') this.streaks.push({ x: e.x, y: e.y, x2: e.x2, y2: e.y2, life: 18 });
-			else if (e.k === 'flame') {
+			else if (e.k === 'turret') {
+				this.muzzle(e.x + DIR_X[e.n]! * 0.6, e.y + DIR_Y[e.n]! * 0.6, e.n, 0.9);
+				this.burst(e.x + DIR_X[e.n]! * 0.6, e.y + DIR_Y[e.n]! * 0.6, 0xffd43b, 5, 0.05);
+			} else if (e.k === 'rail') {
+				this.muzzle(e.x + DIR_X[e.n]! * 0.55, e.y + DIR_Y[e.n]! * 0.55, e.n, 1.8);
+				this.streaks.push({ x: e.x, y: e.y, x2: e.x2, y2: e.y2, life: 18 });
+			} else if (e.k === 'flame') {
 				for (let k = 0; k < 6; k++) {
 					const spread = (Math.random() - 0.5) * 0.7;
 					const a = (e.n / DIRS) * Math.PI * 2 + spread;
@@ -855,6 +894,46 @@ export class TanksRenderer {
 		}
 	}
 
+	private muzzle(x: number, y: number, dir: number, size: number): void {
+		this.flashes.push({ x, y, dir, life: 7, max: 7, size });
+	}
+
+	/** A hit on tank `tank` for `value`: added to its number still on screen, or a new number. */
+	private damage(state: TanksState, tank: number, value: number): void {
+		const live = this.numbers.find((d) => d.tank === tank && d.age < DAMAGE_MERGE);
+		if (live) {
+			live.value += value;
+			live.age = 0;
+			live.life = DAMAGE_LIFE;
+			this.showDamage(live);
+			return;
+		}
+		const t = state.tanks[tank];
+		if (!t) return;
+		const mine = this.focus.includes(tank);
+		const text = new Text({
+			text: '',
+			style: {
+				fontFamily: 'system-ui,sans-serif',
+				fontSize: 30,
+				fontWeight: '900',
+				fill: mine ? 0xff6b6b : 0xffe066,
+				stroke: { color: 0x10141c, width: 6, join: 'round' },
+			},
+		});
+		text.anchor.set(0.5, 1);
+		text.position.set((t.x + 0.25) * PX, (t.y - 0.75) * PX);
+		this.popupLayer.addChild(text);
+		const number = { tank, text, value, age: 0, life: DAMAGE_LIFE };
+		this.numbers.push(number);
+		this.showDamage(number);
+	}
+
+	private showDamage(d: DamageNumber): void {
+		d.text.text = d.value < 1 ? d.value.toFixed(1) : String(Math.round(d.value));
+		d.text.scale.set(1.45);
+	}
+
 	private popup(emoji: string, x: number, y: number, size: number): void {
 		const sprite = emojiSprite(emoji, size);
 		sprite.position.set(x * PX, y * PX);
@@ -862,11 +941,8 @@ export class TanksRenderer {
 		this.popups.push({ sprite, life: 40 });
 	}
 
-	private lastState?: TanksState;
-
 	draw(state: TanksState): void {
 		if (!this.app.renderer) return;
-		this.lastState = state;
 		this.moveCamera(state);
 		this.used.clear();
 		this.drawCells(state);
@@ -1027,7 +1103,11 @@ export class TanksRenderer {
 			view.root.visible = t.alive;
 			if (!t.alive) return;
 			const color = SEAT_COLORS[this.cnst.config.players[i]!.color % SEAT_COLORS.length]!;
-			view.root.position.set(t.x * PX, t.y * PX);
+			const shake = t.stop > 0 ? HIT_SHAKE * PX : 0;
+			view.root.position.set(
+				t.x * PX + (Math.random() * 2 - 1) * shake,
+				t.y * PX + (Math.random() * 2 - 1) * shake
+			);
 			view.root.alpha = t.hurt > 0 && t.hurt % 4 < 2 ? 0.45 : 1;
 			const hop = t.air > 0 ? Math.sin((1 - t.air / TUNE.HOP_FRAMES) * Math.PI) : 0;
 			view.body.scale.set(1 + hop * 0.45);
@@ -1049,6 +1129,18 @@ export class TanksRenderer {
 			}
 			if ((t.dashT > 0 || t.haste > 0) && state.tick % 2 === 0) this.burst(t.x, t.y, 0xe9ecef, 1, 0.02);
 			if (t.stun > 0 && state.tick % 6 === 0) this.burst(t.x, t.y - 0.3, 0xadb5bd, 1, 0.02);
+			const grip = TIRES[t.tire]!.grip;
+			const v = Math.hypot(t.vx, t.vy);
+			if (
+				grip > 0 &&
+				v > TIRES[t.tire]!.speed * 0.4 &&
+				Math.abs(dirDelta(dirOf(t.vx, t.vy), t.body)) > DRIFT_ANGLE
+			) {
+				const bx = -DIR_X[t.body]! * 0.35;
+				const by = -DIR_Y[t.body]! * 0.35;
+				for (const side of [-0.28, 0.28])
+					this.burst(t.x + bx - DIR_Y[t.body]! * side, t.y + by + DIR_X[t.body]! * side, 0xced4da, 1, 0.012);
+			}
 
 			// One row: HP on the left, armour after it — so the armour is seen to go before the HP does.
 			const bw = 0.9 * PX;
@@ -1116,10 +1208,46 @@ export class TanksRenderer {
 			}
 		});
 
+		if (state.phase === Phase.play) for (const i of this.focus) this.drawAim(state, i);
+
 		state.carts.forEach((cart, k) => {
 			const [x, y] = cartPos(this.cnst, this.cnst.lines[k]!, cart.at);
 			this.carts[k]!.position.set(x * PX, y * PX);
 		});
+	}
+
+	/** A thin line out of the barrel of one of this machine's tanks, to a sight on what the shot would hit. */
+	private drawAim(state: TanksState, i: number): void {
+		const t = state.tanks[i]!;
+		if (!t.alive || this.cnst.config.players[i]!.cpu) return;
+		const mark = aimMark(state, this.cnst, i);
+		if (!mark) return;
+		const color = mark.on === 'tank' ? 0xff4d4d : mark.on === 'block' ? 0xffd43b : 0xffffff;
+		const x0 = (t.x + DIR_X[t.dir]! * 0.5) * PX;
+		const y0 = (t.y + DIR_Y[t.dir]! * 0.5) * PX;
+		const x1 = mark.x * PX;
+		const y1 = mark.y * PX;
+		const r = 0.2 * PX;
+		const len = Math.hypot(x1 - x0, y1 - y0);
+		if (len > r) {
+			const k = (len - r) / len;
+			this.gBeams
+				.moveTo(x0, y0)
+				.lineTo(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k)
+				.stroke({ color, width: 1.5, alpha: 0.55 });
+		}
+		this.gBeams.circle(x1, y1, r).stroke({ color, width: 2.5, alpha: 0.9 });
+		for (const [dx, dy] of [
+			[1, 0],
+			[-1, 0],
+			[0, 1],
+			[0, -1],
+		] as const) {
+			this.gBeams
+				.moveTo(x1 + dx * r * 0.45, y1 + dy * r * 0.45)
+				.lineTo(x1 + dx * r * 1.45, y1 + dy * r * 1.45)
+				.stroke({ color, width: 2.5, alpha: 0.9 });
+		}
 	}
 
 	/** The aurora's pillar: bands of colour that ripple along it, round a white-hot core. */
@@ -1147,10 +1275,13 @@ export class TanksRenderer {
 			if (b.kind === BulletKind.bomb) {
 				const urgency = 1 - b.life / TUNE.BOMB_FUSE_FRAMES;
 				this.sprite('💣', 0.6 + 0.12 * Math.sin(b.life * (0.2 + urgency * 0.6))).position.set(x, y);
-			} else if (b.kind === BulletKind.mine) {
-				const sprite = this.sprite('🧨', 0.45);
-				sprite.position.set(x, y);
-				sprite.alpha = b.life > 0 ? 1 : 0.45 + 0.15 * Math.sin(state.tick / 6);
+			} else if (b.kind === BulletKind.c4) {
+				this.gShots
+					.roundRect(x - 14, y - 10, 28, 20, 4)
+					.fill({ color: 0xe9d8a6 })
+					.stroke({ color: 0x10141c, width: 3 });
+				this.gShots.rect(x - 9, y - 4, 18, 8).fill({ color: 0x5c4b2a });
+				if (state.tick % 40 < 20) this.gShots.circle(x + 9, y - 9, 4).fill({ color: 0xff2020 });
 			} else if (b.kind === BulletKind.rock) {
 				const sprite = this.sprite('🪨', 0.7);
 				sprite.position.set(x, y);
@@ -1177,12 +1308,29 @@ export class TanksRenderer {
 				const sprite = this.sprite('🚀', 0.5);
 				sprite.position.set(x, y);
 				sprite.rotation = (b.dir / DIRS) * Math.PI * 2 + Math.PI / 4;
+			} else if (b.weapon === Weapon.rockets && b.owner >= 0) {
+				const a = Math.atan2(b.vy, b.vx);
+				const ux = Math.cos(a);
+				const uy = Math.sin(a);
+				this.gShots
+					.moveTo(x - ux * 22, y - uy * 22)
+					.lineTo(x - ux * 6, y - uy * 6)
+					.stroke({ color: 0xffa94d, width: 7, alpha: 0.75 });
+				this.gShots
+					.moveTo(x - ux * 8, y - uy * 8)
+					.lineTo(x + ux * 9, y + uy * 9)
+					.stroke({ color: 0xdee2e6, width: 7 });
+				this.gShots.circle(x + ux * 9, y + uy * 9, 3.5).fill({ color: 0xe03131 });
+			} else if (b.weapon === Weapon.money && b.owner >= 0) {
+				const sprite = this.sprite('🪙', 0.42);
+				sprite.position.set(x, y);
+				sprite.scale.x *= Math.cos(state.tick * 0.5);
 			} else if (b.weapon === Weapon.nuke && b.owner >= 0) {
 				const sprite = this.sprite('☢️', 0.55);
 				sprite.position.set(x, y);
 				sprite.rotation = state.tick * 0.15;
 			} else {
-				const big = b.owner >= 0 && (b.weapon === Weapon.heavy || b.weapon === Weapon.cluster);
+				const big = b.owner >= 0 && b.weapon === Weapon.cluster;
 				const color =
 					b.owner < 0
 						? 0xc92a2a
@@ -1207,6 +1355,41 @@ export class TanksRenderer {
 				.lineTo(s.x2 * PX, s.y2 * PX)
 				.stroke({ color: 0xffffff, width: 5 * a });
 			return s.life > 0;
+		});
+		this.flashes = this.flashes.filter((f) => {
+			const p = f.life / f.max;
+			const ux = DIR_X[f.dir]!;
+			const uy = DIR_Y[f.dir]!;
+			const x = f.x * PX;
+			const y = f.y * PX;
+			const len = 0.8 * PX * f.size * (0.55 + 0.45 * p);
+			const wide = 0.26 * PX * f.size * (0.4 + 0.6 * p);
+			for (const [scale, color] of [
+				[1, 0xff922b],
+				[0.62, 0xffe066],
+				[0.3, 0xffffff],
+			] as const) {
+				this.gParticles
+					.moveTo(x - uy * wide * scale, y + ux * wide * scale)
+					.lineTo(x + ux * len * scale, y + uy * len * scale)
+					.lineTo(x + uy * wide * scale, y - ux * wide * scale)
+					.closePath()
+					.fill({ color, alpha: Math.min(1, p * 1.4) });
+				this.gParticles.circle(x, y, wide * scale * 1.15).fill({ color, alpha: Math.min(1, p * 1.4) });
+			}
+			f.life--;
+			return f.life > 0;
+		});
+		this.numbers = this.numbers.filter((d) => {
+			d.age++;
+			d.life--;
+			d.text.y -= 0.9;
+			const s = d.text.scale.x;
+			d.text.scale.set(Math.max(1, s - (s - 1) * 0.25));
+			d.text.alpha = Math.min(1, d.life / 14);
+			if (d.life > 0) return true;
+			d.text.destroy();
+			return false;
 		});
 		this.rings = this.rings.filter((r) => {
 			r.life--;

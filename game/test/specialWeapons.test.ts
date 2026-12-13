@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { TUNE } from '../src/game/constants';
-import { CHARGED_SHOTS, Item, WEAPONS, Weapon, weaponItem } from '../src/game/items';
+import { CHARGED_SHOTS, Item, STARTING_SPECIAL, WEAPONS, Weapon, weaponItem } from '../src/game/items';
 import { BulletKind, Tile } from '../src/game/types';
 import { EAST, FULL, RIGHT, arm, health, human, load, place, run, startGame } from './helpers';
 
@@ -10,10 +10,11 @@ const special = { aim: RIGHT, special: true } as const;
 const open = ['1......2', '........', '3......4'];
 
 describe('the special slot', () => {
-	it('starts empty, and pulling its trigger then does nothing', () => {
+	it('starts with the rocket pod, and once that is spent pulling its trigger does nothing', () => {
 		const game = startGame(open, [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
-		expect(t.special).toBe(-1);
+		expect([t.special, t.rounds]).toEqual([STARTING_SPECIAL, WEAPONS[STARTING_SPECIAL]!.ammo]);
+		t.special = -1;
 		run(game, 1, special);
 		expect(game.fullState.bullets).toHaveLength(0);
 		expect(game.fullState.events.some((e) => e.k === 'deny')).toBe(true);
@@ -36,7 +37,6 @@ describe('the special slot', () => {
 		load(t, Weapon.missile);
 		t.mp = 0;
 		t.regen = 0;
-		t.sp = 0;
 		run(game, 1, special);
 		expect(game.fullState.bullets.map((b) => b.weapon)).toEqual([Weapon.missile]);
 		expect(t.rounds).toBe(WEAPONS[Weapon.missile]!.ammo - 1);
@@ -164,7 +164,7 @@ describe('laser sword', () => {
 		game.fullState.item[1] = weaponItem(Weapon.drillAxe);
 		place(t, 0.5, 0.5);
 		run(game, 25, { mx: 4 });
-		expect(t.weapon).toBe(Weapon.laserSword);
+		expect(t.weapon).toBe(Weapon.cannon);
 		expect(t.weapons).toBe((1 << Weapon.cannon) | (1 << Weapon.laserSword));
 	});
 

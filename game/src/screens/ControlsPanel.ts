@@ -1,4 +1,4 @@
-// Settings › Controls: the keys of every keyboard seat and gamepad, the touch controls, and the camera.
+// Settings › Controls: the keys of every keyboard seat and gamepad, auto-aim, the touch controls, and the camera.
 import { register, html } from 'domgameui';
 import { NO, type Input } from 'controlwrap';
 import { isTouchDevice } from 'platform_env';
@@ -7,7 +7,8 @@ import { t, t2 } from '../i18n';
 import { settings, type GameSettings } from '../store/settings';
 import { GamepadPanel } from './GamepadPanel';
 import { KeyboardPanel } from './KeyboardPanel';
-import { PANEL_STYLE } from './panelStyle';
+import { SCROLL_PANEL_STYLE } from './panelStyle';
+import { TouchLayoutPanel } from './TouchLayoutPanel';
 import { AnimPanel } from './transitions';
 import '../components';
 
@@ -22,7 +23,7 @@ export class ControlsPanel extends AnimPanel {
 	static readonly tag = 'app-controls';
 	static suspendOnExit = false;
 	connectedCallback(): void {
-		this.style.cssText = PANEL_STYLE;
+		this.style.cssText = SCROLL_PANEL_STYLE;
 		super.connectedCallback();
 	}
 
@@ -63,6 +64,10 @@ export class ControlsPanel extends AnimPanel {
 		this.requestUpdate();
 	};
 
+	private onAutoAim = () => {
+		settings.set({ controls: { autoAim: this.valueOf('auto-aim') === t('On') } });
+	};
+
 	private onZoom = () => {
 		settings.set({ view: { zoom: Number(this.valueOf('zoom').replace('%', '')) } });
 	};
@@ -71,64 +76,83 @@ export class ControlsPanel extends AnimPanel {
 		const touch = settings.get().touch;
 		const pct = (list: number[]) => list.map((n) => `${n}%`).join(',');
 		const showTouch = isTouchDevice() || touch.mode === 'on';
-		return html`<div class="w-[38rem]">
+		return html`<div class="flex h-full w-[38rem] max-w-[86vw] flex-col">
 			<h2 class="mb-2 text-center text-[1.7rem] font-black">${t('Controls')}</h2>
-			<app-list class="block text-[1.1rem]">
-				<div class="text-[0.85rem] font-bold text-white/60">${t('Buttons')}</div>
-				<app-btn
-					name="keyboard"
-					help=${t2('How many players share the keyboard, and the keys of each: K1 to K4.')}
-					@callback=${() => void KeyboardPanel.open()}
-					>${t('Keyboard')}</app-btn
+			<div class="min-h-0 flex-1">
+				<app-scroll
+					><app-list class="block text-[1.1rem]">
+						<div class="text-[0.85rem] font-bold text-white/60">${t('Buttons')}</div>
+						<app-btn
+							name="keyboard"
+							help=${t2('How many players share the keyboard, and the keys of each: K1 to K4.')}
+							@callback=${() => void KeyboardPanel.open()}
+							>${t('Keyboard')}</app-btn
+						>
+						<app-btn
+							name="gamepad"
+							help=${t2('The buttons of each gamepad: G1 to G4.')}
+							@callback=${() => void GamepadPanel.open()}
+							>${t('Gamepad')}</app-btn
+						>
+						<app-select
+							dense
+							name="auto-aim"
+							options=${[t('Off'), t('On')].join(',')}
+							value=${settings.get().controls.autoAim ? t('On') : t('Off')}
+							help=${t2('Fire with nothing aiming, and the turret turns to the enemy with the least HP in a clear straight line. Special weapons too.')}
+							@callback=${this.onAutoAim}
+							>${t('Auto-aim')}</app-select
+						>
+						<div class="mt-2 text-[0.85rem] font-bold text-white/60">${t('Touch controls')}</div>
+						<app-select
+							dense
+							name="touch-mode"
+							options=${TOUCH_MODES.map((m) => this.touchLabel(m)).join(',')}
+							value=${this.touchLabel(touch.mode)}
+							help=${t2('On-screen sticks and buttons. Auto shows them on a touch screen.')}
+							@callback=${this.onTouch}
+							>${t('On-screen controls')}</app-select
+						>
+						${
+							showTouch
+								? html` <app-select
+											dense
+											name="touch-size"
+											options=${pct(SIZES)}
+											value=${`${touch.size}%`}
+											@callback=${this.onTouch}
+											>${t('Size')}</app-select
+										>
+										<app-select
+											dense
+											name="touch-opacity"
+											options=${pct(OPACITIES)}
+											value=${`${touch.opacity}%`}
+											@callback=${this.onTouch}
+											>${t('Opacity')}</app-select
+										>
+										<app-btn
+											name="touch-layout"
+											help=${t2('Move and resize each stick and button.')}
+											@callback=${() => void TouchLayoutPanel.open()}
+											>${t('Touch layout')}</app-btn
+										>`
+								: ''
+						}
+						<div class="mt-2 text-[0.85rem] font-bold text-white/60">${t('Camera')}</div>
+						<app-select
+							dense
+							name="zoom"
+							options=${pct(ZOOMS)}
+							value=${`${ZOOMS.includes(settings.get().view.zoom) ? settings.get().view.zoom : 100}%`}
+							help=${t2('How close the camera follows your tank. In a match: mouse wheel or pinch.')}
+							@callback=${this.onZoom}
+							>${t('Zoom')}</app-select
+						>
+						<app-btn name="back" class="mt-2 block" @callback=${this.done}>${t('Back')}</app-btn>
+					</app-list></app-scroll
 				>
-				<app-btn
-					name="gamepad"
-					help=${t2('The buttons of each gamepad: G1 to G4.')}
-					@callback=${() => void GamepadPanel.open()}
-					>${t('Gamepad')}</app-btn
-				>
-				<div class="mt-2 text-[0.85rem] font-bold text-white/60">${t('Touch controls')}</div>
-				<app-select
-					dense
-					name="touch-mode"
-					options=${TOUCH_MODES.map((m) => this.touchLabel(m)).join(',')}
-					value=${this.touchLabel(touch.mode)}
-					help=${t2('On-screen sticks and buttons. Auto shows them on a touch screen.')}
-					@callback=${this.onTouch}
-					>${t('On-screen controls')}</app-select
-				>
-				${
-					showTouch
-						? html` <app-select
-									dense
-									name="touch-size"
-									options=${pct(SIZES)}
-									value=${`${touch.size}%`}
-									@callback=${this.onTouch}
-									>${t('Size')}</app-select
-								>
-								<app-select
-									dense
-									name="touch-opacity"
-									options=${pct(OPACITIES)}
-									value=${`${touch.opacity}%`}
-									@callback=${this.onTouch}
-									>${t('Opacity')}</app-select
-								>`
-						: ''
-				}
-				<div class="mt-2 text-[0.85rem] font-bold text-white/60">${t('Camera')}</div>
-				<app-select
-					dense
-					name="zoom"
-					options=${pct(ZOOMS)}
-					value=${`${ZOOMS.includes(settings.get().view.zoom) ? settings.get().view.zoom : 100}%`}
-					help=${t2('How close the camera follows your tank. In a match: mouse wheel or pinch.')}
-					@callback=${this.onZoom}
-					>${t('Zoom')}</app-select
-				>
-				<app-btn name="back" class="mt-2 block" @callback=${this.done}>${t('Back')}</app-btn>
-			</app-list>
+			</div>
 		</div>`;
 	}
 }

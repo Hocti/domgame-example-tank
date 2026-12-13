@@ -6,6 +6,20 @@ import { storageKey } from '../identity';
 
 /** Keyboard seats the game ships a key cluster for (`input.ts`). */
 export const MAX_KEYBOARD_PLAYERS = 4;
+/** The on-screen sticks and buttons a player can move and resize (Settings › Controls › Touch layout). */
+export const TOUCH_PARTS = ['move', 'aim', 'fire', 'special', 'dash'] as const;
+export type TouchPart = (typeof TOUCH_PARTS)[number];
+/** Where one on-screen control sits: its centre in percent of the screen, and its size in percent. */
+export type TouchSpot = { x: number; y: number; size: number };
+
+export const DEFAULT_TOUCH_LAYOUT: Record<TouchPart, TouchSpot> = {
+	move: { x: 12, y: 76, size: 100 },
+	aim: { x: 87, y: 76, size: 100 },
+	fire: { x: 70, y: 84, size: 100 },
+	dash: { x: 70, y: 61, size: 100 },
+	special: { x: 70, y: 41, size: 100 },
+};
+
 /** One controller's mapping as the player left it, keyed by `input.ts`'s `mappingKey`. */
 export type SavedMapping = { key: string; mapping: mappingGroup };
 
@@ -26,6 +40,8 @@ export type GameSettings = {
 		keyboardPlayers: number;
 		/** A list, not a map: the store deep-merges, and a reset has to be able to drop an entry. */
 		mappings: SavedMapping[];
+		/** Firing with nothing aiming turns the turret to the weakest enemy in a clear line (`TankInput.auto`). */
+		autoAim: boolean;
 	};
 	touch: {
 		/** 'auto' shows the on-screen controls on a touch screen. */
@@ -34,6 +50,7 @@ export type GameSettings = {
 		size: number;
 		/** Percent. */
 		opacity: number;
+		layout: Record<TouchPart, TouchSpot>;
 	};
 	/** Camera zoom, percent of the default cell size. */
 	view: { zoom: number };
@@ -53,8 +70,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
 	audio: { se: 75 },
 	campaign: { cleared: 0, carry: [] },
 	versus: { mapId: 'river', timeLimitSec: 180, lives: 1, cpus: 3, cpuLevel: 2 },
-	controls: { keyboardPlayers: 2, mappings: [] },
-	touch: { mode: 'auto', size: 100, opacity: 70 },
+	controls: { keyboardPlayers: 2, mappings: [], autoAim: false },
+	touch: { mode: 'auto', size: 100, opacity: 70, layout: DEFAULT_TOUCH_LAYOUT },
 	view: { zoom: 100 },
 	online: { name: '', clientKey: '', server: '' },
 };

@@ -4,15 +4,19 @@
 // Left thumb: one stick, the way to go, whatever the tyre. Right thumb: an aim stick, a fire
 // button for shooting the way the hull faces, the special weapon and dash. Here, and only here,
 // aiming also fires: a thumb on the aim stick has no finger left for a trigger. Weapons and
-// tyres are picked by tapping their icons.
+// tyres are picked by tapping their icons. A button that has to wait — fire after a shot, the
+// special weapon, dash — fills with a disc that grows as the wait runs out.
 //
 // Each control captures its own pointer, so any number of fingers work at once. Positions are
 // read against the control's own on-screen rect, which already includes the UI root's scale.
+//
+// Where each stick and button sits, and how big it is, is the player's (`settings.touch.layout`,
+// Settings › Controls › Touch layout). In `edit` mode nothing is played: a finger drags a control.
 import { aimHeading, stickAxes } from '../game/inputAdapter';
-import { NO_SPECIAL, TIRES, TIRE_COUNT, WEAPONS, WEAPON_COUNT, Weapon } from '../game/items';
+import { NO_SPECIAL, TIRES, TIRE_COUNT, WEAPONS, WEAPON_COUNT, Weapon, isHeld } from '../game/items';
 import { IDLE_INPUT, type TankInput, type TankState } from '../game/types';
 import { isTouchDevice } from 'platform_env';
-import { settings } from '../store/settings';
+import { settings, TOUCH_PARTS, type TouchPart, type TouchSpot } from '../store/settings';
 
 /** Whether this machine plays with the on-screen controls. */
 export function touchControlsOn(): boolean {
@@ -23,7 +27,21 @@ export function touchControlsOn(): boolean {
 /** Where a finger is on a stick, −1..1 on each axis. */
 type Knob = { x: number; y: number };
 
+/** The disc inside a button that grows while its wait runs out. `full` is the wait it is counting down. */
+type Gauge = { fill: HTMLElement; full: number; last: number; shown: number };
+
+/** The weapons of `owned` a tap can hold: no tools, no special weapons. */
+function heldOf(owned: number): number {
+	let mask = 0;
+	for (let w = 0; w < WEAPON_COUNT; w++) if (isHeld(w)) mask |= 1 << w;
+	return owned & mask;
+}
+
 const STICK_TRAVEL = 0.42;
+/** A stick's base, and the square round it where a thumb still pushes it, in em at size 100%. */
+const STICK_EM = 11;
+const STICK_ZONE_EM = 20;
+const BUTTON_EM: Record<'fire' | 'special' | 'dash', number> = { fire: 6.4, special: 4.8, dash: 4.8 };
 
 function el(tag: string, css: string, text = ''): HTMLElement {
 	const e = document.createElement(tag);
@@ -42,42 +60,129 @@ export class TouchControls extends HTMLElement {
 	private special = false;
 	private weaponPick = -1;
 	private tirePick = -1;
+	/** The aim stick's last heading: the frame it is let go still points there, so a charged shell goes where it was aimed. */
+	private lastAim = -1;
+	private fireGauge?: Gauge;
+	private specialGauge?: Gauge;
+	private dashGauge?: Gauge;
 	private shownKit = '';
-	private specialIcon = el('span', 'font-size:1.9em;line-height:1');
+	private specialIcon = el('span', 'position:relative;font-size:1.9em;line-height:1', NO_SPECIAL);
 	private specialRounds = el(
 		'span',
 		'position:absolute;right:.2em;bottom:.1em;font-size:1em;font-weight:900;color:#ffd43b'
 	);
 
-	private left = el('div', 'position:absolute;left:0;bottom:0;width:38%;height:62%;pointer-events:auto');
-	private right = el('div', 'position:absolute;right:0;bottom:0;width:24%;height:62%;pointer-events:auto');
-	private buttons = el(
-		'div',
-		'position:absolute;right:25%;bottom:4%;display:flex;flex-direction:column;gap:1.2em;align-items:center;pointer-events:auto'
-	);
+	/** Each control's outer box, placed by its spot in the layout. */
+	private parts = {} as Record<TouchPart, HTMLElement>;
 	private kit = el(
 		'div',
 		'position:absolute;left:50%;bottom:5%;transform:translateX(-50%);display:flex;flex-direction:column;gap:.5em;align-items:center;pointer-events:auto;max-width:34%'
 	);
+	/** Set for the layout screen: a finger drags a control instead of playing it. */
+	private editing?: { selected: TouchPart; moved: (part: TouchPart, spot: TouchSpot) => void };
+	private layout = structuredClone(settings.get().touch.layout);
 
 	connectedCallback(): void {
 		const { size, opacity } = settings.get().touch;
 		this.style.cssText = `position:absolute;inset:0;pointer-events:none;touch-action:none;user-select:none;-webkit-user-select:none;font-size:${size / 100}rem;opacity:${opacity / 100}`;
-		this.replaceChildren(this.left, this.right, this.buttons, this.kit);
-		this.buildStick(this.left, this.move, '🕹️');
-		this.buildStick(this.right, this.aim, '🎯');
+		this.replaceChildren();
+		this.parts.move = this.buildStick(this.move, '🕹️');
+		this.parts.aim = this.buildStick(this.aim, '🎯');
 		this.buildButtons();
+		for (const part of TOUCH_PARTS) {
+			this.place(part);
+			this.append(this.parts[part]);
+		}
+		if (!this.editing) this.append(this.kit);
+		this.showSelected();
+	}
+
+	/**
+	 * The layout screen's mode: nothing is played, a finger drags whichever control it lands on, and
+	 * `selected` is outlined. `moved` hears every drag.
+	 */
+	edit(selected: TouchPart, moved: (part: TouchPart, spot: TouchSpot) => void): void {
+		this.editing = { selected, moved };
+		this.kit.remove();
+		this.showSelected();
+	}
+
+	/** Put the controls where `layout` says, and outline `selected`. */
+	setLayout(layout: Record<TouchPart, TouchSpot>, selected: TouchPart): void {
+		this.layout = structuredClone(layout);
+		for (const part of TOUCH_PARTS) this.place(part);
+		if (this.editing) this.editing.selected = selected;
+		this.showSelected();
+	}
+
+	private place(part: TouchPart): void {
+		const box = this.parts[part];
+		const spot = this.layout[part];
+		if (!box) return;
+		box.style.left = `${spot.x}%`;
+		box.style.top = `${spot.y}%`;
+		box.style.fontSize = `${spot.size / 100}em`;
+	}
+
+	private showSelected(): void {
+		for (const part of TOUCH_PARTS) {
+			const on = this.editing?.selected === part;
+			if (this.parts[part])
+				this.parts[part].style.outline = on
+					? '.25em dashed #ffd43b'
+					: this.editing
+						? '.15em dashed rgba(255,255,255,.35)'
+						: '';
+		}
+	}
+
+	/** A drag on the layout screen: the control's centre follows the finger. */
+	private dragTo(part: TouchPart, e: PointerEvent): void {
+		const r = this.getBoundingClientRect();
+		if (!this.editing || r.width <= 0 || r.height <= 0) return;
+		const pct = (v: number) => Math.round(Math.max(0, Math.min(100, v)) * 10) / 10;
+		const spot = {
+			...this.layout[part],
+			x: pct(((e.clientX - r.left) / r.width) * 100),
+			y: pct(((e.clientY - r.top) / r.height) * 100),
+		};
+		this.layout[part] = spot;
+		this.place(part);
+		this.editing.selected = part;
+		this.showSelected();
+		this.editing.moved(part, spot);
+	}
+
+	/** A control's outer box: centred on its spot, and dragged rather than played on the layout screen. */
+	private box(part: TouchPart, em: number, css = ''): HTMLElement {
+		const b = el(
+			'div',
+			`position:absolute;width:${em}em;height:${em}em;transform:translate(-50%,-50%);pointer-events:auto;border-radius:1em;${css}`
+		);
+		b.addEventListener('pointerdown', (e) => {
+			if (!this.editing) return;
+			b.setPointerCapture(e.pointerId);
+			this.dragTo(part, e);
+			e.preventDefault();
+			e.stopImmediatePropagation();
+		});
+		b.addEventListener('pointermove', (e) => {
+			if (this.editing && b.hasPointerCapture(e.pointerId)) this.dragTo(part, e);
+		});
+		return b;
 	}
 
 	/** This frame's input. A tapped weapon or tyre is reported once. */
 	sample(): TankInput {
 		const stick = stickAxes(this.move.x, this.move.y);
-		const aim = aimHeading(this.aim.x, this.aim.y);
+		const pushed = aimHeading(this.aim.x, this.aim.y);
+		const aim = pushed >= 0 ? pushed : this.lastAim;
+		this.lastAim = pushed;
 		const out: TankInput = {
 			...IDLE_INPUT,
 			...stick,
 			aim,
-			fire: aim >= 0 || this.firing,
+			fire: pushed >= 0 || this.firing,
 			special: this.special,
 			dash: this.dashing,
 			weaponPick: this.weaponPick,
@@ -90,6 +195,9 @@ export class TouchControls extends HTMLElement {
 
 	/** Follow the tank this screen drives: its kit is the icons, its special weapon the special button. */
 	sync(t: TankState): void {
+		this.meter(this.fireGauge, t.cooldown);
+		this.meter(this.specialGauge, t.specialCd);
+		this.meter(this.dashGauge, t.dashCd);
 		const kit = `${t.weapons}|${t.weapon}|${t.tires}|${t.tire}|${t.alive}|${t.cannonLv}|${t.special}|${Math.ceil(t.rounds)}`;
 		if (kit === this.shownKit) return;
 		this.shownKit = kit;
@@ -102,19 +210,42 @@ export class TouchControls extends HTMLElement {
 	/** Let go of everything — on pause. */
 	release(): void {
 		this.move.x = this.move.y = this.aim.x = this.aim.y = 0;
+		this.lastAim = -1;
 		this.firing = this.dashing = this.special = false;
+	}
+
+	/** Grow a button's disc by how much of its wait has gone; none at all once it is ready. */
+	private meter(g: Gauge | undefined, wait: number): void {
+		if (!g) return;
+		if (wait > g.last) g.full = wait;
+		g.last = wait;
+		const gone = wait > 0 && g.full > 0 ? Math.round((1 - wait / g.full) * 40) / 40 : 0;
+		if (gone === g.shown) return;
+		g.shown = gone;
+		g.fill.style.transform = `scale(${gone})`;
+	}
+
+	private gauge(button: HTMLElement): Gauge {
+		const fill = el(
+			'div',
+			'position:absolute;inset:8%;border-radius:50%;background:rgba(77,171,247,.7);box-shadow:0 0 .4em rgba(165,216,255,.9);transform:scale(0);pointer-events:none'
+		);
+		button.prepend(fill);
+		return { fill, full: 0, last: 0, shown: 0 };
 	}
 
 	//controls======================================================================
 
 	/**
-	 * A stick that stays where it is drawn: a thumb anywhere in `zone` pushes it away from the
-	 * stick's own centre, so the hand always finds it in the same place.
+	 * A stick that stays where it is drawn: a thumb anywhere in the square round it pushes it away
+	 * from its own centre, so the hand always finds it in the same place.
 	 */
-	private buildStick(zone: HTMLElement, knob: Knob, icon: string): void {
+	private buildStick(knob: Knob, icon: string): HTMLElement {
+		const part: TouchPart = knob === this.move ? 'move' : 'aim';
+		const zone = this.box(part, STICK_ZONE_EM, 'display:grid;place-items:center');
 		const base = el(
 			'div',
-			'position:absolute;left:28%;bottom:22%;width:11em;height:11em;margin:-5.5em;border-radius:50%;' +
+			`width:${STICK_EM}em;height:${STICK_EM}em;border-radius:50%;pointer-events:none;` +
 				'background:rgba(255,255,255,.08);border:.2em solid rgba(255,255,255,.35);display:grid;place-items:center'
 		);
 		const nub = el(
@@ -160,24 +291,28 @@ export class TouchControls extends HTMLElement {
 		};
 		zone.addEventListener('pointerup', up);
 		zone.addEventListener('pointercancel', up);
+		return zone;
 	}
 
 	private buildButtons(): void {
-		const special = this.holdButton((on) => (this.special = on), 4.8);
+		const special = this.holdButton('special', (on) => (this.special = on));
 		special.append(this.specialIcon, this.specialRounds);
-		const dash = this.holdButton((on) => (this.dashing = on), 4.8);
-		dash.appendChild(el('span', 'font-size:1.9em;line-height:1', '⚡'));
-		const fire = this.holdButton((on) => (this.firing = on), 6.4);
-		fire.appendChild(el('span', 'font-size:2.6em;line-height:1', '💥'));
-		this.buttons.append(special, dash, fire);
+		const dash = this.holdButton('dash', (on) => (this.dashing = on));
+		dash.appendChild(el('span', 'position:relative;font-size:1.9em;line-height:1', '⚡'));
+		const fire = this.holdButton('fire', (on) => (this.firing = on));
+		fire.appendChild(el('span', 'position:relative;font-size:2.6em;line-height:1', '💥'));
+		this.specialGauge = this.gauge(special);
+		this.dashGauge = this.gauge(dash);
+		this.fireGauge = this.gauge(fire);
 	}
 
-	private holdButton(set: (on: boolean) => void, size: number): HTMLElement {
-		const b = el(
-			'div',
-			`position:relative;width:${size}em;height:${size}em;border-radius:50%;display:grid;place-items:center;pointer-events:auto;` +
-				'background:rgba(255,255,255,.12);border:.2em solid rgba(255,255,255,.4)'
+	private holdButton(part: 'fire' | 'special' | 'dash', set: (on: boolean) => void): HTMLElement {
+		const b = this.box(
+			part,
+			BUTTON_EM[part],
+			'border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.12);border:.2em solid rgba(255,255,255,.4)'
 		);
+		this.parts[part] = b;
 		let held = -1;
 		b.addEventListener('pointerdown', (e) => {
 			held = e.pointerId;
@@ -248,7 +383,7 @@ export class TouchControls extends HTMLElement {
 			),
 			row(
 				WEAPON_COUNT,
-				t.weapons,
+				heldOf(t.weapons),
 				t.weapon,
 				(k) => WEAPONS[k]!.emoji,
 				(k) => (this.weaponPick = k),

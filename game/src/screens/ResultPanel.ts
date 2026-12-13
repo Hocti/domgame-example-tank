@@ -1,4 +1,4 @@
-// The end of a match: who won, and where to go next.
+// The end of a match: who won, what each tank fought with, and where to go next.
 import { register, html } from 'domgameui';
 import { randomSeed } from 'utils/rng';
 import { sfx } from '../audio/sfx';
@@ -6,10 +6,11 @@ import { t } from '../i18n';
 import { nav } from '../app';
 import { STAGES } from '../game/maps';
 import { campaignConfig } from '../game/matchSetup';
+import { TIRES, WEAPONS } from '../game/items';
 import { seatCss } from '../game/palette';
 import type { MatchConfig, TanksState } from '../game/types';
 import { settings } from '../store/settings';
-import { outcomeOf, seatLabel, stageCoins } from './labels';
+import { outcomeOf, seatLabel, stageCoins, strengthLabel } from './labels';
 import { PANEL_STYLE } from './panelStyle';
 import { AnimPanel } from './transitions';
 import '../components';
@@ -23,7 +24,9 @@ export class ResultPanel extends AnimPanel {
 	online = false;
 
 	connectedCallback(): void {
-		this.style.cssText = PANEL_STYLE;
+		// As tall as its rows want, and no taller than the screen: past that the rows scroll.
+		const rows = this.config.players.length;
+		this.style.cssText = `${PANEL_STYLE};padding:1.5rem;height:clamp(14rem,calc(100% - 3rem),${9 + rows * 3.6}rem);overflow:hidden`;
 		const stage = this.config.stage;
 		if (stage !== undefined && this.won()) {
 			const { cleared, carry } = settings.get().campaign;
@@ -49,43 +52,70 @@ export class ResultPanel extends AnimPanel {
 		return from === 'versus' ? t('Change setup') : from === 'editor' ? t('Back to the editor') : t('Stage select');
 	}
 
+	/** The weapon in hand, the special weapon and the tyres a tank finished with; a reinforcement that never rolled out has none. */
+	private gear(i: number) {
+		const tank = this.state.tanks[i]!;
+		if (tank.reserve) return html`<span class="text-white/40">—</span>`;
+		const weapon = WEAPONS[tank.weapon]!;
+		const tire = TIRES[tank.tire]!;
+		const special = tank.special >= 0 ? WEAPONS[tank.special]! : undefined;
+		return html`<span class="text-[0.85rem] text-white/80"
+			>${weapon.emoji} ${t(weapon.name)}${special ? html` · ${special.emoji} ${t(special.name)}` : ''} ·
+			${tire.emoji} ${t(tire.name)}</span
+		>`;
+	}
+
 	render() {
 		const stage = this.config.stage;
 		const hasNext = stage !== undefined && this.won() && stage + 1 < STAGES.length;
 		const allClear = stage !== undefined && this.won() && stage + 1 === STAGES.length;
 		const o = outcomeOf(this.config, this.state);
 		const best = Math.max(...this.state.tanks.map((k) => k.kills));
-		return html`<div class="w-[34rem] text-center">
-			<div class="text-[4.5rem] leading-none">${o.emoji}</div>
+		return html`<div class="flex h-full w-[58rem] max-w-[92vw] flex-col text-center">
 			<h2
-				class="mb-2 text-[3.6rem] font-black uppercase leading-tight tracking-[0.05em]"
+				class="text-[2.8rem] font-black uppercase leading-tight tracking-[0.05em]"
 				style="color:${o.color};text-shadow:0 0 28px ${o.color}"
 			>
-				${o.text}
+				${o.emoji} ${o.text}
 			</h2>
-			${allClear ? html`<p class="mb-2 text-[1.2rem] text-accent">${t('You cleared the whole campaign!')}</p>` : ''}
-			<div class="my-5 flex flex-col gap-1 text-[1.1rem]">
-				${this.config.players.map(
-					(p, i) =>
-						html`<div
-							class="flex justify-between rounded px-4 py-1.5 ${p.team === this.state.winner ? 'bg-accent/20 ring-2 ring-accent' : 'bg-white/5'}"
-						>
-							<span class="font-bold" style="color:${seatCss(p.color)}"
-								>${p.team === this.state.winner ? '🏆 ' : ''}${seatLabel(this.config, i)}</span
+			${allClear ? html`<p class="text-[1.1rem] text-accent">${t('You cleared the whole campaign!')}</p>` : ''}
+			<div class="mt-3 flex min-h-0 flex-1 gap-5">
+				<div class="min-h-0 flex-1">
+					<app-scroll>
+						<div class="flex flex-col gap-1 text-[1.05rem]">
+							${this.config.players.map((p, i) => {
+							const strength = strengthLabel(p);
+							return html`<div
+								class="flex items-center justify-between gap-3 rounded px-4 py-1 text-left ${p.team === this.state.winner ? 'bg-accent/20 ring-2 ring-accent' : 'bg-white/5'}"
 							>
-							<span
-								>${this.state.tanks[i]!.kills === best && best > 0 ? '⭐ ' : ''}💥
-								${this.state.tanks[i]!.kills} · 🪙 ${this.state.tanks[i]!.money}</span
-							>
-						</div>`
-				)}
-			</div>
-			${
+								<span class="flex min-w-0 flex-col">
+									<span class="font-bold" style="color:${seatCss(p.color)}"
+										>${p.team === this.state.winner ? '🏆 ' : ''}${seatLabel(this.config, i)}${
+											strength
+												? html` <span
+														class="ml-1 rounded bg-white/15 px-1.5 text-[0.8rem] text-white"
+														>${strength}</span
+													>`
+												: ''
+										}</span
+									>
+									${this.gear(i)}
+								</span>
+								<span class="shrink-0"
+									>${this.state.tanks[i]!.kills === best && best > 0 ? '⭐ ' : ''}💥
+									${this.state.tanks[i]!.kills} · 🪙 ${this.state.tanks[i]!.money}</span
+								>
+							</div>`;
+						})}
+						</div>
+					</app-scroll>
+				</div>
+				${
 				this.online
-					? html`<app-list class="mx-auto block w-[20rem] text-[1.4rem]">
+					? html`<app-list class="block w-[16rem] shrink-0 text-[1.3rem]">
 							<app-btn name="room" @callback=${() => nav.toRoom()}>${t('Back to the room')}</app-btn>
 						</app-list>`
-					: html`<app-list class="mx-auto block w-[20rem] text-[1.4rem]">
+					: html`<app-list class="block w-[16rem] shrink-0 text-[1.3rem]">
 							${hasNext ? html`<app-btn name="next" @callback=${this.next}>${t('Next stage')}</app-btn>` : ''}
 							<app-btn name="again" @callback=${this.again}
 								>${this.config.solo ? t('Retry') : t('Rematch')}</app-btn
@@ -94,6 +124,7 @@ export class ResultPanel extends AnimPanel {
 							<app-btn name="menu" @callback=${() => nav.toMenu()}>${t('Quit to menu')}</app-btn>
 						</app-list>`
 			}
+			</div>
 		</div>`;
 	}
 }

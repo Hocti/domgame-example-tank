@@ -150,17 +150,21 @@ function readWeapons(text: string): { stats: WeaponStats[]; charged: ChargedShot
 		'brick',
 		'rock',
 		'speed',
+		'accel',
 		'life',
 		'shots',
 		'spread',
+		'pellets',
 		'parallel',
 		'jitter',
+		'back',
 		'burst',
 		'burst_gap',
 		'bounce',
 		'cluster',
 		'homing',
 		'splash',
+		'stun',
 		'recoil',
 		'charge',
 		'pierce',
@@ -182,6 +186,8 @@ function readWeapons(text: string): { stats: WeaponStats[]; charged: ChargedShot
 			);
 		if (special && w === 0) throw tab.error(tab.lineOf(r), 'the cannon every tank starts with cannot be special');
 		if (special && ammo <= 0) throw tab.error(tab.lineOf(r), 'a special weapon needs ammo');
+		const back = tab.num(r, 'back');
+		if (back !== 0 && back !== 1) throw tab.error(tab.lineOf(r), `back must be 0 or 1, not ${back}`);
 		return {
 			special,
 			ammo: special ? ammo : 0,
@@ -190,17 +196,21 @@ function readWeapons(text: string): { stats: WeaponStats[]; charged: ChargedShot
 			damage: tab.num(r, 'damage', 0),
 			tileDmg: tile(r),
 			speed: tab.num(r, 'speed', 0),
+			accel: tab.num(r, 'accel', 0),
 			life: tab.num(r, 'life', 0),
 			shots: tab.num(r, 'shots', 1),
 			spread: tab.num(r, 'spread', 0),
+			pellets: tab.num(r, 'pellets', 1),
 			parallel: tab.num(r, 'parallel', 0),
 			jitter: tab.num(r, 'jitter', 0),
+			back: back === 1,
 			burst: tab.num(r, 'burst', 1),
 			burstGap: tab.num(r, 'burst_gap', 0),
 			bounce: tab.num(r, 'bounce', 0),
 			cluster: tab.num(r, 'cluster', 0),
 			homing: tab.num(r, 'homing', 0),
 			splash: tab.num(r, 'splash', 0),
+			stun: tab.num(r, 'stun', 0),
 			recoil: tab.num(r, 'recoil', 0),
 			price: tab.num(r, 'price', 0),
 		};
@@ -219,6 +229,8 @@ function readWeapons(text: string): { stats: WeaponStats[]; charged: ChargedShot
 			tileDmg: tile(r),
 			speed: tab.num(r, 'speed', 0),
 			pierce: tab.num(r, 'pierce', 0),
+			stun: tab.num(r, 'stun', 0),
+			recoil: tab.num(r, 'recoil', 0),
 		});
 	});
 	return { stats, charged };
@@ -230,6 +242,7 @@ function readTires(text: string): TireStats[] {
 		'speed',
 		'turn',
 		'accel',
+		'grip',
 		'water',
 		'mud',
 		'damage_taken',
@@ -242,10 +255,15 @@ function readTires(text: string): TireStats[] {
 		const r = at.get(key)!;
 		const water = tab.num(r, 'water');
 		if (water !== 0 && water !== 1) throw tab.error(tab.lineOf(r), `water must be 0 or 1, not ${water}`);
+		for (const column of ['turn', 'grip']) {
+			const n = tab.num(r, column, 0);
+			if (!Number.isInteger(n)) throw tab.error(tab.lineOf(r), `${column} is whole headings, not ${n}`);
+		}
 		return {
 			speed: tab.num(r, 'speed', 0),
 			turn: tab.num(r, 'turn', 0),
 			accel: tab.num(r, 'accel', 0),
+			grip: tab.num(r, 'grip', 0),
 			water: water === 1,
 			mud: tab.num(r, 'mud', 0),
 			damageTaken: tab.num(r, 'damage_taken', 0),

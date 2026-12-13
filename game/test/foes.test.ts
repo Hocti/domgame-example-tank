@@ -97,7 +97,7 @@ describe('a wreck drops what the tank had picked up', () => {
 		const game = startGame(ROWS, [human(0), human(1)]);
 		const t = game.fullState.tanks[1]!;
 		place(t, 4.5, 1.5);
-		t.weapons |= (1 << Weapon.twin) | (1 << Weapon.heavy);
+		t.weapons |= (1 << Weapon.twin) | (1 << Weapon.cluster);
 		t.tires |= 1 << Tire.treads;
 		load(t, Weapon.rail);
 		t.hpLv = 2;
@@ -106,7 +106,7 @@ describe('a wreck drops what the tank had picked up', () => {
 		destroy(game, 1, 0);
 		const count = (item: number): number => game.fullState.item.filter((it) => it === item).length;
 		expect(count(weaponItem(Weapon.twin))).toBe(1);
-		expect(count(weaponItem(Weapon.heavy))).toBe(1);
+		expect(count(weaponItem(Weapon.cluster))).toBe(1);
 		expect(count(weaponItem(Weapon.rail))).toBe(1);
 		expect(count(tireItem(Tire.treads))).toBe(1);
 		expect(count(Item.hpUp)).toBe(2);
@@ -144,11 +144,11 @@ describe('a wreck on ground already covered in loot', () => {
 		const t = s.tanks[1]!;
 		place(t, 4.5, 1.5);
 		for (let cell = 0; cell < s.item.length; cell++) if (s.item[cell] === Item.none) s.item[cell] = Item.coin;
-		t.weapons |= (1 << Weapon.twin) | (1 << Weapon.heavy);
+		t.weapons |= (1 << Weapon.twin) | (1 << Weapon.cluster);
 		t.atkLv = 2;
 		destroy(game, 1, 0);
 		expect(s.item.includes(weaponItem(Weapon.twin))).toBe(true);
-		expect(s.item.includes(weaponItem(Weapon.heavy))).toBe(true);
+		expect(s.item.includes(weaponItem(Weapon.cluster))).toBe(true);
 		expect(s.item.filter((item) => item === Item.atkUp).length).toBe(2);
 	});
 });

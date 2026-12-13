@@ -1,8 +1,20 @@
 // The rules every other part of the simulation leans on: events, teams, damage to tanks and to
 // the grid, and blasts.
 import { TUNE } from './constants';
-import { ITEMS, Item, SWORD_PARTS, TIRES, TIRE_COUNT, WEAPON_COUNT, Weapon, tireItem, weaponItem } from './items';
+import {
+	ITEMS,
+	Item,
+	STARTING_SPECIAL,
+	SWORD_PARTS,
+	TIRES,
+	TIRE_COUNT,
+	WEAPON_COUNT,
+	Weapon,
+	tireItem,
+	weaponItem,
+} from './items';
 import { frameDraw } from './random';
+import { DIR_X, DIR_Y, dirOf } from './tables';
 import { Tile, type Ev, type EvKind, type TankState, type TanksConst, type TanksState } from './types';
 import { cellAt, cellCenter, crossesWall, isBlock, isGround } from './world';
 
@@ -38,29 +50,49 @@ export function enemyNear(s: TanksState, c: TanksConst, team: number, x: number,
 }
 
 /**
- * A hit on tank `j` by tank `by` (−1: by nobody). Armour takes it first, then HP, then special
- * supply. `quiet` damage (burning, a live strip, a ram) neither flashes the tank nor raises a hit
- * event.
+ * A hit on tank `j` by tank `by` (−1: by nobody). Armour takes it first, then HP. `quiet` damage
+ * (burning, a live strip, a ram) neither flashes the tank nor raises a hit event. A loud hit of
+ * at least `HIT_STOP_MIN` freezes the tank for `HIT_STOP_FRAMES`, after which it is knocked away
+ * from `from` — where the blow came from; the attacker by default.
  */
-export function hurtTank(s: TanksState, c: TanksConst, j: number, dmg: number, by: number, quiet = false): void {
+export function hurtTank(
+	s: TanksState,
+	c: TanksConst,
+	j: number,
+	dmg: number,
+	by: number,
+	quiet = false,
+	from?: readonly [number, number]
+): void {
 	const t = s.tanks[j]!;
 	if (!t.alive || t.shield > 0) return;
-	const from = s.tanks[by];
-	const dealt = from ? damageShare(from) : 1;
+	const attacker = s.tanks[by];
+	const dealt = attacker ? damageShare(attacker) : 1;
 	const hit = dmg * dealt * TIRES[t.tire]!.damageTaken;
 	const soaked = Math.min(t.armor, hit);
 	t.armor -= soaked;
 	t.armorWait = TUNE.ARMOR_REGEN_WAIT;
-	t.hp -= hit - soaked;
-	if (t.hp < 0) {
-		t.sp += t.hp;
-		t.hp = 0;
-	}
+	t.hp = Math.max(0, t.hp - (hit - soaked));
+	if (hit > 0) ev(s, 'dmg', t.x, t.y, hit, j);
 	if (!quiet) {
 		t.hurt = 8;
 		ev(s, 'hit', t.x, t.y, j);
+		if (hit >= TUNE.HIT_STOP_MIN) hitStop(t, hit, from ?? (attacker ? [attacker.x, attacker.y] : undefined));
 	}
-	if (t.hp <= 0 && t.sp <= 0) destroyTank(s, c, j, by);
+	if (t.hp <= 0) destroyTank(s, c, j, by);
+}
+
+/** Freeze a hit tank, and load the knock it takes once the freeze is over (`TanksGame`'s `stepTank`). */
+function hitStop(t: TankState, hit: number, from: readonly [number, number] | undefined): void {
+	t.stop = TUNE.HIT_STOP_FRAMES;
+	if (!from) return;
+	const dx = t.x - from[0];
+	const dy = t.y - from[1];
+	if (dx === 0 && dy === 0) return;
+	const dir = dirOf(dx, dy);
+	const push = Math.min(TUNE.KNOCK_MAX, hit * TUNE.KNOCK_PER_DAMAGE) * (1 - TUNE.RECOIL_DECAY);
+	t.sx += DIR_X[dir]! * push;
+	t.sy += DIR_Y[dir]! * push;
 }
 
 /**
@@ -72,11 +104,11 @@ export function destroyTank(s: TanksState, c: TanksConst, j: number, by: number)
 	const t = s.tanks[j]!;
 	const from = s.tanks[by];
 	t.hp = 0;
-	t.sp = 0;
 	t.alive = false;
 	t.carrying = false;
 	t.riding = false;
 	t.burstLeft = 0;
+	t.salvo = 0;
 	t.burn = 0;
 	t.air = 0;
 	if (c.config.players[j]!.sandbag) t.respawn = TUNE.RESPAWN_FRAMES;
@@ -93,7 +125,7 @@ export function destroyTank(s: TanksState, c: TanksConst, j: number, by: number)
 	dropLoot(s, c, j, reward + loot);
 }
 
-/** The items that hand back everything a tank picked up: weapons, the special weapon, tyres, upgrades. */
+/** The items that hand back everything a tank picked up: weapons, the special weapon, tyres, upgrades. Not the rocket pod every tank starts with. */
 function gearOf(t: TankState): number[] {
 	const items: number[] = [];
 	for (let w = 1; w < WEAPON_COUNT; w++) {
@@ -101,7 +133,7 @@ function gearOf(t: TankState): number[] {
 		if (w === Weapon.laserSword) items.push(...SWORD_PARTS.map(weaponItem));
 		else items.push(weaponItem(w));
 	}
-	if (t.special >= 0) items.push(weaponItem(t.special));
+	if (t.special >= 0 && t.special !== STARTING_SPECIAL) items.push(weaponItem(t.special));
 	for (let k = 1; k < TIRE_COUNT; k++) if (t.tires & (1 << k)) items.push(tireItem(k));
 	const upgrades: readonly (readonly [number, number])[] = [
 		[Item.cannonUp, t.cannonLv],
@@ -227,26 +259,15 @@ export function blast(
 	for (let j = 0; j < s.tanks.length; j++) {
 		const t = s.tanks[j]!;
 		if (!t.alive || t.air > 0 || (j !== by && team >= 0 && teamOf(c, j) === team)) continue;
-		if ((t.x - x) ** 2 + (t.y - y) ** 2 < r * r) hurtTank(s, c, j, dmg, by);
+		if ((t.x - x) ** 2 + (t.y - y) ** 2 < r * r) hurtTank(s, c, j, dmg, by, false, [x, y]);
 	}
 	ev(s, 'blast', x, y, Math.round(r * 10));
 }
 
-/** Pay from energy, and from special supply once energy runs short. */
+/** Pay for a shot from energy. False, and nothing paid, when there is not enough. */
 export function spend(s: TanksState, j: number, cost: number): boolean {
 	const t = s.tanks[j]!;
-	if (t.mp >= cost) {
-		t.mp -= cost;
-		return true;
-	}
-	const short = cost - t.mp;
-	if (t.sp < short) return false;
-	t.sp -= short;
-	t.mp = 0;
+	if (t.mp < cost) return false;
+	t.mp -= cost;
 	return true;
-}
-
-/** The most special supply a tank can hold. */
-export function maxSp(): number {
-	return TUNE.BASE_SP * 2;
 }

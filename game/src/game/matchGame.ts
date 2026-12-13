@@ -19,7 +19,8 @@ const SPECIAL = 4;
 const SWAP = 8;
 const DASH = 16;
 const GEAR = 32;
-const FLAGS = AIMING | FIRE | SPECIAL | SWAP | DASH | GEAR;
+const AUTO = 64;
+const FLAGS = AIMING | FIRE | SPECIAL | SWAP | DASH | GEAR | AUTO;
 
 /** `[stick][aim][flags][weapon pick + 1][tyre pick + 1]` — a pick of −1 travels as 0. */
 export const tankInputCodec: FixedInputCodec<TankInput> = {
@@ -33,7 +34,8 @@ export const tankInputCodec: FixedInputCodec<TankInput> = {
 			(input.special ? SPECIAL : 0) |
 			(input.swap ? SWAP : 0) |
 			(input.dash ? DASH : 0) |
-			(input.gear ? GEAR : 0);
+			(input.gear ? GEAR : 0) |
+			(input.auto ? AUTO : 0);
 		output[offset + 3] = input.weaponPick + 1;
 		output[offset + 4] = input.tirePick + 1;
 	},
@@ -52,6 +54,7 @@ export const tankInputCodec: FixedInputCodec<TankInput> = {
 			aim: flags & AIMING ? aim : -1,
 			fire: !!(flags & FIRE),
 			special: !!(flags & SPECIAL),
+			auto: !!(flags & AUTO),
 			swap: !!(flags & SWAP),
 			dash: !!(flags & DASH),
 			gear: !!(flags & GEAR),

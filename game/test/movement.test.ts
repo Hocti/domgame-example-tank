@@ -2,8 +2,26 @@
 import { describe, it, expect } from 'vitest';
 import { TUNE } from '../src/game/constants';
 import { TIRES, Tire, WEAPONS, tireItem } from '../src/game/items';
+import { DRIFT_ANGLE } from '../src/game/movement';
+import { dirDelta, dirOf } from '../src/game/tables';
 import { Wall } from '../src/game/types';
-import { DOWN, EAST, FULL, LEFT, RIGHT, SOUTH, UP, WEST, fit, health, human, place, run, startGame } from './helpers';
+import {
+	DOWN,
+	EAST,
+	FULL,
+	LEFT,
+	NORTH,
+	RIGHT,
+	SOUTH,
+	UP,
+	WEST,
+	fit,
+	health,
+	human,
+	place,
+	run,
+	startGame,
+} from './helpers';
 
 const open = ['1......2', '........', '3......4'];
 
@@ -98,17 +116,37 @@ describe('treads, an upgrade', () => {
 		expect(Math.abs(t.y - 1.5)).toBeLessThan(0.1);
 	});
 
-	it('racing tyres take longer over the same turn', () => {
-		const frames = (tire: number): number => {
-			const game = startGame(open, [human(0), human(1)]);
+	it('racing tyres slide on sideways through a hard turn at speed; treads never do', () => {
+		const slide = (tire: number): number => {
+			const game = startGame(
+				['1..............2', '................', '................', '................', '3..............4'],
+				[human(0), human(1)]
+			);
 			const t = game.fullState.tanks[0]!;
 			fit(t, tire);
-			place(t, 3.5, 1.5, RIGHT);
-			let n = 0;
-			for (; t.body !== UP && n < 200; n++) run(game, 1, { my: -4 });
-			return n;
+			place(t, 1.5, 3.5, RIGHT);
+			run(game, 60, EAST);
+			let most = 0;
+			for (let f = 0; f < 30; f++) {
+				run(game, 1, NORTH);
+				if (t.vx || t.vy) most = Math.max(most, Math.abs(dirDelta(dirOf(t.vx, t.vy), t.body)));
+			}
+			return most;
 		};
-		expect(frames(Tire.racing)).toBeGreaterThan(frames(Tire.treads));
+		expect(slide(Tire.racing)).toBeGreaterThan(DRIFT_ANGLE);
+		expect(slide(Tire.treads)).toBe(0);
+	});
+
+	it('racing tyres outrun treads on a straight', () => {
+		const far = (tire: number): number => {
+			const game = startGame(['1..............2', '................', '3..............4'], [human(0), human(1)]);
+			const t = game.fullState.tanks[0]!;
+			fit(t, tire);
+			place(t, 0.5, 1.5, RIGHT);
+			run(game, 90, EAST);
+			return t.x;
+		};
+		expect(far(Tire.racing)).toBeGreaterThan(far(Tire.treads) + 2);
 	});
 
 	it('take a quarter less from every hit', () => {

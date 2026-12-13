@@ -1,11 +1,11 @@
 // Pulling the trigger, and everything that flies afterwards.
-import { ROCK_R, SHELL_R, TANK_HIT_R, TUNE } from './constants';
-import { CHARGED_SHOTS, Item, WEAPONS, Weapon, type WeaponDef } from './items';
+import { MAX_SHELL_SPEED, ROCK_R, SHELL_R, TANK_HIT_R, TUNE } from './constants';
+import { CHARGED_SHOTS, Item, WEAPONS, Weapon, isTool, type WeaponDef } from './items';
 import { collect, takes } from './pickups';
 import { frameDraw } from './random';
 import { blast, enemyNear, ev, hitTile, hurtTank, spend, teamOf } from './rules';
 import { DIRS, DIR_X, DIR_Y, dirDelta, dirOf, wrapDir } from './tables';
-import { BulletKind, Tile, type Bullet, type TanksConst, type TanksState } from './types';
+import { BulletKind, Tile, type Bullet, type TankState, type TanksConst, type TanksState } from './types';
 import { cellAt, cellCenter, clearShot, crossesWall, isBlock, isGround, stopsShots, tankOverlapsCell } from './world';
 
 const SHRAPNEL_TILE = [1, 1, 0] as const;
@@ -31,6 +31,7 @@ export function fireWeapon(s: TanksState, c: TanksConst, i: number, fire: boolea
  */
 export function fireSpecial(s: TanksState, c: TanksConst, i: number, held: boolean): void {
 	const t = s.tanks[i]!;
+	if (t.salvo > 0) stepSalvo(s, c, i);
 	const pressed = held && !t.prevSpecial;
 	t.prevSpecial = held;
 	if (!held) return;
@@ -44,16 +45,39 @@ export function fireSpecial(s: TanksState, c: TanksConst, i: number, held: boole
 		fireAurora(s, c, i, def);
 		t.rounds = Math.max(0, t.rounds - TUNE.AURORA_DRAIN);
 	} else {
-		if (t.specialCd > 0) return;
+		if (t.specialCd > 0 || t.salvo > 0) return;
 		if (def.kind === 'rail') fireRail(s, c, i, def);
-		else volley(s, c, i, w);
+		else if (def.burst > 1) {
+			t.salvo = def.burst;
+			t.salvoT = 0;
+			t.salvoW = w;
+			stepSalvo(s, c, i);
+		} else volley(s, c, i, w);
 		t.specialCd = def.cooldown;
-		t.stun = Math.max(t.stun, def.recoil);
+		t.stun = Math.max(t.stun, def.stun);
 		t.rounds--;
 	}
 	if (t.rounds > 0) return;
 	t.special = -1;
 	ev(s, 'spent', t.x, t.y, w);
+}
+
+/** The next volley of a special weapon's round: a rocket pod's rockets leave one barrel at a time. */
+function stepSalvo(s: TanksState, c: TanksConst, i: number): void {
+	const t = s.tanks[i]!;
+	if (--t.salvoT > 0) return;
+	const def = WEAPONS[t.salvoW]!;
+	volley(s, c, i, t.salvoW, (def.burst - t.salvo - (def.burst - 1) / 2) * def.parallel);
+	t.salvoT = def.burstGap;
+	t.salvo--;
+}
+
+/** Recoil: a push of `tiles` straight back from heading `dir`, travelled over the next few frames. */
+function kick(t: TankState, dir: number, tiles: number): void {
+	if (tiles <= 0) return;
+	const v = tiles * (1 - TUNE.RECOIL_DECAY);
+	t.kx -= DIR_X[dir]! * v;
+	t.ky -= DIR_Y[dir]! * v;
 }
 
 /**
@@ -98,7 +122,8 @@ function chargeCannon(s: TanksState, c: TanksConst, i: number, fire: boolean): v
 	);
 	b.pierce = shot.pierce;
 	t.cooldown = WEAPONS[Weapon.cannon]!.cooldown;
-	if (giant) t.stun = Math.max(t.stun, 14);
+	t.stun = Math.max(t.stun, shot.stun);
+	kick(t, t.dir, shot.recoil);
 	ev(s, 'charged', t.x, t.y, i, stage);
 }
 
@@ -112,17 +137,22 @@ function trigger(s: TanksState, c: TanksConst, i: number): void {
 		else swingTool(s, c, i, tool);
 		return;
 	}
+	if ((def.kind === 'claw' || def.kind === 'c4') && t.prevFire) return;
+	if (def.kind === 'c4' && owned(s, i, BulletKind.c4) >= TUNE.C4_PER_TANK) {
+		detonate(s, i);
+		return;
+	}
 	if (!HELD.has(def.kind) && t.cooldown > 0) return;
-	if (def.kind === 'claw' && t.prevFire) return;
-	if (
-		def.kind === 'mine' &&
-		s.bullets.filter((b) => b.kind === BulletKind.mine && b.owner === i).length >= TUNE.MINES_PER_TANK
-	) {
+	if (def.kind === 'bomb' && owned(s, i, BulletKind.bomb) >= TUNE.BOMBS_PER_TANK) {
 		if (!t.prevFire) ev(s, 'deny', t.x, t.y);
 		return;
 	}
+	if (def.kind === 'money') {
+		fireMoney(s, c, i);
+		return;
+	}
 	if (!spend(s, i, def.cost)) return;
-	t.stun = Math.max(t.stun, def.recoil);
+	t.stun = Math.max(t.stun, def.stun);
 
 	if (def.kind === 'shell') {
 		if (def.burst > 1) {
@@ -135,11 +165,10 @@ function trigger(s: TanksState, c: TanksConst, i: number): void {
 	} else if (def.kind === 'beam') fireBeam(s, c, i, def);
 	else if (def.kind === 'drill') drill(s, c, i, t.weapon);
 	else if (def.kind === 'flame') fireFlame(s, c, i, def);
-	else if (def.kind === 'bomb' || def.kind === 'mine') {
+	else if (def.kind === 'bomb' || def.kind === 'c4') {
 		const [x, y] = cellCenter(c, cellAt(c, t.x, t.y));
 		const bomb = def.kind === 'bomb';
-		const fuse = bomb ? TUNE.BOMB_FUSE_FRAMES : TUNE.MINE_ARM_FRAMES;
-		spawn(s, c, i, t.weapon, bomb ? BulletKind.bomb : BulletKind.mine, x, y, 0, 0, fuse);
+		spawn(s, c, i, t.weapon, bomb ? BulletKind.bomb : BulletKind.c4, x, y, 0, 0, bomb ? TUNE.BOMB_FUSE_FRAMES : 1);
 		t.cooldown = def.cooldown;
 		ev(s, 'throw', t.x, t.y);
 	} else if (def.kind === 'mortar') {
@@ -148,11 +177,37 @@ function trigger(s: TanksState, c: TanksConst, i: number): void {
 		const speed = def.life / TUNE.MORTAR_FLIGHT;
 		spawn(s, c, i, t.weapon, BulletKind.mortar, t.x, t.y, ux * speed, uy * speed, TUNE.MORTAR_FLIGHT);
 		t.cooldown = def.cooldown;
+		kick(t, t.dir, def.recoil);
 		ev(s, 'shot', t.x, t.y, i);
 	} else if (def.kind === 'claw') {
 		if (grabRock(s, c, i)) t.cooldown = 12;
 		else if (grabItem(s, c, i)) t.cooldown = def.cooldown;
 	} else swingTool(s, c, i, t.weapon);
+}
+
+/** The money cannon: a shot costs coins, and hits for a share of every coin carried before paying. */
+function fireMoney(s: TanksState, c: TanksConst, i: number): void {
+	const t = s.tanks[i]!;
+	if (t.money < TUNE.MONEY_SHOT_COST) {
+		if (!t.prevFire) ev(s, 'deny', t.x, t.y);
+		return;
+	}
+	const damage = Math.floor(t.money / TUNE.MONEY_DAMAGE_DIV);
+	t.money -= TUNE.MONEY_SHOT_COST;
+	volley(s, c, i, t.weapon, 0, damage);
+	t.cooldown = WEAPONS[t.weapon]!.cooldown;
+}
+
+/** How many of tank `i`'s bombs or charges of `kind` are down. */
+function owned(s: TanksState, i: number, kind: number): number {
+	let n = 0;
+	for (const b of s.bullets) if (b.kind === kind && b.owner === i) n++;
+	return n;
+}
+
+/** Every charge tank `i` has planted goes off this frame. */
+function detonate(s: TanksState, i: number): void {
+	for (const b of s.bullets) if (b.kind === BulletKind.c4 && b.owner === i) b.life = 0;
 }
 
 function swingTool(s: TanksState, c: TanksConst, i: number, tool: number): void {
@@ -166,7 +221,7 @@ function swingTool(s: TanksState, c: TanksConst, i: number, tool: number): void 
 }
 
 /** Weapons that are aimed at a spot rather than at what is in front: they never trade for a tool. */
-const NO_TOOL = new Set(['melee', 'drill', 'claw', 'bomb', 'mine', 'mortar']);
+const NO_TOOL = new Set(['claw', 'bomb', 'c4', 'mortar']);
 
 /** How fast a weapon wears a block down, per second of holding the trigger. */
 function wearRate(def: WeaponDef, tile: number): number {
@@ -210,7 +265,7 @@ export function toolFor(s: TanksState, c: TanksConst, i: number): number {
 	let rate = block ? wearRate(WEAPONS[t.weapon]!, tile) : 0;
 	for (let w = 0; w < WEAPONS.length; w++) {
 		const def = WEAPONS[w]!;
-		if ((def.kind !== 'melee' && def.kind !== 'drill') || !(t.weapons & (1 << w))) continue;
+		if (!isTool(w) || !(t.weapons & (1 << w))) continue;
 		const does = block ? wearRate(def, tile) : blowRate(def);
 		if (does <= rate) continue;
 		best = w;
@@ -262,33 +317,46 @@ function stepBurst(s: TanksState, c: TanksConst, i: number): void {
 	if (--t.burstLeft === 0) t.cooldown = def.cooldown;
 }
 
-function volley(s: TanksState, c: TanksConst, i: number, w: number): void {
+/**
+ * One volley: `shots` fanned `spread` apart, each made of `pellets` shells scattered by `jitter`,
+ * set `parallel` apart side by side — and the same again straight backwards for a weapon with
+ * `back`. `offset` moves the whole volley sideways: the barrel of a rocket pod it leaves from.
+ * `damage` is each shell's, when it is not the weapon's own (the money cannon).
+ */
+function volley(s: TanksState, c: TanksConst, i: number, w: number, offset = 0, damage = WEAPONS[w]!.damage): void {
 	const t = s.tanks[i]!;
 	const def = WEAPONS[w]!;
-	for (let k = 0; k < def.shots; k++) {
-		const centred = k - (def.shots - 1) / 2;
-		const jitter = def.jitter
-			? frameDraw(c.seed, s.tick, `tank:${i}`, `jitter:${k}`, (r) => r.int(-def.jitter, def.jitter))
-			: 0;
-		const dir = wrapDir(t.dir + Math.round(centred * def.spread) + jitter);
-		const ux = DIR_X[dir]!;
-		const uy = DIR_Y[dir]!;
-		const side = centred * def.parallel;
-		spawn(
-			s,
-			c,
-			i,
-			w,
-			BulletKind.shell,
-			t.x + ux * 0.3 - uy * side,
-			t.y + uy * 0.3 + ux * side,
-			ux * def.speed,
-			uy * def.speed,
-			def.life,
-			def.damage,
-			def.bounce
-		);
+	for (const ahead of def.back ? [0, DIRS / 2] : [0]) {
+		for (let k = 0; k < def.shots; k++) {
+			const centred = k - (def.shots - 1) / 2;
+			for (let p = 0; p < def.pellets; p++) {
+				const jitter = def.jitter
+					? frameDraw(c.seed, s.tick, `tank:${i}`, `jitter:${ahead}:${k}:${p}`, (r) =>
+							r.int(-def.jitter, def.jitter)
+						)
+					: 0;
+				const dir = wrapDir(t.dir + ahead + Math.round(centred * def.spread) + jitter);
+				const ux = DIR_X[dir]!;
+				const uy = DIR_Y[dir]!;
+				const side = centred * def.parallel + offset;
+				spawn(
+					s,
+					c,
+					i,
+					w,
+					BulletKind.shell,
+					t.x + ux * 0.3 - uy * side,
+					t.y + uy * 0.3 + ux * side,
+					ux * def.speed,
+					uy * def.speed,
+					def.life,
+					damage,
+					def.bounce
+				);
+			}
+		}
 	}
+	if (!def.back) kick(t, t.dir, def.recoil);
 	ev(s, 'shot', t.x, t.y, i);
 }
 
@@ -316,6 +384,71 @@ function ray(
 		if ((stopsShots(s.tile[cell]!) || tank >= 0) && hit(cell, tank, d)) return d;
 	}
 	return range;
+}
+
+/**
+ * Auto-aim: the heading to the enemy with the least HP among those within `AUTO_AIM_RANGE` that a
+ * shell could reach in a straight line — the nearer of two equally hurt ones. The hull's heading
+ * when there is none.
+ */
+export function autoAim(s: TanksState, c: TanksConst, i: number): number {
+	const t = s.tanks[i]!;
+	const team = teamOf(c, i);
+	let best = -1;
+	let bestHp = Infinity;
+	let bestD = Infinity;
+	for (let j = 0; j < s.tanks.length; j++) {
+		const o = s.tanks[j]!;
+		if (j === i || !o.alive || o.air > 0 || teamOf(c, j) === team) continue;
+		const d = (o.x - t.x) ** 2 + (o.y - t.y) ** 2;
+		if (d > TUNE.AUTO_AIM_RANGE ** 2 || !clearShot(s, c, t.x, t.y, o.x, o.y)) continue;
+		if (o.hp > bestHp || (o.hp === bestHp && d >= bestD)) continue;
+		best = j;
+		bestHp = o.hp;
+		bestD = d;
+	}
+	const o = s.tanks[best];
+	return o ? dirOf(o.x - t.x, o.y - t.y) : t.body;
+}
+
+/** Where the aiming line ends, and what is there: an enemy, a block or wall, or open ground at the end of the weapon's reach. */
+export type AimMark = { x: number; y: number; on: 'tank' | 'block' | 'open' };
+
+/**
+ * What a shot from tank `i` would hit if it were fired now — the end of the aiming line, read
+ * from the state and changing nothing. Null for what is dropped at the tank's own feet.
+ */
+export function aimMark(s: TanksState, c: TanksConst, i: number): AimMark | null {
+	const t = s.tanks[i]!;
+	const ux = DIR_X[t.dir]!;
+	const uy = DIR_Y[t.dir]!;
+	const at = (d: number, on: AimMark['on']): AimMark => ({ x: t.x + ux * d, y: t.y + uy * d, on });
+	if (!t.carrying && toolFor(s, c, i) >= 0) {
+		const px = t.x + ux * TUNE.MELEE_REACH;
+		const py = t.y + uy * TUNE.MELEE_REACH;
+		return at(TUNE.MELEE_REACH, blowReaches(s, c, i, px, py) ? 'tank' : 'block');
+	}
+	const def = WEAPONS[t.weapon]!;
+	if (!t.carrying && (def.kind === 'bomb' || def.kind === 'c4')) return null;
+	if (!t.carrying && def.kind === 'mortar') {
+		const x = Math.max(0, Math.min(c.w - 0.01, t.x + ux * def.life));
+		const y = Math.max(0, Math.min(c.h - 0.01, t.y + uy * def.life));
+		const under = enemyNear(s, c, teamOf(c, i), x, y, def.splash + TANK_HIT_R) >= 0;
+		return { x, y, on: under ? 'tank' : 'open' };
+	}
+	const reach = t.carrying
+		? TUNE.ROCK_SPEED * TUNE.ROCK_RANGE_FRAMES
+		: def.kind === 'claw'
+			? 1
+			: def.kind === 'shell' || def.kind === 'money'
+				? def.speed * def.life
+				: def.life;
+	let on: AimMark['on'] = 'open';
+	const d = ray(s, c, i, reach, (_cell, tank) => {
+		on = tank >= 0 ? 'tank' : 'block';
+		return true;
+	});
+	return at(d, d < reach && on === 'open' ? 'block' : on);
 }
 
 function fireBeam(s: TanksState, c: TanksConst, i: number, def: WeaponDef): void {
@@ -432,6 +565,7 @@ function fireRail(s: TanksState, c: TanksConst, i: number, def: WeaponDef): void
 		hitTile(s, c, cell, def.tileDmg, def.damage, i);
 		return tile !== Tile.tree && tile !== Tile.brick;
 	});
+	kick(t, t.dir, def.recoil);
 	ev(s, 'rail', t.x, t.y, t.dir, t.x + DIR_X[t.dir]! * len, t.y + DIR_Y[t.dir]! * len);
 }
 
@@ -517,16 +651,12 @@ export function stepBullet(s: TanksState, c: TanksConst, b: Bullet): boolean {
 		burst(s, c, b);
 		return false;
 	}
-	if (b.kind === BulletKind.mine) {
-		if (b.life > 0) {
-			b.life--;
-			return true;
-		}
-		const near = s.tanks.some(
-			(t) => t.alive && t.air === 0 && (t.x - b.x) ** 2 + (t.y - b.y) ** 2 < TUNE.MINE_TRIGGER * TUNE.MINE_TRIGGER
-		);
-		if (near) burst(s, c, b);
-		return !near;
+	if (b.kind === BulletKind.c4) {
+		// A charge whose owner is gone can never be set off: it is taken off the field.
+		if (!s.tanks[b.owner]!.alive) return false;
+		if (b.life > 0) return true;
+		burst(s, c, b);
+		return false;
 	}
 	if (b.kind === BulletKind.mortar) {
 		b.x += b.vx;
@@ -538,7 +668,11 @@ export function stepBullet(s: TanksState, c: TanksConst, b: Bullet): boolean {
 		burst(s, c, b);
 		return false;
 	}
-	if (WEAPONS[b.weapon]!.homing && b.owner >= 0) steerMissile(s, c, b);
+	if (b.owner >= 0) {
+		const def = WEAPONS[b.weapon]!;
+		if (def.homing) steerMissile(s, c, b);
+		if (def.accel) speedUp(b, def.accel);
+	}
 
 	const px = b.x;
 	const py = b.y;
@@ -572,7 +706,9 @@ export function stepBullet(s: TanksState, c: TanksConst, b: Bullet): boolean {
 	const hit = before >= 0 && before !== b.owner ? before : enemyNear(s, c, b.team, b.x, b.y, reach);
 	if (hit >= 0 && hit !== b.owner) {
 		const def = WEAPONS[b.weapon]!;
-		if (b.kind !== BulletKind.shell || !def.splash) hurtTank(s, c, hit, b.damage, b.owner);
+		const target = s.tanks[hit]!;
+		if (b.kind !== BulletKind.shell || !def.splash)
+			hurtTank(s, c, hit, b.damage, b.owner, false, [target.x - b.vx, target.y - b.vy]);
 		if (b.kind === BulletKind.giant && !s.tanks[hit]!.alive && --b.pierce > 0) return true;
 		if (rock) ev(s, 'land', b.x, b.y, 0);
 		else impact(s, c, b, b.x, b.y);
@@ -635,6 +771,14 @@ function bounce(s: TanksState, c: TanksConst, b: Bullet, px: number, py: number)
 	if (blockedY || !blockedX) b.vy = -b.vy;
 	b.x = px;
 	b.y = py;
+}
+
+function speedUp(b: Bullet, accel: number): void {
+	const v = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+	if (v <= 0) return;
+	const scale = Math.min(MAX_SHELL_SPEED, v + accel) / v;
+	b.vx *= scale;
+	b.vy *= scale;
 }
 
 function steerMissile(s: TanksState, c: TanksConst, b: Bullet): void {

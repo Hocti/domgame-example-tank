@@ -14,6 +14,7 @@ import './SettingsPanel';
 import './ControlsPanel';
 import './KeyboardPanel';
 import './GamepadPanel';
+import './TouchLayoutPanel';
 import './JoinScreen';
 import './OnlineScreen';
 import './RoomScreen';

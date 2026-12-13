@@ -1,7 +1,7 @@
 import { ControlWrap, ControllerId } from 'controlwrap';
 import { t, t2 } from '../i18n';
 import { seatCss } from '../game/palette';
-import type { MatchConfig, TanksState } from '../game/types';
+import type { MatchConfig, PlayerSetup, TanksState } from '../game/types';
 import { settings } from '../store/settings';
 
 /** The CPU levels by name, level 1 first. Untranslated. */
@@ -12,6 +12,13 @@ export function seatLabel(config: MatchConfig, i: number): string {
 	const p = config.players[i]!;
 	if (p.cpu) return t('CPU {{n}}', { n: i + 1 });
 	return config.solo ? t('You') : t('Player {{n}}', { n: i + 1 });
+}
+
+/** How hard a CPU is, in a word: a stage enemy's grade, or a versus CPU's level. '' for a player. */
+export function strengthLabel(p: PlayerSetup): string {
+	const level = p.grade ?? p.cpu;
+	if (!level) return '';
+	return [t('Weak'), t('Medium'), t('Strong')][Math.max(1, Math.min(3, level)) - 1]!;
 }
 
 /**

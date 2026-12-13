@@ -8,11 +8,16 @@ ARMOR_REGEN,0.1,Armour regained per frame once the tank has gone unhurt for ARMO
 ARMOR_REGEN_WAIT,150,Frames after a hit before armour grows back
 BASE_MP,100,Energy
 BASE_REGEN,0.2,Energy regained per frame
-BASE_SP,50,Special supply (the orange bar); a tank holds twice this at most
 CARRY_SLOWDOWN,0.75,Speed share while carrying a rock
 LANE_ASSIST,0.04,How far a tank slides sideways per frame to line up with a lane
 TANK_PUSH_SLOW,0.4,Speed share while driving through another tank
 TANK_SEPARATE,0.012,How far two overlapping tanks are eased apart per frame
+RECOIL_DECAY,0.8,Share of a recoil push still left after each frame (and of a knock after a hit stop)
+HIT_STOP_FRAMES,4,Frames a hit tank is frozen and shakes before the knock throws it back
+HIT_STOP_MIN,4,Smallest hit (HP + armour) that freezes the tank; beams, flames and gatling rounds stay under it
+KNOCK_PER_DAMAGE,0.025,Tiles a hit throws the tank back per point of damage
+KNOCK_MAX,0.9,The farthest one hit throws a tank back
+DRIFT_KEEP,0.93,Share of top speed a drifting tyre (grip in tires.csv) holds while it slides sideways
 LIFE_HP_CUT,14,Max HP lost for every extra life in versus
 # blocks: a cannon shell does 1 to a tree or a brick wall
 TREE_HP,4,
@@ -33,6 +38,8 @@ SHRINK_FRAMES,1800,The last frames of a time limit: the arena collapses ring by 
 SHRINK_WARN,90,Frames the ring about to go flashes fast
 RESPAWN_FRAMES,150,Frames a destroyed tank with lives left (or a sandbag) is gone
 RESPAWN_SHIELD,120,Frames a respawned tank cannot be hurt
+# auto-aim (Settings › Controls): firing with nothing aiming turns the turret to the weakest enemy in a clear straight line
+AUTO_AIM_RANGE,9,Farthest enemy auto-aim turns to
 # melee and thrown rock
 MELEE_REACH,0.8,
 MELEE_RADIUS,0.62,
@@ -64,14 +71,15 @@ CART_DAMAGE,30,
 CART_REACH,0.8,
 # fused and lobbed things
 BOMB_FUSE_FRAMES,90,
-MINE_ARM_FRAMES,60,
-MINE_TRIGGER,0.55,
-MINES_PER_TANK,3,
+BOMBS_PER_TANK,4,Most bombs of one tank ticking at once
+C4_PER_TANK,1,Charges one tank can have down; with this many down, fire sets them all off
 MORTAR_FLIGHT,40,
 SHRAPNEL_DAMAGE,4,
 SHRAPNEL_SPEED,0.2,
 SHRAPNEL_LIFE,14,
 AURORA_DRAIN,0.5,Aurora rounds spent per frame the trigger is held
+MONEY_SHOT_COST,5,Coins one shot of the money cannon costs
+MONEY_DAMAGE_DIV,5,The money cannon hits for the coins carried (before paying) divided by this
 # dashes
 LUNGE_SPEED,0.2,
 LUNGE_FRAMES,10,

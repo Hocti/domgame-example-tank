@@ -17,7 +17,6 @@ const SUPPLIES = [
 	Item.gem,
 	Item.heart,
 	Item.battery,
-	Item.supply,
 	Item.regenUp,
 	Item.mpUp,
 	Item.hpUp,
@@ -128,7 +127,7 @@ export class HowToPanel extends AnimPanel {
 						${SUPPLIES.map((item) => html`<div class="break-inside-avoid">${this.row(ITEMS[item]!.emoji, `${t(ITEMS[item]!.name)} — ${t(ITEMS[item]!.help)}`)}</div>`)}
 					</div>
 					<p class="mt-3 text-white/70">
-						${t('Armour takes every hit before HP does, and grows back once you stay out of fire for a moment. Special supply stands in for HP or energy once either runs out. A tank is destroyed when HP and supply are both gone.')}
+						${t('Armour takes every hit before HP does, and grows back once you stay out of fire for a moment. A tank is destroyed when its HP is gone.')}
 					</p>
 					<p class="mt-2 text-white/70">
 						${t('A destroyed tank leaves coins, every weapon, tyre and upgrade it had picked up, and sometimes a repair kit, where it stood: they belong to whoever gets there first.')}

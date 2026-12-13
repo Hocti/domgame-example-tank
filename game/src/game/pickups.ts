@@ -1,7 +1,7 @@
 // What picking something up does, and who may pick what up.
 import { TUNE } from './constants';
-import { ITEMS, Item, SWORD_PARTS, TIRES, WEAPONS, Weapon, isSpecial } from './items';
-import { ev, maxSp } from './rules';
+import { ITEMS, Item, SWORD_PARTS, TIRES, WEAPONS, Weapon, isHeld, isSpecial } from './items';
+import { ev } from './rules';
 import { Tile, type TankState, type TanksConst, type TanksState } from './types';
 import { cellAt, owns } from './world';
 
@@ -29,7 +29,7 @@ export function collect(s: TanksState, c: TanksConst, t: TankState, item: number
 	else if (def.weapon !== undefined && isSpecial(def.weapon)) loadSpecial(t, def.weapon);
 	else if (def.weapon !== undefined) {
 		t.weapons |= 1 << def.weapon;
-		t.weapon = def.weapon;
+		if (isHeld(def.weapon)) t.weapon = def.weapon;
 		forgeSword(s, t);
 	} else if (item === Item.cannonUp) {
 		t.cannonLv++;
@@ -44,7 +44,6 @@ export function collect(s: TanksState, c: TanksConst, t: TankState, item: number
 		}
 	} else if (item === Item.heart) t.hp = Math.min(t.maxHp, t.hp + def.amount);
 	else if (item === Item.battery) t.mp = t.maxMp;
-	else if (item === Item.supply) t.sp = Math.min(maxSp(), t.sp + def.amount);
 	else if (item === Item.regenUp) {
 		t.regenLv++;
 		t.regen += def.amount;
@@ -82,6 +81,5 @@ function forgeSword(s: TanksState, t: TankState): void {
 	if (!SWORD_PARTS.every((w) => t.weapons & (1 << w))) return;
 	for (const w of SWORD_PARTS) t.weapons &= ~(1 << w);
 	t.weapons |= 1 << Weapon.laserSword;
-	t.weapon = Weapon.laserSword;
 	ev(s, 'fuse', t.x, t.y, Weapon.laserSword);
 }

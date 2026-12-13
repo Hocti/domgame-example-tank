@@ -6,7 +6,18 @@
 // machine. Driving lives in `movement.ts`, weapons in `weapons.ts`, shared rules in `rules.ts`.
 import { FPS, TUNE } from './constants';
 import { cpuInput } from './ai';
-import { ITEMS, Item, TIRE_COUNT, Tire, WEAPONS, WEAPON_COUNT, Weapon, isSpecial } from './items';
+import {
+	ITEMS,
+	Item,
+	STARTING_SPECIAL,
+	TIRE_COUNT,
+	Tire,
+	WEAPONS,
+	WEAPON_COUNT,
+	Weapon,
+	isHeld,
+	isSpecial,
+} from './items';
 import { levelMap } from './levels';
 import { generateMap } from './mapgen';
 import { ITEM_CHARS, getRecipe, type MapDef } from './maps';
@@ -26,7 +37,7 @@ import {
 	type TanksConst,
 	type TanksState,
 } from './types';
-import { fireSpecial, fireWeapon, stepBullet } from './weapons';
+import { autoAim, fireSpecial, fireWeapon, stepBullet } from './weapons';
 import { blockHp, cellAt, cellCenter, clearShot, isGround, stallOffer } from './world';
 
 /** Which corner each seat starts in: two players face each other across the diagonal. */
@@ -179,8 +190,9 @@ function newTank(c: TanksConst, i: number, lives: number, home: number): TankSta
 	const [x, y] = cellCenter(c, home);
 	const body = wrapDir(Math.round(dirOf(c.w / 2 - x, c.h / 2 - y) / 32) * 32);
 	const setup = c.config.players[i]!;
-	const weak = setup.hp;
-	const hp = weak ?? maxHpFor(c);
+	const hp = setup.hp ?? maxHpFor(c);
+	// The rocket pod is too strong in a CPU's hands (owner, 2026-12-13): only players start with it.
+	const special = setup.cpu ? -1 : STARTING_SPECIAL;
 	const armor = setup.armor ?? TUNE.BASE_ARMOR;
 	return {
 		alive: true,
@@ -204,9 +216,13 @@ function newTank(c: TanksConst, i: number, lives: number, home: number): TankSta
 		mp: TUNE.BASE_MP,
 		maxMp: TUNE.BASE_MP,
 		regen: TUNE.BASE_REGEN,
-		sp: weak === undefined ? TUNE.BASE_SP : 0,
 		vx: 0,
 		vy: 0,
+		kx: 0,
+		ky: 0,
+		stop: 0,
+		sx: 0,
+		sy: 0,
 		heat: 0,
 		burn: 0,
 		riding: false,
@@ -214,9 +230,12 @@ function newTank(c: TanksConst, i: number, lives: number, home: number): TankSta
 		kills: 0,
 		weapons: 1 << Weapon.cannon,
 		weapon: Weapon.cannon,
-		special: -1,
-		rounds: 0,
+		special,
+		rounds: special < 0 ? 0 : WEAPONS[special]!.ammo,
 		specialCd: 0,
+		salvo: 0,
+		salvoT: 0,
+		salvoW: -1,
 		cannonLv: 0,
 		hpLv: 0,
 		mpLv: 0,
@@ -348,7 +367,12 @@ export class TanksGame {
 
 function stepFrame(s: TanksState, c: TanksConst, inputs: readonly TankInput[]): void {
 	s.events.length = 0;
-	if (s.phase === Phase.over) return;
+	// Every simulated frame is a frame of its own, the last ones included: two frames sharing a
+	// tick would be two different states under one name to a machine comparing them.
+	if (s.phase === Phase.over) {
+		s.tick++;
+		return;
+	}
 
 	if (s.phase === Phase.ready) {
 		if (s.phaseTimer % FPS === 0) ev(s, 'count', 0, 0, s.phaseTimer / FPS);
@@ -457,6 +481,14 @@ function checkWinner(s: TanksState, c: TanksConst): void {
 
 function stepTank(s: TanksState, c: TanksConst, i: number, inp: TankInput): void {
 	const t = s.tanks[i]!;
+	// Hit stop: frozen where it was hit, then knocked away. Its buttons are read again afterwards.
+	if (t.stop > 0) {
+		if (--t.stop > 0) return;
+		t.kx += t.sx;
+		t.ky += t.sy;
+		t.sx = t.sy = 0;
+		return;
+	}
 	t.mp = Math.min(t.maxMp, t.mp + t.regen);
 	if (t.cooldown > 0) t.cooldown--;
 	if (t.hurt > 0) t.hurt--;
@@ -476,13 +508,13 @@ function stepTank(s: TanksState, c: TanksConst, i: number, inp: TankInput): void
 	if (c.config.armory) armory(t, inp);
 	if (inp.swap && !t.prevSwap) cycleWeapon(t);
 	t.prevSwap = inp.swap;
-	if (inp.weaponPick >= 0 && inp.weaponPick < WEAPON_COUNT && t.weapons & (1 << inp.weaponPick))
-		t.weapon = inp.weaponPick;
+	const pick = inp.weaponPick;
+	if (pick >= 0 && pick < WEAPON_COUNT && isHeld(pick) && t.weapons & (1 << pick)) t.weapon = pick;
 
 	// A tank on the cart is carried: it can still aim and shoot, but not steer or pick things up.
 	if (!t.riding) driveTank(s, c, i, inp);
-	// With nothing aiming it, the turret faces the way the hull does.
-	t.dir = inp.aim >= 0 ? wrapDir(inp.aim) : t.body;
+	// With nothing aiming it, the turret faces the way the hull does, or auto-aims while firing.
+	t.dir = inp.aim >= 0 ? wrapDir(inp.aim) : inp.auto && triggerDown(t, inp) ? autoAim(s, c, i) : t.body;
 	fireWeapon(s, c, i, inp.fire);
 	t.prevFire = inp.fire;
 	fireSpecial(s, c, i, inp.special);
@@ -490,6 +522,11 @@ function stepTank(s: TanksState, c: TanksConst, i: number, inp: TankInput): void
 	// A sandbag would sit on the coins its own wreck left in its corner.
 	if (!c.config.players[i]!.sandbag) touchCell(s, c, i);
 	if (t.alive) stepGround(s, c, i);
+}
+
+/** A trigger held, or a shot still on its way out: a burst, a salvo, a charged shell on its release frame. */
+function triggerDown(t: TankState, inp: TankInput): boolean {
+	return inp.fire || inp.special || t.prevFire || t.charge > 0 || t.burstLeft > 0 || t.salvo > 0;
 }
 
 /**
@@ -504,7 +541,7 @@ function stepGround(s: TanksState, c: TanksConst, i: number): void {
 		if (t.heat < TUNE.LAVA_IGNITE_FRAMES) t.heat++;
 		else t.burn = TUNE.BURN_FRAMES;
 	} else if (t.heat > 0) t.heat--;
-	if (tile === Tile.water) t.burn = 0;
+	if (t.burn > 0 && besideWater(s, c, cell)) t.burn = 0;
 	if (tile === Tile.zap && zapState(c, cell, s.tick) === 2) {
 		if (s.tick % 15 === 0) ev(s, 'zap', t.x, t.y);
 		hurtTank(s, c, i, TUNE.ZAP_DAMAGE, -1, s.tick % 15 !== 0);
@@ -513,6 +550,20 @@ function stepGround(s: TanksState, c: TanksConst, i: number): void {
 	t.burn--;
 	if (t.burn % 20 === 0) ev(s, 'burn', t.x, t.y);
 	hurtTank(s, c, i, TUNE.BURN_DAMAGE, -1, true);
+}
+
+/** Whether `cell` or any of the eight round it is water: a burning tank that gets that close is put out. */
+function besideWater(s: TanksState, c: TanksConst, cell: number): boolean {
+	const x = cell % c.w;
+	const y = Math.floor(cell / c.w);
+	for (let dy = -1; dy <= 1; dy++) {
+		for (let dx = -1; dx <= 1; dx++) {
+			const nx = x + dx;
+			const ny = y + dy;
+			if (nx >= 0 && ny >= 0 && nx < c.w && ny < c.h && s.tile[ny * c.w + nx] === Tile.water) return true;
+		}
+	}
+	return false;
 }
 
 /** The armory hands out whatever is picked: a weapon, a full special weapon, a tyre. */
@@ -529,7 +580,7 @@ function armory(t: TankState, inp: TankInput): void {
 function cycleWeapon(t: TankState): void {
 	for (let k = 1; k <= WEAPON_COUNT; k++) {
 		const w = (t.weapon + k) % WEAPON_COUNT;
-		if (t.weapons & (1 << w)) {
+		if (isHeld(w) && t.weapons & (1 << w)) {
 			t.weapon = w;
 			return;
 		}
@@ -648,8 +699,7 @@ function board(s: TanksState, k: number, i: number): void {
 	}
 	t.money -= TUNE.CART_FARE;
 	t.riding = true;
-	t.vx = 0;
-	t.vy = 0;
+	t.vx = t.vy = t.kx = t.ky = 0;
 	cart.rider = i;
 	cart.dir = cart.at === 0 ? 1 : -1;
 	cart.hit = 0;

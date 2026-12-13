@@ -1,6 +1,6 @@
 # Items: lying on the ground, hidden in blocks, or sold in shops. Weapons and tyres are priced in their own files.
 # price: in a shop. money: coins it is worth when picked up.
-# amount: what one pick-up gives — HP for a repair kit, supply for a crate, the permanent gain for an upgrade (atkUp: extra share of damage, 0.15 = +15%), the multiplier for overdrive and turbo.
+# amount: what one pick-up gives — HP for a repair kit, the permanent gain for an upgrade (atkUp: extra share of damage, 0.15 = +15%), the multiplier for overdrive and turbo.
 # frames: how long a timed boost lasts (60 = one second). max: how many of that upgrade one tank can stack (0 = no limit); past it, the pick-up is worth duplicate_refund coins instead.
 id,name,price,money,amount,frames,max
 coin,Coin,0,1,,,
@@ -9,7 +9,6 @@ bag,Money bag,0,15,,,
 gem,Gem,0,40,,,
 heart,Repair kit,6,,25,,
 battery,Battery,4,,,,
-supply,Supply crate,8,,25,,
 regenUp,Generator,15,,0.04,,5
 mpUp,Energy tank,12,,10,,5
 hpUp,Reinforced hull,12,,10,,5

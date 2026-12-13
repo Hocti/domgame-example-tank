@@ -34,7 +34,6 @@ export const ITEM_CHARS: Record<string, number> = {
 	g: Item.gem,
 	h: Item.heart,
 	e: Item.battery,
-	s: Item.supply,
 	r: Item.regenUp,
 	p: Item.mpUp,
 	u: Item.hpUp,

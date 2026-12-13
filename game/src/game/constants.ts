@@ -8,6 +8,8 @@ export const TANK_HALF = 0.34;
 export const TANK_HIT_R = 0.36;
 export const SHELL_R = 0.09;
 export const ROCK_R = 0.3;
+/** The fastest a shell may fly: under a hit circle's diameter, so no step jumps a tank. */
+export const MAX_SHELL_SPEED = 0.45;
 
 /** Every key `objects.csv` must have, and may have. */
 export const TUNE_KEYS = [
@@ -17,11 +19,16 @@ export const TUNE_KEYS = [
 	'ARMOR_REGEN_WAIT',
 	'BASE_MP',
 	'BASE_REGEN',
-	'BASE_SP',
 	'CARRY_SLOWDOWN',
 	'LANE_ASSIST',
 	'TANK_PUSH_SLOW',
 	'TANK_SEPARATE',
+	'RECOIL_DECAY',
+	'HIT_STOP_FRAMES',
+	'HIT_STOP_MIN',
+	'KNOCK_PER_DAMAGE',
+	'KNOCK_MAX',
+	'DRIFT_KEEP',
 	'LIFE_HP_CUT',
 	'TREE_HP',
 	'BRICK_HP',
@@ -39,6 +46,7 @@ export const TUNE_KEYS = [
 	'SHRINK_WARN',
 	'RESPAWN_FRAMES',
 	'RESPAWN_SHIELD',
+	'AUTO_AIM_RANGE',
 	'MELEE_REACH',
 	'MELEE_RADIUS',
 	'ROCK_SPEED',
@@ -65,14 +73,15 @@ export const TUNE_KEYS = [
 	'CART_DAMAGE',
 	'CART_REACH',
 	'BOMB_FUSE_FRAMES',
-	'MINE_ARM_FRAMES',
-	'MINE_TRIGGER',
-	'MINES_PER_TANK',
+	'BOMBS_PER_TANK',
+	'C4_PER_TANK',
 	'MORTAR_FLIGHT',
 	'SHRAPNEL_DAMAGE',
 	'SHRAPNEL_SPEED',
 	'SHRAPNEL_LIFE',
 	'AURORA_DRAIN',
+	'MONEY_SHOT_COST',
+	'MONEY_DAMAGE_DIV',
 	'LUNGE_SPEED',
 	'LUNGE_FRAMES',
 	'NITRO_FRAMES',

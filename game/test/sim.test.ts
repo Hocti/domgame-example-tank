@@ -94,8 +94,8 @@ describe('pickups and the shop', () => {
 	});
 });
 
-describe('special supply', () => {
-	it('absorbs damage once HP is gone, and the tank dies only when both are', () => {
+describe('HP', () => {
+	it('is all a tank has once its armour is gone: at 0 the tank is destroyed', () => {
 		const game = startGame(['1.2.', '....', '3..4'], [human(0), human(1)]);
 		const b = game.fullState.tanks[1]!;
 		place(b, 2.5, 0.5);
@@ -103,8 +103,7 @@ describe('special supply', () => {
 		b.armor = b.maxArmor = 0;
 		run(game, 20, { aim: RIGHT, fire: true });
 		expect(b.hp).toBe(0);
-		expect(b.sp).toBe(TUNE.BASE_SP - 4);
-		expect(b.alive).toBe(true);
+		expect(b.alive).toBe(false);
 	});
 });
 
@@ -156,8 +155,8 @@ describe('special terrain', () => {
 		expect(t.x).toBeGreaterThan(x + 0.8);
 	});
 
-	it('sets a tank alight only after it lingers on lava, and water puts the fire out', () => {
-		const game = startGame(['1L.~', '....', '3..4'], [human(0), human(1)]);
+	it('sets a tank alight only after it lingers on lava, and water beside it puts the fire out', () => {
+		const game = startGame(['1L..~', '.....', '3...4'], [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
 		fit(t, Tire.hover);
 		t.x = 1.5;
@@ -171,6 +170,7 @@ describe('special terrain', () => {
 		expect(t.burn).toBeLessThan(TUNE.BURN_FRAMES);
 		expect(t.armor).toBeLessThan(TUNE.BASE_ARMOR);
 		t.x = 3.5;
+		t.y = 1.5;
 		run(game, 2);
 		expect(t.burn).toBe(0);
 	});

@@ -11,7 +11,7 @@ export const GAME_TITLE: string = game.title;
  * build, so it changes when a match's wire format does: old and new builds then stop seeing each
  * other's rooms instead of failing to play in them.
  */
-export const ONLINE_GAME_ID = 'hocti.tanks.v3';
+export const ONLINE_GAME_ID = 'hocti.tanks.v5';
 
 /**
  * Where online rooms are listed and found (`libs/netsignal`). It carries no game traffic: players

@@ -25,6 +25,10 @@ const SETTLE = DIRS / 8;
 const DRIVE_ALIGNED = DIRS / 32;
 /** …slower the further off it faces, and from here on it turns on the spot — so a turn at a corner stays in its lane. **tuning** */
 const DRIVE_PIVOT = DIRS / 8;
+/** A drifting tyre keeps driving through a turn above this share of its top speed; below it, it turns like any tank. */
+const DRIFT_FROM = 0.3;
+/** Headings between the way a drifting tank goes and the way it faces before it counts as sliding. */
+export const DRIFT_ANGLE = 10;
 
 export function driveTank(s: TanksState, c: TanksConst, i: number, inp: TankInput): void {
 	const t = s.tanks[i]!;
@@ -33,6 +37,7 @@ export function driveTank(s: TanksState, c: TanksConst, i: number, inp: TankInpu
 	if (inp.tirePick >= 0 && inp.tirePick !== t.tire) putOn(s, c, t, inp.tirePick);
 	if (t.air > 0) {
 		t.prevDash = inp.dash;
+		t.kx = t.ky = 0;
 		stepJump(s, t);
 		return;
 	}
@@ -54,6 +59,7 @@ export function driveTank(s: TanksState, c: TanksConst, i: number, inp: TankInpu
 		if (crowded(s, i) && tire.ram === 0) speed *= TUNE.TANK_PUSH_SLOW;
 		const [tx, ty] = t.stun > 0 ? [0, 0] : wanted(t, inp, speed);
 		if (tile === Tile.ice && !tire.water) slip(t, tx, ty, speed);
+		else if (tire.grip > 0) drift(t, tx, ty, tire.accel * (dash === 'nitro' ? 3 : 1), tire.grip);
 		else if (tire.accel > 0) {
 			const cap = dash === 'boost' ? TUNE.BOOST_SPEED : speed;
 			approach(t, tx, ty, tire.accel * (dash === 'nitro' ? 3 : 1), cap);
@@ -75,7 +81,20 @@ export function driveTank(s: TanksState, c: TanksConst, i: number, inp: TankInpu
 		slide(s, c, i, belt[0] * TUNE.BELT_SPEED, 0);
 		slide(s, c, i, 0, belt[1] * TUNE.BELT_SPEED);
 	}
+	recoil(s, c, i);
 	jostle(s, c, i, dash === 'charge');
+}
+
+/** The push of the tank's own shots, dying away; a wall in the way stops it on that axis. */
+function recoil(s: TanksState, c: TanksConst, i: number): void {
+	const t = s.tanks[i]!;
+	if (t.kx === 0 && t.ky === 0) return;
+	const x = t.x;
+	const y = t.y;
+	slide(s, c, i, t.kx, 0);
+	slide(s, c, i, 0, t.ky);
+	t.kx = t.x === x || Math.abs(t.kx) < 1e-4 ? 0 : t.kx * TUNE.RECOIL_DECAY;
+	t.ky = t.y === y || Math.abs(t.ky) < 1e-4 ? 0 : t.ky * TUNE.RECOIL_DECAY;
 }
 
 /**
@@ -113,7 +132,13 @@ function wanted(t: TankState, inp: TankInput, speed: number): [number, number] {
 	const to = dirOf(mx, my);
 	t.body = wrapDir(t.body + Math.max(-tire.turn, Math.min(tire.turn, dirDelta(t.body, to))));
 	const off = Math.abs(dirDelta(t.body, to));
-	const facing = Math.max(0, Math.min(1, (DRIVE_PIVOT - off) / (DRIVE_PIVOT - DRIVE_ALIGNED)));
+	// A tyre that drifts keeps its foot down through the turn once it is going: the slide is the turn.
+	const sliding = tire.grip > 0 && t.vx * t.vx + t.vy * t.vy > (speed * DRIFT_FROM) ** 2;
+	const facing = sliding
+		? off <= DIRS / 4
+			? 1
+			: 0
+		: Math.max(0, Math.min(1, (DRIVE_PIVOT - off) / (DRIVE_PIVOT - DRIVE_ALIGNED)));
 	const v = speed * Math.min(1, len) * facing;
 	return [DIR_X[t.body]! * v, DIR_Y[t.body]! * v];
 }
@@ -134,6 +159,23 @@ function slip(t: TankState, tx: number, ty: number, speed: number): void {
 	const scale = Math.max(TUNE.ICE_MIN_SPEED, Math.min(speed, v)) / v;
 	t.vx *= scale;
 	t.vy *= scale;
+}
+
+/**
+ * A tyre with little grip: the momentum swings round toward the way the hull faces by at most
+ * `grip` headings a frame, so a hull turned hard slides on sideways — a drift — and holds a little
+ * less speed while it does. The speed itself goes up or down toward the target by `accel`.
+ */
+function drift(t: TankState, tx: number, ty: number, accel: number, grip: number): void {
+	const v = Math.sqrt(t.vx * t.vx + t.vy * t.vy);
+	const want = Math.sqrt(tx * tx + ty * ty);
+	let heading = v > 1e-4 ? dirOf(t.vx, t.vy) : t.body;
+	const slip = dirDelta(heading, t.body);
+	heading = wrapDir(heading + Math.max(-grip, Math.min(grip, slip)));
+	const target = Math.abs(slip) > DRIFT_ANGLE ? want * TUNE.DRIFT_KEEP : want;
+	const next = v < target ? Math.min(target, v + accel) : Math.max(target, v - accel * 1.5);
+	t.vx = DIR_X[heading]! * next;
+	t.vy = DIR_Y[heading]! * next;
 }
 
 /** Move the momentum toward the target by at most `accel`, then hold it under `cap`. */

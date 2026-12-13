@@ -61,17 +61,25 @@ describe('blocks and tools', () => {
 });
 
 describe('guns', () => {
-	it('fires a fan of three with the triple shot and two side by side with the twin', () => {
+	it('fires a fan of three with the triple shot, three pellets three ways with the shotgun, and the twin both ways', () => {
 		for (const [weapon, count] of [
 			[Weapon.triple, 3],
 			[Weapon.twin, 2],
-			[Weapon.shotgun, 6],
+			[Weapon.shotgun, 9],
 		] as const) {
-			const game = startGame(['1...', '....', '3..4'], [human(0), human(1)]);
-			arm(game.fullState.tanks[0]!, weapon);
+			const game = startGame(['1....', '.....', '3...4'], [human(0), human(1)]);
+			const t = game.fullState.tanks[0]!;
+			place(t, 2.5, 1.5);
+			arm(t, weapon);
 			run(game, 1, fire());
 			expect(game.fullState.bullets).toHaveLength(count);
 		}
+		const game = startGame(['1....', '.....', '3...4'], [human(0), human(1)]);
+		const t = game.fullState.tanks[0]!;
+		place(t, 2.5, 1.5);
+		arm(t, Weapon.twin);
+		run(game, 1, fire());
+		expect(game.fullState.bullets.map((b) => Math.sign(b.vx)).sort()).toEqual([-1, 1]);
 	});
 
 	it('fires five shells in a burst, then needs a long reload', () => {
@@ -178,17 +186,33 @@ describe('heavy weapons', () => {
 		expect(health(b)).toBeLessThan(FULL);
 	});
 
-	it('arms a mine, which then goes off under whoever drives onto it', () => {
+	it('plants C4 on the first press and sets it off on the next, wherever the tank is by then', () => {
 		const game = startGame(['1....2', '......', '3....4'], [human(0), human(1)]);
 		const [a, b] = game.fullState.tanks;
-		arm(a!, Weapon.mine);
+		arm(a!, Weapon.c4);
 		run(game, 1, { fire: true });
+		run(game, 1);
 		place(a!, 4.5, 2.5);
 		place(b!, 0.5, 0.5);
-		run(game, TUNE.MINE_ARM_FRAMES - 5);
+		run(game, 300);
 		expect(health(b!)).toBe(FULL);
-		run(game, 10);
-		expect(health(b!)).toBe(FULL - WEAPONS[Weapon.mine]!.damage);
+		expect(game.fullState.bullets.filter((x) => x.kind === BulletKind.c4)).toHaveLength(1);
+		const mp = a!.mp;
+		run(game, 1, { fire: true });
+		expect(health(b!)).toBe(FULL - WEAPONS[Weapon.c4]!.damage);
+		expect(a!.mp).toBeGreaterThanOrEqual(mp);
+		expect(game.fullState.bullets).toHaveLength(0);
+	});
+
+	it('drops bombs quickly, at most four of them ticking at once', () => {
+		const game = startGame(['1.....', '......', '3....4'], [human(0), human(1)]);
+		const t = game.fullState.tanks[0]!;
+		arm(t, Weapon.bomb);
+		for (let k = 0; k < 6; k++) {
+			run(game, 1, { fire: true });
+			run(game, WEAPONS[Weapon.bomb]!.cooldown);
+		}
+		expect(game.fullState.bullets.filter((x) => x.kind === BulletKind.bomb)).toHaveLength(TUNE.BOMBS_PER_TANK);
 	});
 
 	it('blows up the blocks around a bomb and hurts whoever stays next to it', () => {
@@ -216,7 +240,6 @@ describe('energy', () => {
 		expect(health(c!)).toBe(FULL);
 		a!.mp = 0;
 		a!.regen = 0;
-		a!.sp = 0;
 		const left = health(b!);
 		run(game, 30, fire());
 		expect(health(b!)).toBe(left);
@@ -232,15 +255,13 @@ describe('energy', () => {
 		expect(t.mp).toBeGreaterThan(low + 15);
 	});
 
-	it('pays for shots from special supply once energy is gone, and refuses when both are', () => {
+	it('refuses a shot there is not the energy for', () => {
 		const game = startGame(['1...', '....', '3..4'], [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
-		t.mp = 0;
+		t.mp = WEAPONS[Weapon.cannon]!.cost - 1;
 		t.regen = 0;
-		run(game, 1, fire());
-		expect(t.sp).toBe(TUNE.BASE_SP - WEAPONS[Weapon.cannon]!.cost);
-		t.sp = 0;
 		run(game, 60, fire(DOWN));
-		expect(game.fullState.bullets.filter((b) => b.life > 60)).toHaveLength(0);
+		expect(game.fullState.bullets).toHaveLength(0);
+		expect(t.hp).toBe(t.maxHp);
 	});
 });
