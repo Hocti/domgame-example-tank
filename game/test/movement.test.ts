@@ -80,13 +80,13 @@ describe('wheels, the tyre every tank starts on', () => {
 	});
 });
 
-describe('treads, an upgrade', () => {
+describe('tank-steered tyres', () => {
 	it('turn the hull by themselves to face the way the stick points, then drive that way', () => {
 		const game = startGame(['1......2', '........', '........', '........', '3......4'], [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
-		fit(t, Tire.treads);
+		fit(t, Tire.spiked);
 		place(t, 0.5, 0.5, RIGHT);
-		run(game, DOWN / TIRES[Tire.treads]!.turn, SOUTH);
+		run(game, DOWN / TIRES[Tire.spiked]!.turn, SOUTH);
 		expect(t.body).toBe(DOWN);
 		expect(t.dir).toBe(DOWN);
 		run(game, 60, SOUTH);
@@ -96,7 +96,7 @@ describe('treads, an upgrade', () => {
 	it('drive straight off when already facing that way', () => {
 		const game = startGame(open, [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
-		fit(t, Tire.treads);
+		fit(t, Tire.spiked);
 		place(t, 0.5, 0.5, RIGHT);
 		run(game, 60, EAST);
 		expect(t.x).toBeGreaterThan(3);
@@ -106,7 +106,7 @@ describe('treads, an upgrade', () => {
 	it('turn about on the spot before driving back', () => {
 		const game = startGame(open, [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
-		fit(t, Tire.treads);
+		fit(t, Tire.spiked);
 		place(t, 3.5, 1.5, RIGHT);
 		run(game, 12, WEST);
 		expect([t.x, t.y]).toEqual([3.5, 1.5]);
@@ -116,7 +116,7 @@ describe('treads, an upgrade', () => {
 		expect(Math.abs(t.y - 1.5)).toBeLessThan(0.1);
 	});
 
-	it('racing tyres slide on sideways through a hard turn at speed; treads never do', () => {
+	it('racing tyres slide on sideways through a hard turn at speed; spiked treads never do', () => {
 		const slide = (tire: number): number => {
 			const game = startGame(
 				['1..............2', '................', '................', '................', '3..............4'],
@@ -134,10 +134,10 @@ describe('treads, an upgrade', () => {
 			return most;
 		};
 		expect(slide(Tire.racing)).toBeGreaterThan(DRIFT_ANGLE);
-		expect(slide(Tire.treads)).toBe(0);
+		expect(slide(Tire.spiked)).toBe(0);
 	});
 
-	it('racing tyres outrun treads on a straight', () => {
+	it('racing tyres outrun spiked treads on a straight', () => {
 		const far = (tire: number): number => {
 			const game = startGame(['1..............2', '................', '3..............4'], [human(0), human(1)]);
 			const t = game.fullState.tanks[0]!;
@@ -146,18 +146,7 @@ describe('treads, an upgrade', () => {
 			run(game, 90, EAST);
 			return t.x;
 		};
-		expect(far(Tire.racing)).toBeGreaterThan(far(Tire.treads) + 2);
-	});
-
-	it('take a quarter less from every hit', () => {
-		const game = startGame(['1.2.', '....', '3..4'], [human(0), human(1)]);
-		const [a, b] = game.fullState.tanks;
-		place(b!, 2.5, 0.5);
-		fit(b!, Tire.treads);
-		run(game, 1, { aim: RIGHT, fire: true });
-		run(game, 20);
-		expect(b!.armor).toBe(TUNE.BASE_ARMOR - WEAPONS[a!.weapon]!.damage * 0.75);
-		expect(b!.hp).toBe(TUNE.BASE_HP);
+		expect(far(Tire.racing)).toBeGreaterThan(far(Tire.spiked) + 2);
 	});
 });
 
@@ -203,7 +192,7 @@ describe('other tyres', () => {
 		expect(t.x).toBeGreaterThan(3);
 	});
 
-	it('keeps 40% of its speed in mud on wheels, 80% on treads, all of it on a hover skirt', () => {
+	it('keeps 40% of its speed in mud on wheels, all of it on a hover skirt', () => {
 		const distance = (tire: number, rows: string[]): number => {
 			const game = startGame(rows, [human(0), human(1)]);
 			const t = game.fullState.tanks[0]!;
@@ -215,7 +204,6 @@ describe('other tyres', () => {
 		const floor = ['1........', '.........', '3.......4'];
 		const mud = ['1%%%%%%%%', '.........', '3.......4'];
 		expect(distance(Tire.wheels, mud)).toBeCloseTo(distance(Tire.wheels, floor) * 0.4, 5);
-		expect(distance(Tire.treads, mud)).toBeCloseTo(distance(Tire.treads, floor) * 0.8, 5);
 		expect(distance(Tire.hover, mud)).toBeCloseTo(distance(Tire.hover, floor), 5);
 	});
 
@@ -223,14 +211,14 @@ describe('other tyres', () => {
 		const game = startGame(open, [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
 		place(t, 0.5, 0.5);
-		game.fullState.item[1] = tireItem(Tire.treads);
+		game.fullState.item[1] = tireItem(Tire.spiked);
 		run(game, 20, EAST);
-		expect(t.tire).toBe(Tire.treads);
+		expect(t.tire).toBe(Tire.spiked);
 		run(game, 1, { gear: true });
 		expect(t.tire).toBe(Tire.wheels);
 		run(game, 1);
 		run(game, 1, { gear: true });
-		expect(t.tire).toBe(Tire.treads);
+		expect(t.tire).toBe(Tire.spiked);
 	});
 
 	it('never changes to a tyre that would sink where the tank stands', () => {
@@ -252,6 +240,40 @@ describe('tanks and walls', () => {
 		run(game, 160, EAST);
 		expect(a!.x).toBeGreaterThan(b!.x + 0.68);
 		expect(health(b!)).toBe(FULL);
+	});
+
+	it('spiked treads dig in, then charge five cells straight ahead, the shockwave hitting each enemy it reaches once', () => {
+		const game = startGame(['1.........2', '...........', '3.........4'], [human(0), human(1)]);
+		const [a, b] = game.fullState.tanks;
+		fit(a!, Tire.spiked);
+		place(a!, 1.5, 1.5);
+		place(b!, 4.5, 0.5);
+		run(game, 1, { dash: true });
+		run(game, TUNE.CHARGE_WINDUP - 2);
+		expect(a!.x).toBe(1.5);
+		run(game, TUNE.CHARGE_FRAMES + 5);
+		expect(a!.x).toBeCloseTo(1.5 + TUNE.CHARGE_CELLS, 1);
+		expect(a!.y).toBe(1.5);
+		expect(FULL - health(b!)).toBeCloseTo(TUNE.CHARGE_DAMAGE, 5);
+	});
+
+	it('a hover skirt dash runs at double speed for its length, will not stop, and still steers', () => {
+		const game = startGame(
+			['1..........2', '............', '............', '............', '3..........4'],
+			[human(0), human(1)]
+		);
+		const t = game.fullState.tanks[0]!;
+		fit(t, Tire.hover);
+		place(t, 1.5, 2.5);
+		run(game, 1, { ...EAST, dash: true });
+		run(game, 30);
+		const speed = Math.hypot(t.vx, t.vy);
+		expect(speed).toBeGreaterThan(TIRES[Tire.hover]!.speed * TUNE.BOOST_MULT * 0.9);
+		expect(t.vx).toBeGreaterThan(0);
+		run(game, 20, SOUTH);
+		expect(t.vy).toBeGreaterThan(0);
+		run(game, TUNE.BOOST_FRAMES);
+		expect(Math.hypot(t.vx, t.vy)).toBeLessThanOrEqual(TIRES[Tire.hover]!.speed + 1e-9);
 	});
 
 	it('spiked treads hurt whatever they drive through', () => {

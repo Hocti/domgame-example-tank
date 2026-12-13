@@ -2,6 +2,7 @@
 import { register, html } from 'domgameui';
 import { NO, type Input } from 'controlwrap';
 import { t, t2 } from '../i18n';
+import { icon } from '../icons';
 import { nav } from '../app';
 import { myLevels, newLevel } from '../store/levels';
 import { AnimScreen } from './transitions';
@@ -38,7 +39,7 @@ export class LevelsScreen extends AnimScreen {
 					lockhelp=${t2('The shelf is full. Delete a level to make room.')}
 					help=${t2('Start from an empty arena.')}
 					@callback=${this.create}
-					>➕ ${t('New level')}</app-btn
+					>${icon('ui-plus')} ${t('New level')}</app-btn
 				>
 				${levels.map(
 					(level, i) =>
@@ -48,9 +49,9 @@ export class LevelsScreen extends AnimScreen {
 							@callback=${() => nav.toEditor(level.id)}
 						>
 							<span class="flex w-[38rem] items-center justify-between gap-6">
-								<span class="flex-1 truncate text-left">✏️ ${level.name}</span>
+								<span class="flex-1 truncate text-left">${icon('ui-pencil')} ${level.name}</span>
 								<span class="opacity-80">${level.w}×${level.h}</span>
-								<span>🤖×${level.foes.length}</span>
+								<span>${icon('ui-enemy')}×${level.foes.length}</span>
 							</span>
 						</app-btn>`
 				)}

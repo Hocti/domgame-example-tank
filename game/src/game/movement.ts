@@ -5,7 +5,7 @@
 // spiked treads hurt whatever they drive through.
 import { TANK_HALF, TUNE } from './constants';
 import { ITEMS, Item, TIRES, TIRE_COUNT, type TireDef } from './items';
-import { ev, hurtTank, teamOf } from './rules';
+import { bulk, ev, hurtTank, isBoss, shootDown, teamOf } from './rules';
 import { DIRS, DIR_X, DIR_Y, dirDelta, dirOf, wrapDir } from './tables';
 import { Tile, type TankInput, type TankState, type TanksConst, type TanksState } from './types';
 import { boxHitsWall, cellAt, cellCenter, solidForTank, tankOverlapsCell, wallBetween } from './world';
@@ -18,7 +18,7 @@ const BELT: Record<number, readonly [number, number]> = {
 	[Tile.beltLeft]: [-1, 0],
 };
 /** Dashes that take the wheel for their whole length. */
-const FIXED_DASHES = new Set(['lunge', 'charge']);
+const FIXED_DASHES = new Set(['lunge']);
 /** A hull left alone settles onto the nearest of eight headings, so lanes line up. */
 const SETTLE = DIRS / 8;
 /** A tank-steered hull drives at full speed while it faces within this many headings of the way it is steered… */
@@ -51,19 +51,26 @@ export function driveTank(s: TanksState, c: TanksConst, i: number, inp: TankInpu
 	const dash = t.dashT > 0 ? tire.dash : '';
 	if (t.dashT > 0) t.dashT--;
 
-	if (!FIXED_DASHES.has(dash)) {
+	if (dash === 'charge') charge(s, c, i, inp);
+	else if (!FIXED_DASHES.has(dash)) {
 		let speed = tire.speed * (t.carrying ? TUNE.CARRY_SLOWDOWN : 1);
 		if (tile === Tile.mud) speed *= tire.mud;
 		if (t.haste > 0) speed *= ITEMS[Item.haste]!.amount;
 		if (dash === 'nitro') speed *= TUNE.NITRO_BOOST;
-		if (crowded(s, i) && tire.ram === 0) speed *= TUNE.TANK_PUSH_SLOW;
-		const [tx, ty] = t.stun > 0 ? [0, 0] : wanted(t, inp, speed);
+		if (dash === 'boost') speed *= TUNE.BOOST_MULT;
+		if (crowded(s, c, i) && tire.ram === 0) speed *= TUNE.TANK_PUSH_SLOW;
+		let [tx, ty] = t.stun > 0 ? [0, 0] : wanted(t, inp, speed);
+		// The hover skirt's thrust cannot be stopped: let go of the stick and it carries on the way it is going.
+		if (dash === 'boost' && tx === 0 && ty === 0) {
+			const dir = t.vx !== 0 || t.vy !== 0 ? dirOf(t.vx, t.vy) : t.body;
+			tx = DIR_X[dir]! * speed;
+			ty = DIR_Y[dir]! * speed;
+		}
+		const quick = dash === 'nitro' || dash === 'boost' ? 3 : 1;
 		if (tile === Tile.ice && !tire.water) slip(t, tx, ty, speed);
-		else if (tire.grip > 0) drift(t, tx, ty, tire.accel * (dash === 'nitro' ? 3 : 1), tire.grip);
-		else if (tire.accel > 0) {
-			const cap = dash === 'boost' ? TUNE.BOOST_SPEED : speed;
-			approach(t, tx, ty, tire.accel * (dash === 'nitro' ? 3 : 1), cap);
-		} else {
+		else if (tire.grip > 0) drift(t, tx, ty, tire.accel * quick, tire.grip);
+		else if (tire.accel > 0) approach(t, tx, ty, tire.accel * quick, speed);
+		else {
 			t.vx = tx;
 			t.vy = ty;
 		}
@@ -82,7 +89,34 @@ export function driveTank(s: TanksState, c: TanksConst, i: number, inp: TankInpu
 		slide(s, c, i, 0, belt[1] * TUNE.BELT_SPEED);
 	}
 	recoil(s, c, i);
-	jostle(s, c, i, dash === 'charge');
+	jostle(s, c, i);
+}
+
+/**
+ * The spiked treads' charge: `CHARGE_WINDUP` frames dug in on the spot, the hull still turning
+ * toward the stick, then `CHARGE_CELLS` cells straight ahead in `CHARGE_FRAMES` — a shockwave
+ * round the tank hurting every enemy it reaches once, and setting off bombs and rockets.
+ */
+function charge(s: TanksState, c: TanksConst, i: number, inp: TankInput): void {
+	const t = s.tanks[i]!;
+	if (t.dashT >= TUNE.CHARGE_FRAMES) {
+		t.vx = t.vy = 0;
+		wanted(t, inp, 0);
+		return;
+	}
+	const speed = TUNE.CHARGE_CELLS / Math.max(1, TUNE.CHARGE_FRAMES);
+	t.vx = DIR_X[t.body]! * speed;
+	t.vy = DIR_Y[t.body]! * speed;
+	shootDown(s, i, t.x, t.y, TUNE.CHARGE_WAVE);
+	const team = teamOf(c, i);
+	for (let j = 0; j < s.tanks.length; j++) {
+		const o = s.tanks[j]!;
+		if (j === i || !o.alive || o.air > 0 || teamOf(c, j) === team || t.dashHit & (1 << j)) continue;
+		if ((o.x - t.x) ** 2 + (o.y - t.y) ** 2 >= (TUNE.CHARGE_WAVE + bulk(c, j)) ** 2) continue;
+		t.dashHit |= 1 << j;
+		hurtTank(s, c, j, TUNE.CHARGE_DAMAGE, i);
+	}
+	if (t.dashT % 4 === 0) ev(s, 'wave', t.x, t.y, i);
 }
 
 /** The push of the tank's own shots, dying away; a wall in the way stops it on that axis. */
@@ -214,14 +248,11 @@ function startDash(s: TanksState, c: TanksConst, i: number, inp: TankInput): voi
 	t.dashCd = tire.dashCd;
 	if (tire.dash === 'lunge') launch(t, dir, TUNE.LUNGE_SPEED, TUNE.LUNGE_FRAMES);
 	else if (tire.dash === 'charge') {
-		launch(t, dir, TUNE.CHARGE_SPEED, TUNE.CHARGE_FRAMES);
+		t.vx = t.vy = 0;
+		t.dashT = TUNE.CHARGE_WINDUP + TUNE.CHARGE_FRAMES;
 		t.dashHit = 0;
 	} else if (tire.dash === 'nitro') t.dashT = TUNE.NITRO_FRAMES;
-	else if (tire.dash === 'boost') {
-		t.vx += DIR_X[dir]! * TUNE.BOOST_SPEED;
-		t.vy += DIR_Y[dir]! * TUNE.BOOST_SPEED;
-		t.dashT = 20;
-	}
+	else if (tire.dash === 'boost') launch(t, dir, tire.speed * TUNE.BOOST_MULT, TUNE.BOOST_FRAMES);
 	ev(s, tire.dash === 'hop' ? 'jump' : 'dash', t.x, t.y, i);
 }
 
@@ -336,11 +367,12 @@ function pushDir(t: TankState, inp: TankInput): number {
 	return steeringTire(t).steering === 'tank' ? t.body : dirOf(inp.mx, inp.my);
 }
 
-function crowded(s: TanksState, i: number): boolean {
+function crowded(s: TanksState, c: TanksConst, i: number): boolean {
 	const t = s.tanks[i]!;
 	return s.tanks.some(
 		(o, j) =>
 			j !== i &&
+			!isBoss(c, j) &&
 			o.alive &&
 			o.air === 0 &&
 			Math.abs(o.x - t.x) < TANK_HALF * 2 &&
@@ -349,16 +381,17 @@ function crowded(s: TanksState, i: number): boolean {
 }
 
 /**
- * A tank standing still is shoved out of the way of one driving through it; spikes and a charge
- * do their damage. A tank that is driving is never pushed back, or neither could get past.
+ * A tank standing still is shoved out of the way of one driving through it; spikes do their
+ * damage. A tank that is driving is never pushed back, or neither could get past. The boss is not
+ * jostled: what happens under its hull is its own doing (`boss.ts`).
  */
-function jostle(s: TanksState, c: TanksConst, i: number, charging: boolean): void {
+function jostle(s: TanksState, c: TanksConst, i: number): void {
 	const t = s.tanks[i]!;
 	const tire = TIRES[t.tire]!;
 	const still = t.vx === 0 && t.vy === 0;
 	for (let j = 0; j < s.tanks.length; j++) {
 		const o = s.tanks[j]!;
-		if (j === i || !o.alive || o.air > 0) continue;
+		if (j === i || !o.alive || o.air > 0 || isBoss(c, j)) continue;
 		const dx = t.x - o.x;
 		const dy = t.y - o.y;
 		if (Math.abs(dx) >= TANK_HALF * 2 || Math.abs(dy) >= TANK_HALF * 2) continue;
@@ -367,10 +400,6 @@ function jostle(s: TanksState, c: TanksConst, i: number, charging: boolean): voi
 		else if (still) slide(s, c, i, 0, dy >= 0 ? TUNE.TANK_SEPARATE : -TUNE.TANK_SEPARATE);
 		if (teamOf(c, j) === teamOf(c, i)) continue;
 		if (tire.ram > 0) hurtTank(s, c, j, tire.ram, i, s.tick % 12 !== 0);
-		if (charging && !(t.dashHit & (1 << j))) {
-			t.dashHit |= 1 << j;
-			hurtTank(s, c, j, TUNE.CHARGE_DAMAGE, i);
-		}
 	}
 }
 
@@ -396,7 +425,7 @@ function blocked(s: TanksState, c: TanksConst, i: number, x: number, y: number):
  * Move along one axis. When a corner is in the way but the lane straight ahead is open, drift
  * sideways into that lane instead of stopping dead.
  */
-function slide(s: TanksState, c: TanksConst, i: number, dx: number, dy: number): void {
+export function slide(s: TanksState, c: TanksConst, i: number, dx: number, dy: number): void {
 	if (dx === 0 && dy === 0) return;
 	const t = s.tanks[i]!;
 	if (!blocked(s, c, i, t.x + dx, t.y + dy)) {

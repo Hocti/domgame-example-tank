@@ -80,8 +80,9 @@ describe.each(cases)('map %s, seed %s', (mapId, seed) => {
 
 describe('campaign', () => {
 	it('names a real map for every stage, opens with at most three weak enemies, and grows more dangerous', () => {
-		for (const stage of STAGES) {
-			expect(getRecipe(stage.mapId)).toBeDefined();
+		for (const stage of STAGES) expect(getRecipe(stage.mapId)).toBeDefined();
+		const lineUps = STAGES.filter((stage) => !stage.bosses);
+		for (const stage of lineUps) {
 			const starters = stage.foes.filter((f) => f.after === 0);
 			expect(starters.length).toBeGreaterThan(0);
 			expect(starters.length).toBeLessThanOrEqual(3);
@@ -91,8 +92,16 @@ describe('campaign', () => {
 			expect(last.hp).toBeGreaterThan(starters[0]!.hp);
 			expect(last.after).toBeLessThan(stage.foes.length);
 		}
-		const turrets = STAGES.map((stage) => getRecipe(stage.mapId).turrets);
+		const turrets = lineUps.map((stage) => getRecipe(stage.mapId).turrets);
 		expect(turrets[0]).toBe(0);
 		expect(turrets[turrets.length - 1]).toBe(Math.max(...turrets));
+	});
+
+	it('ends with the bosses: one alone, then three at once', () => {
+		expect(STAGES.slice(-2).map((stage) => [stage.bosses, stage.foes.length])).toEqual([
+			[1, 0],
+			[3, 0],
+		]);
+		expect(STAGES.slice(0, -2).every((stage) => !stage.bosses)).toBe(true);
 	});
 });

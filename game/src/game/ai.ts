@@ -7,13 +7,13 @@
 // every frame it steers for the next cell of that route, opens whatever block is in the way with
 // the best tool it owns, and fights any enemy in view — with its special weapon too, when the
 // enemy is at a distance that weapon is good for.
-import { TANK_HALF } from './constants';
+import { TANK_HALF, TUNE } from './constants';
 import { CHARGED_SHOTS, ITEMS, Item, SWORD_PARTS, TIRES, WEAPONS, Weapon } from './items';
 import { steeringTire } from './movement';
 import { takes } from './pickups';
 import { collapseTick, ringOf } from './shrink';
 import { frameDraw } from './random';
-import { DIRS, dirDelta, dirOf, wrapDir } from './tables';
+import { DIRS, DIR_X, DIR_Y, dirDelta, dirOf, wrapDir } from './tables';
 import { IDLE_INPUT, Tile, type TankInput, type TankState, type TanksConst, type TanksState } from './types';
 import { cellAt, clearShot, crossesWater, isBelt, isBlock, isGround, owns, stallOffer, wallBetween } from './world';
 
@@ -40,14 +40,11 @@ export const CPU_LEVEL_MAX = LEVELS.length - 1;
 
 /** Ranged weapons in the order a CPU prefers them, with the distance each is good for. */
 const RANGED: readonly (readonly [number, number, number])[] = [
-	[Weapon.cluster, 2, 8],
 	[Weapon.burst, 1, 7],
 	[Weapon.shotgun, 0, 4],
 	[Weapon.flame, 0, 4.4],
-	[Weapon.triple, 1, 6],
 	[Weapon.beam, 1, 6],
 	[Weapon.ricochet, 1, 8],
-	[Weapon.twin, 1, 8],
 	[Weapon.cannon, 0, 99],
 ];
 /** The tools a tank swings by itself up against an enemy: a CPU owning one closes in to use it. */
@@ -61,6 +58,28 @@ const SPECIAL_RANGE: Record<number, readonly [number, number]> = {
 	[Weapon.gatling]: [0, 5],
 	[Weapon.nuke]: [4.5, 9],
 };
+
+/**
+ * What the difficulty takes off how well a CPU plays: headings of extra aim error, and the chance
+ * of a blunder in each `BLUNDER_FRAMES` stretch. Nothing on Hard, or with no difficulty (versus).
+ */
+function slack(c: TanksConst): { aim: number; blunder: number } {
+	const d = c.config.difficulty;
+	if (d === 'easy') return { aim: TUNE.EASY_AIM_SLOP, blunder: TUNE.EASY_BLUNDER };
+	if (d === 'normal') return { aim: TUNE.NORMAL_AIM_SLOP, blunder: TUNE.NORMAL_BLUNDER };
+	return { aim: 0, blunder: 0 };
+}
+
+/**
+ * A blunder: for a stretch of `BLUNDER_FRAMES` the CPU loses the plot — wanders off the way this
+ * returns, and neither fires nor dodges. −1 while it has its wits about it.
+ */
+function blunder(s: TanksState, c: TanksConst, i: number): number {
+	const chance = slack(c).blunder;
+	if (chance <= 0) return -1;
+	const stretch = Math.floor(s.tick / Math.max(1, TUNE.BLUNDER_FRAMES));
+	return frameDraw(c.seed, stretch, `cpu:${i}`, 'blunder', (r) => (r.chance(chance) ? r.int(0, DIRS - 1) : -1));
+}
 
 const CLOSED = 1e9;
 /** How far round a turret a CPU treats as under fire. **tuning** */
@@ -102,7 +121,7 @@ function cellCost(s: TanksState, t: TankState, cell: number): number {
 	if (tile === Tile.stall) return stallOffer(s, t, cell) > 0 ? 3 : CLOSED;
 	if (tile === Tile.tree) return has(t, Weapon.axe) ? 2 : has(t, Weapon.flame) ? 3 : 6;
 	if (tile === Tile.brick) return has(t, Weapon.hammer) ? 2 : has(t, Weapon.drillAxe) ? 4 : 8;
-	if (tile === Tile.rock) return has(t, Weapon.drillAxe) || has(t, Weapon.claw) ? 4 : CLOSED;
+	if (tile === Tile.rock) return has(t, Weapon.drillAxe) ? 4 : CLOSED;
 	if (tile === Tile.water) return crossesWater(t) || ownsSkirt(t) ? 1.5 : CLOSED;
 	if (tile === Tile.mud) return 1 / tire.mud + 0.5;
 	if (tile === Tile.zap) return 3;
@@ -181,6 +200,7 @@ function itemValue(s: TanksState, c: TanksConst, i: number, cell: number): numbe
 	const item = shop ? Math.max(0, stallOffer(s, t, cell)) : isGround(tile) ? s.item[cell]! : 0;
 	if (item === Item.none || !takes(c, i, item)) return 0;
 	const def = ITEMS[item]!;
+	if (item === Item.crown) return 30;
 	if (def.money) return 1 + Math.min(12, def.money / 3);
 	if (def.weapon !== undefined || def.tire !== undefined) return owns(t, item) ? 0 : 9;
 	if (item === Item.heart) return t.hp < t.maxHp * 0.6 ? 14 : 0;
@@ -235,7 +255,8 @@ function plan(s: TanksState, c: TanksConst, i: number, lv: Level): void {
 	while (step >= 0 && step !== start && prev[step] !== start) step = prev[step]!;
 	ai.step = step === start ? -1 : step;
 	ai.dig = ai.step >= 0 && isBlock(s.tile[ai.step]!) ? ai.step : -1;
-	ai.err = frameDraw(c.seed, s.tick, `cpu:${i}`, 'aim', (r) => r.int(-lv.err, lv.err));
+	const err = lv.err + slack(c).aim;
+	ai.err = frameDraw(c.seed, s.tick, `cpu:${i}`, 'aim', (r) => r.int(-err, err));
 	ai.strafe = frameDraw(c.seed, Math.floor(s.tick / 50), `cpu:${i}`, 'strafe', (r) => (r.chance() ? 1 : -1));
 }
 
@@ -271,7 +292,6 @@ function armAgainstTank(t: TankState, d: number): void {
 /** A weapon for the block in the way. An owned tool that breaks it is swung by itself, whatever is held. */
 function armAgainstBlock(t: TankState, tile: number): void {
 	if (tile === Tile.tree && !has(t, Weapon.axe) && pick(t, Weapon.flame)) return;
-	if (tile === Tile.rock && !has(t, Weapon.drillAxe) && pick(t, Weapon.claw)) return;
 	t.weapon = Weapon.cannon;
 }
 
@@ -306,7 +326,7 @@ export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 	}
 
 	const inp: TankInput = { ...IDLE_INPUT };
-	// The claw acts on a press, not a hold, so the trigger is tapped every other frame.
+	// A thrown rock and a charge go on a press, not a hold, so the trigger is tapped every other frame.
 	const tap = (s.tick & 1) === 0;
 	const stepX = ai.step >= 0 ? (ai.step % c.w) + 0.5 : t.x;
 	const stepY = ai.step >= 0 ? Math.floor(ai.step / c.w) + 0.5 : t.y;
@@ -320,12 +340,11 @@ export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 		if (d < lv.range && clearShot(s, c, t.x, t.y, e.x, e.y)) {
 			engaged = true;
 			if (!t.carrying) armAgainstTank(t, d);
-			const kind = WEAPONS[t.weapon]!.kind;
-			const melee = d < 1.6 && MELEE.some((w) => has(t, w));
+			const melee = d < TUNE.MELEE_REACH + TUNE.MELEE_RADIUS && MELEE.some((w) => has(t, w));
 			inp.aim = wrapDir(dirOf(dx, dy) + ai.err);
 			const willing =
 				frameDraw(c.seed, Math.floor(s.tick / 20), `cpu:${i}`, 'trigger', (r) => r.next()) < lv.trigger;
-			inp.fire = willing && affordable(t) && (t.carrying || kind === 'claw' ? tap : true);
+			inp.fire = willing && affordable(t) && (t.carrying ? tap : true);
 			const reach = SPECIAL_RANGE[t.special];
 			inp.special = willing && reach !== undefined && d >= reach[0] && d <= reach[1];
 			if (melee || TIRES[t.tire]!.ram > 0) steer(inp, dx, dy);
@@ -337,7 +356,7 @@ export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 				if (t.vx === 0 && t.vy === 0 && t.stun === 0 && facing(t, inp)) ai.strafe = -ai.strafe;
 			}
 			const charge = TIRES[t.tire]!.dash === 'charge';
-			if (charge && d < 3 && Math.abs(dirDelta(t.body, dirOf(dx, dy))) < 8) inp.dash = tap;
+			if (charge && d < TUNE.CHARGE_CELLS * 0.8 && Math.abs(dirDelta(t.body, dirOf(dx, dy))) < 8) inp.dash = tap;
 		}
 	}
 
@@ -350,14 +369,24 @@ export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 		} else if (ai.dig >= 0 && isBlock(s.tile[ai.dig]!)) {
 			armAgainstBlock(t, s.tile[ai.dig]!);
 			inp.aim = dirOf(stepX - t.x, stepY - t.y);
-			inp.fire = affordable(t) && (WEAPONS[t.weapon]!.kind === 'claw' ? tap : true);
+			inp.fire = affordable(t);
 		}
 	}
 
 	// An upgraded cannon fires the charged shell on the release: let go once it is full.
-	if (inp.fire && t.weapon === Weapon.cannon && t.cannonLv > 0 && t.charge >= CHARGED_SHOTS[t.cannonLv - 1]!.frames)
+	if (
+		inp.fire &&
+		t.weapon === Weapon.cannon &&
+		t.charger &&
+		t.charge >= CHARGED_SHOTS[CHARGED_SHOTS.length - 1]!.frames
+	)
 		inp.fire = false;
-	dodge(s, c, i, lv, inp);
+	const lost = blunder(s, c, i);
+	if (lost >= 0) {
+		inp.fire = inp.special = inp.dash = false;
+		inp.aim = -1;
+		steer(inp, DIR_X[lost]!, DIR_Y[lost]!);
+	} else dodge(s, c, i, lv, inp);
 	// Getting off ground that is about to collapse comes before the fight and before a dodge —
 	// the whole hull, not only its middle: recoil shoves a tank that hangs over the edge back in.
 	// It is also never left for ground that is.

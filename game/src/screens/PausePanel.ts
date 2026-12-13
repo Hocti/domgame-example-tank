@@ -57,9 +57,9 @@ export class PausePanel extends AnimPanel {
 	};
 
 	/** A weapon or tyre by the line the armory shows for it. */
-	private gearLabel = (def: { emoji: string; name: string }): string => `${def.emoji} ${t(def.name)}`;
+	private gearLabel = (def: { name: string }): string => t(def.name);
 
-	private pick(name: 'weapon' | 'special' | 'tire', list: readonly { emoji: string; name: string }[]): void {
+	private pick(name: 'weapon' | 'special' | 'tire', list: readonly { name: string }[]): void {
 		const value = (this.querySelector(`app-select[name=armory-${name}]`) as unknown as { value: string }).value;
 		const k = list.findIndex((def) => this.gearLabel(def) === value);
 		if (k >= 0 && this.game.armoryChoice) this.game.armoryChoice[name] = k;
@@ -135,6 +135,12 @@ export class PausePanel extends AnimPanel {
 				>${t('Resume')}</app-btn
 			>
 			${this.game.armorySeat >= 0 ? this.armory() : ''}
+			<app-btn
+				name="controls"
+				help=${t2('Keys and buttons, auto-aim, the touch controls and the camera.')}
+				@callback=${() => nav.openControls()}
+				>${t('Controls')}</app-btn
+			>
 			<app-btn name="howto" help=${t2('Controls, terrain, tools and items.')} @callback=${this.howTo}
 				>${t('How to play')}</app-btn
 			>

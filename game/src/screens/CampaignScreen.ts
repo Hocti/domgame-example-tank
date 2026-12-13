@@ -4,12 +4,13 @@ import { register, html } from 'domgameui';
 import { L1R1, NO, type Input } from 'controlwrap';
 import { sfx } from '../audio/sfx';
 import { t, t2 } from '../i18n';
+import { icon } from '../icons';
 import { nav } from '../app';
 import { STAGES, getRecipe } from '../game/maps';
 import { campaignConfig, levelConfig } from '../game/matchSetup';
 import { myLevels } from '../store/levels';
 import { settings } from '../store/settings';
-import { stageCoins } from './labels';
+import { stageCoins, stageStart } from '../store/campaign';
 import { AnimScreen } from './transitions';
 import '../components';
 
@@ -57,15 +58,28 @@ export class CampaignScreen extends AnimScreen {
 				name=${`stage-${i}`}
 				?lock=${i > cleared}
 				lockhelp=${t2('Beat the stage before it first.')}
-				help=${t2('Destroy every enemy tank inside two minutes. The coins you finish with go with you to the next stage.')}
-				@callback=${() => nav.toGame(campaignConfig(i, stageCoins(i)), { kind: 'campaign' })}
+				help=${
+					(stage.bosses ?? 0) > 1
+						? t2('Three bosses at once, one from each corner. Do not let them pin you down between them.')
+						: stage.bosses
+							? t2(
+									'The boss, alone: three cells across and slow to turn. Its plating shrugs off most of a hit — get behind it.'
+								)
+							: t2(
+									'Destroy every enemy tank inside two minutes. The coins you finish with go with you to the next stage.'
+								)
+				}
+				@callback=${() =>
+					nav.toGame(campaignConfig(i, stageStart(i), settings.get().difficulty), { kind: 'campaign' })}
 			>
 				<span class="flex w-[38rem] items-center justify-between gap-6">
 					<span>${t('Stage {{n}}', { n: i + 1 })}</span>
 					<span class="flex-1 text-left opacity-80">${t(map.name)} · ${map.w}×${map.h}</span>
-					<span>🤖×${stage.foes.length}</span>
-					<span class="w-16 text-right">${stageCoins(i) ? `🪙${stageCoins(i)}` : ''}</span>
-					<span class="w-8">${i < cleared ? '✅' : i > cleared ? '🔒' : ''}</span>
+					<span
+						>${stage.bosses ? html`${icon('ui-boss')}×${stage.bosses}` : html`${icon('ui-enemy')}×${stage.foes.length}`}</span
+					>
+					<span class="w-16 text-right">${stageCoins(i) ? html`${icon('i-coin')}${stageCoins(i)}` : ''}</span>
+					<span class="w-8">${i < cleared ? icon('ui-check') : i > cleared ? icon('ui-lock') : ''}</span>
 				</span>
 			</app-btn>`;
 		});
@@ -78,12 +92,12 @@ export class CampaignScreen extends AnimScreen {
 					html`<app-btn
 						name=${`level-${i}`}
 						help=${t2('Play this level against its own enemies.')}
-						@callback=${() => nav.toGame(levelConfig(level), { kind: 'levels' })}
+						@callback=${() => nav.toGame(levelConfig(level, settings.get().difficulty), { kind: 'levels' })}
 					>
 						<span class="flex w-[38rem] items-center justify-between gap-6">
 							<span class="flex-1 truncate text-left">${level.name}</span>
 							<span class="opacity-80">${level.w}×${level.h}</span>
-							<span>🤖×${level.foes.length}</span>
+							<span>${icon('ui-enemy')}×${level.foes.length}</span>
 						</span>
 					</app-btn>`
 			)}
@@ -94,7 +108,7 @@ export class CampaignScreen extends AnimScreen {
 	}
 
 	render() {
-		const compact = this.tab === 1 && myLevels().length > 7;
+		const compact = this.tab === 0 ? STAGES.length > 7 : myLevels().length > 6;
 		return html`<div class="absolute inset-0 flex flex-col items-center justify-center gap-4 pb-20">
 			<h2 class="text-[2.4rem] font-black">${t('Stage select')}</h2>
 			<app-list class="block w-[44rem] ${compact ? 'text-[1rem]' : 'text-[1.3rem]'}">

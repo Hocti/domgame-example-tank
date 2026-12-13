@@ -5,10 +5,11 @@ import { AlertPanel, register, html } from 'domgameui';
 import { NO, type Input } from 'controlwrap';
 import { sfx } from '../audio/sfx';
 import { t, t2 } from '../i18n';
+import { icon } from '../icons';
 import { nav } from '../app';
 import type { LevelDef } from '../game/levels';
 import { RECIPES, getRecipe } from '../game/maps';
-import { MAX_TANKS } from '../game/matchSetup';
+import { MAX_TANKS, SCORE_HPS, SCORE_TARGETS } from '../game/matchSetup';
 import { seatCss } from '../game/palette';
 import {
 	announceStart,
@@ -25,6 +26,7 @@ import {
 } from '../net/online';
 import { myLevels } from '../store/levels';
 import { CPU_NAMES } from './labels';
+import { MODES, MODE_HELP, SCORE_HP_HELP, SCORE_TARGET_HELP, modeLabel, percentLabel } from './versusRules';
 import { AnimScreen } from './transitions';
 import '../components';
 
@@ -34,7 +36,7 @@ const CPU_COUNTS = Array.from({ length: MAX_TANKS }, (_, n) => n);
 
 /** A drawn level in the map list. Numbered: two levels may share a name, and a selector's values must differ. */
 function levelLabel(level: LevelDef, k: number): string {
-	return `✏️ ${k + 1}. ${level.name.replaceAll(',', ' ')}`;
+	return `#${k + 1} ${level.name.replaceAll(',', ' ')}`;
 }
 
 function timeLabel(sec: number): string {
@@ -162,6 +164,14 @@ export class RoomScreen extends AnimScreen {
 	private onTime = (): void =>
 		this.write({ timeLimitSec: TIME_LIMITS.find((sec) => timeLabel(sec) === this.valueOf('time')) ?? 0 });
 
+	private onMode = (): void =>
+		this.write({ mode: MODES.find((mode) => modeLabel(mode) === this.valueOf('mode')) ?? 'last' });
+
+	private onScoreTarget = (): void => this.write({ scoreTarget: Number(this.valueOf('score-target')) || 10 });
+
+	private onScoreHp = (): void =>
+		this.write({ scoreHp: SCORE_HPS.find((n) => percentLabel(n) === this.valueOf('score-hp')) ?? 50 });
+
 	private onLives = (): void =>
 		this.write({ lives: LIVES.find((n) => livesLabel(n) === this.valueOf('lives')) ?? 1 });
 
@@ -199,14 +209,14 @@ export class RoomScreen extends AnimScreen {
 								${t('P{{n}}', { n: k + 1 })}
 							</div>
 							<div class="max-w-[11rem] truncate text-[1.2rem] font-bold">
-								${m.isHost ? '👑 ' : ''}${m.name}
+								${m.isHost ? html`${icon('i-crown')} ` : ''}${m.name}
 							</div>
 							${m.id === l.self?.id ? html`<div class="text-[0.9rem] text-white/60">${t('You')}</div>` : ''}`
 					);
 				if (k < members.length + cpus)
 					return slot(
 						k,
-						html`<div class="text-[2.4rem] leading-none">🤖</div>
+						html`<div class="text-[2.4rem] leading-none">${icon('ui-enemy')}</div>
 							<div class="text-[1.1rem] font-bold">${t(CPU_NAMES[setup.cpuLevel - 1] ?? '')}</div>`,
 						true
 					);
@@ -227,26 +237,53 @@ export class RoomScreen extends AnimScreen {
 				name="map"
 				options=${maps.join(',')}
 				value=${chosen}
-				help=${t2('The arena. A generated one is new every match; ✏️ is a level you drew.')}
+				help=${t2('The arena. A generated one is new every match; a numbered one is a level you drew.')}
 				@callback=${this.onMap}
 				>${t('Map')}</app-select
+			>
+			<app-select
+				name="mode"
+				options=${MODES.map(modeLabel).join(',')}
+				value=${modeLabel(setup.mode)}
+				help=${MODE_HELP}
+				@callback=${this.onMode}
+				>${t('Mode')}</app-select
 			>
 			<app-select
 				name="time"
 				options=${TIME_LIMITS.map(timeLabel).join(',')}
 				value=${timeLabel(setup.timeLimitSec)}
-				help=${t2('When time runs out, every tank starts losing HP.')}
+				help=${t2('Last tank standing: over the last 30 seconds the arena collapses ring by ring. Score match: when time runs out, the most points win.')}
 				@callback=${this.onTime}
 				>${t('Time limit')}</app-select
 			>
-			<app-select
-				name="lives"
-				options=${LIVES.map(livesLabel).join(',')}
-				value=${livesLabel(setup.lives)}
-				help=${t2('Tanks per player. A destroyed tank comes back at its corner — but every extra life means less HP.')}
-				@callback=${this.onLives}
-				>${t('Lives')}</app-select
-			>
+			${
+				setup.mode === 'score'
+					? html`<app-select
+								name="score-target"
+								options=${SCORE_TARGETS.join(',')}
+								value=${String(setup.scoreTarget)}
+								help=${SCORE_TARGET_HELP}
+								@callback=${this.onScoreTarget}
+								>${t('Points to win')}</app-select
+							>
+							<app-select
+								name="score-hp"
+								options=${SCORE_HPS.map(percentLabel).join(',')}
+								value=${percentLabel(setup.scoreHp)}
+								help=${SCORE_HP_HELP}
+								@callback=${this.onScoreHp}
+								>${t('HP and armour')}</app-select
+							>`
+					: html`<app-select
+							name="lives"
+							options=${LIVES.map(livesLabel).join(',')}
+							value=${livesLabel(setup.lives)}
+							help=${t2('Tanks per player. A destroyed tank comes back at its corner — but every extra life means less HP.')}
+							@callback=${this.onLives}
+							>${t('Lives')}</app-select
+						>`
+			}
 			<app-select
 				name="cpus"
 				options=${CPU_COUNTS.join(',')}
@@ -284,7 +321,19 @@ export class RoomScreen extends AnimScreen {
 				<div class="flex justify-between">
 					<span>${t('Time limit')}</span><b>${timeLabel(setup.timeLimitSec)}</b>
 				</div>
-				<div class="flex justify-between"><span>${t('Lives')}</span><b>${livesLabel(setup.lives)}</b></div>
+				<div class="flex justify-between"><span>${t('Mode')}</span><b>${modeLabel(setup.mode)}</b></div>
+				${
+					setup.mode === 'score'
+						? html`<div class="flex justify-between">
+									<span>${t('Points to win')}</span><b>${setup.scoreTarget}</b>
+								</div>
+								<div class="flex justify-between">
+									<span>${t('HP and armour')}</span><b>${percentLabel(setup.scoreHp)}</b>
+								</div>`
+						: html`<div class="flex justify-between">
+								<span>${t('Lives')}</span><b>${livesLabel(setup.lives)}</b>
+							</div>`
+				}
 			</div>
 			<p class="animate-pulse text-[1.3rem] font-bold text-white/70">${t('Waiting for the host to start…')}</p>
 			<app-list class="block w-[20rem] text-[1.3rem]">

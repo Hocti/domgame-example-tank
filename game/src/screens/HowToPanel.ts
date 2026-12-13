@@ -5,7 +5,8 @@ import { register, html, renderKeyText, glyphCtxForPlayer } from 'domgameui';
 import { L1R1, NO, type Input } from 'controlwrap';
 import { sfx } from '../audio/sfx';
 import { t, t2 } from '../i18n';
-import { ITEMS, Item, TIRES, WEAPONS } from '../game/items';
+import { icon } from '../icons';
+import { HIDDEN_WEAPONS, ITEMS, Item, TIRES, WEAPONS } from '../game/items';
 import { PANEL_STYLE } from './panelStyle';
 import { AnimPanel } from './transitions';
 import '../components';
@@ -26,6 +27,8 @@ const SUPPLIES = [
 	Item.power,
 	Item.haste,
 	Item.barrier,
+	Item.twinShot,
+	Item.tripleShot,
 ];
 
 type Cursorable = { cursorChild?: unknown; setCursor(child: Element, autoActive: boolean): void };
@@ -98,9 +101,11 @@ export class HowToPanel extends AnimPanel {
 		return [...lines, ...buttons];
 	}
 
-	private row(emoji: string, text: string) {
-		return html`<div class="flex items-baseline gap-2">
-			<span class="w-7 text-center">${emoji}</span><span>${text}</span>
+	/** One line of a page: a picture of `assets/icons/`, and what it is. */
+	private row(picture: string, text: string) {
+		return html`<div class="flex items-center gap-2">
+			<span class="w-[1.7em] shrink-0 text-center text-[1.35em] leading-none">${icon(picture)}</span
+			><span>${text}</span>
 		</div>`;
 	}
 
@@ -117,14 +122,14 @@ export class HowToPanel extends AnimPanel {
 						${this.controls().map((line) => html`<div>${renderKeyText(line, ctx)}</div>`)}
 					</div>
 					<p class="mt-4 text-white/70">
-						${t('Treads and their kin turn the hull to face the way you steer before they drive off; wheels go at once. With nothing aiming, the turret points the way the hull does — the bright wedge is its nose.')}
+						${t('Racing tyres and spiked treads turn the hull to face the way you steer before they drive off; wheels go at once. With nothing aiming, the turret points the way the hull does — the bright wedge is its nose.')}
 					</p>
 					<p class="mt-2 text-white/70">
 						${t('On a touch screen: drive with the left stick, aim and fire with the right, tap an icon to change weapon or tyres.')}
 					</p>`;
 			case 1:
 				return html`<div class="columns-2 gap-x-8">
-						${SUPPLIES.map((item) => html`<div class="break-inside-avoid">${this.row(ITEMS[item]!.emoji, `${t(ITEMS[item]!.name)} — ${t(ITEMS[item]!.help)}`)}</div>`)}
+						${SUPPLIES.map((item) => html`<div class="break-inside-avoid">${this.row(ITEMS[item]!.icon, `${t(ITEMS[item]!.name)} — ${t(ITEMS[item]!.help)}`)}</div>`)}
 					</div>
 					<p class="mt-3 text-white/70">
 						${t('Armour takes every hit before HP does, and grows back once you stay out of fire for a moment. A tank is destroyed when its HP is gone.')}
@@ -138,59 +143,74 @@ export class HowToPanel extends AnimPanel {
 			case 2:
 				return html`<div class="columns-2 gap-x-8">
 					${[
-						this.row('🌳', t('Tree — four cannon shells, or one swing of the axe.')),
-						this.row('🧱', t('Brick wall — four cannon shells, or one swing of the hammer.')),
-						this.row('🪨', t('Rock — shells bounce off. Drill through it, or lift it with the claw.')),
+						this.row('o-tree', t('Tree — four cannon shells, or one swing of the axe.')),
+						this.row('o-brick', t('Brick wall — four cannon shells, or one swing of the hammer.')),
+						this.row('o-rock', t('Rock — shells bounce off. Drill through it.')),
 						this.row(
-							'🪓',
+							'w-axe',
 							t(
 								'Fire at a block from up close with the right tool in the boot, and the axe, hammer or drill axe swings by itself. Your weapon stays in hand.'
 							)
 						),
-						this.row('▬', t('Black wall — on the line between two cells. Nothing breaks it.')),
+						this.row('o-wall', t('Black wall — on the line between two cells. Nothing breaks it.')),
 						this.row(
-							'🏪',
+							'o-shop',
 							t('Shop — the door opens only if you can pay the price on the sign. Walking in is buying.')
 						),
-						this.row('🗼', t('Turret — shoots at every tank, yours included. Destroy it for a reward.')),
 						this.row(
-							'⚡',
+							'o-turret',
+							t('Turret — shoots at every tank, yours included. Destroy it for a reward.')
+						),
+						this.row(
+							'o-zap',
 							t('Electric strip — every few seconds it flickers, then hurts whoever is on it.')
 						),
 						this.row(
-							'🟫',
+							'o-mud',
 							t(
-								'Mud — slows a tank to 40% of its speed; treads keep 80%. The best loot hides in the middle.'
+								'Mud — slows a tank to 40% of its speed; the hover skirt glides over it. The best loot hides in the middle.'
 							)
 						),
 						this.row(
-							'🌊',
+							'o-water',
 							t(
 								'Water — only the hover skirt crosses it, and it goes on by itself when you drive in. Shots fly over.'
 							)
 						),
-						this.row('🧊', t('Ice — no grip: a tank on it cannot stop.')),
-						this.row('🌋', t('Lava — stay too long and the tank catches fire. Water puts it out.')),
-						this.row('⏩', t('Conveyor — carries a tank the way the arrows point.')),
+						this.row('o-ice', t('Ice — no grip: a tank on it cannot stop.')),
+						this.row('o-lava', t('Lava — stay too long and the tank catches fire. Water puts it out.')),
+						this.row('o-belt', t('Conveyor — carries a tank the way the arrows point.')),
 						this.row(
-							'🚃',
+							'o-cart',
 							t(
-								'Rails — pay the fare at a station to ride to the other end. The cart runs over any tank on the track.'
+								'Rails — pay the fare at a station to ride to the other end. Nothing can hurt you on the cart, and it runs over any tank on the track.'
 							)
 						),
-						this.row('🌀', t('Teleporter — drive in, come out at its twin.')),
-						this.row('🚙', t('Tanks are no wall to each other: drive through, but slowly.')),
+						this.row('o-teleport', t('Teleporter — drive in, come out at its twin.')),
+						this.row('o-tank', t('Tanks are no wall to each other: drive through, but slowly.')),
 						this.row(
-							'⏱️',
+							'ui-clock',
 							t(
 								'Time limit — a stage lasts two minutes. In the last 30 seconds the arena blows up ring by ring from the outside; a tank on a ring that goes is destroyed.'
+							)
+						),
+						this.row(
+							'ui-boss',
+							t(
+								'The boss — the last two stages: one, then three at once. Three cells across and slow to turn; its plating shrugs off most of a hit, so shoot the glowing core at its back. Everything it does shows on the ground first: get out of the red.'
+							)
+						),
+						this.row(
+							'i-crown',
+							t(
+								'Score match (versus) — nobody is out: a destroyed tank is back in three seconds. A kill is one point, and whoever leads wears the crown; destroy them and it falls — pick it up for two more. Power-ups keep appearing; there is no money.'
 							)
 						),
 					].map((row) => html`<div class="break-inside-avoid">${row}</div>`)}
 				</div>`;
 			case 3:
 				return html`<div class="columns-2 gap-x-8 text-[0.85rem]">
-					${WEAPONS.map((w) => html`<div class="break-inside-avoid">${this.row(w.emoji, `${t(w.name)} — ${t(w.help)}`)}</div>`)}
+					${WEAPONS.filter((_, w) => !HIDDEN_WEAPONS.includes(w)).map((w) => html`<div class="break-inside-avoid">${this.row(w.icon, `${t(w.name)} — ${t(w.help)}`)}</div>`)}
 					<div class="break-inside-avoid text-white/70">
 						${t('A special weapon sits in its own slot, one at a time, and has its own button. It costs no energy; when its rounds are spent it is gone.')}
 					</div>
@@ -199,9 +219,9 @@ export class HowToPanel extends AnimPanel {
 					</div>
 				</div>`;
 			default:
-				return html`${TIRES.map((r) => this.row(r.emoji, `${t(r.name)} — ${t(r.help)}`))}
+				return html`${TIRES.map((r) => this.row(r.icon, `${t(r.name)} — ${t(r.help)}`))}
 					<p class="mt-3 text-white/70">
-						${t('Picking up tyres puts them on. Every tyre you have found stays in the boot: change between them at any time.')}
+						${t('Picking up tyres puts them on — unless you turn that off in Settings › Controls. Every tyre you have found stays in the boot: change between them at any time.')}
 					</p>`;
 		}
 	}
@@ -221,7 +241,7 @@ export class HowToPanel extends AnimPanel {
 							>`
 					)}
 				</app-hori>
-				<div class="h-[26rem] overflow-hidden px-1 pt-2">${this.renderPage()}</div>
+				<div class="h-[26rem] px-1 pt-2"><app-scroll>${this.renderPage()}</app-scroll></div>
 				<div class="flex justify-center">
 					<app-btn name="ok" class="block w-[14rem] text-[1.2rem]" @callback=${this.done}>${t('OK')}</app-btn>
 				</div>

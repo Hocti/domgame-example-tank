@@ -73,16 +73,16 @@ describe('the armory', () => {
 	it('hands out a weapon nobody owns when the match allows it', () => {
 		const game = startGame(open, [human(0), human(1)], { armory: true });
 		const t = game.fullState.tanks[0]!;
-		run(game, 1, { weaponPick: Weapon.cluster });
-		expect(t.weapons & (1 << Weapon.cluster)).not.toBe(0);
-		expect(t.weapon).toBe(Weapon.cluster);
+		run(game, 1, { weaponPick: Weapon.shotgun });
+		expect(t.weapons & (1 << Weapon.shotgun)).not.toBe(0);
+		expect(t.weapon).toBe(Weapon.shotgun);
 	});
 
 	it('hands out nothing in an ordinary match', () => {
 		const game = startGame(open, [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
-		run(game, 1, { weaponPick: Weapon.cluster, tirePick: Tire.treads });
-		expect(t.weapons & (1 << Weapon.cluster)).toBe(0);
+		run(game, 1, { weaponPick: Weapon.shotgun, tirePick: Tire.spiked });
+		expect(t.weapons & (1 << Weapon.shotgun)).toBe(0);
 		expect(t.tire).toBe(Tire.wheels);
 	});
 

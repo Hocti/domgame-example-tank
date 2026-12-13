@@ -1,9 +1,10 @@
 // The rules every other part of the simulation leans on: events, teams, damage to tanks and to
 // the grid, and blasts.
-import { TUNE } from './constants';
+import { BOSS_HIT_R, FRAGILE_R, TANK_HIT_R, TUNE } from './constants';
 import {
 	ITEMS,
 	Item,
+	SHOP_ONLY,
 	STARTING_SPECIAL,
 	SWORD_PARTS,
 	TIRES,
@@ -14,8 +15,17 @@ import {
 	weaponItem,
 } from './items';
 import { frameDraw } from './random';
-import { DIR_X, DIR_Y, dirOf } from './tables';
-import { Tile, type Ev, type EvKind, type TankState, type TanksConst, type TanksState } from './types';
+import { DIRS, DIR_X, DIR_Y, dirDelta, dirOf, wrapDir } from './tables';
+import {
+	BulletKind,
+	Tile,
+	type Bullet,
+	type Ev,
+	type EvKind,
+	type TankState,
+	type TanksConst,
+	type TanksState,
+} from './types';
 import { cellAt, cellCenter, crossesWall, isBlock, isGround } from './world';
 
 /** How far from a wreck its loot may land, in cells. */
@@ -33,18 +43,88 @@ export function ev(s: TanksState, k: EvKind, x = 0, y = 0, n = 0, x2 = 0, y2 = 0
 	s.events.push(e);
 }
 
+/**
+ * Points for a tank in a score match — and the crown to whoever now leads alone. Does nothing in
+ * any other match.
+ */
+export function addScore(s: TanksState, t: TankState, points: number): void {
+	if (!s.crown) return;
+	t.score += points;
+	crownTheLeader(s);
+}
+
+/**
+ * Who wears the crown: the tank with more points than every other. Level with others, it stays
+ * on the one who had it. While it lies on the ground nobody wears it.
+ */
+export function crownTheLeader(s: TanksState): void {
+	const crown = s.crown;
+	if (!crown || crown.cell >= 0) return;
+	const best = Math.max(...s.tanks.map((t) => t.score));
+	const leaders = s.tanks.flatMap((t, i) => (t.score === best && best > 0 ? [i] : []));
+	const next = leaders.length === 1 ? leaders[0]! : leaders.includes(crown.wearer) ? crown.wearer : -1;
+	if (next === crown.wearer) return;
+	crown.wearer = next;
+	const t = s.tanks[next];
+	if (t) ev(s, 'crown', t.x, t.y, next);
+}
+
+/** The crown comes off its destroyed wearer and lies near the wreck: points for whoever takes it. */
+function dropCrown(s: TanksState, c: TanksConst, j: number): void {
+	const crown = s.crown!;
+	const cells = groundNear(s, c, s.tanks[j]!).filter((cell) => s.tile[cell] !== Tile.water);
+	const cell = cells.find((k) => s.item[k] === Item.none) ?? cells[0];
+	// Nowhere to lie: it stays on its wearer.
+	if (cell === undefined) return;
+	crown.wearer = -1;
+	crown.cell = cell;
+	crown.left = ITEMS[Item.crown]!.frames;
+	s.item[cell] = Item.crown;
+	const [x, y] = cellCenter(c, cell);
+	ev(s, 'drop', x, y, Item.crown);
+}
+
+/** A tank picks the crown up off the ground: its points, and then the crown goes to whoever leads. */
+export function takeCrown(s: TanksState, t: TankState): void {
+	if (!s.crown) return;
+	s.crown.cell = -1;
+	addScore(s, t, ITEMS[Item.crown]!.amount);
+}
+
+/** The open ground a wreck's things may land on: within `DROP_REACH` of it and not behind a wall, nearest first. */
+function groundNear(s: TanksState, c: TanksConst, t: TankState): number[] {
+	return DROP_CELLS.map(([dx, dy]) => cellAt(c, t.x + dx, t.y + dy)).filter((cell) => {
+		if (cell < 0 || !isGround(s.tile[cell]!)) return false;
+		const [x, y] = cellCenter(c, cell);
+		return !crossesWall(c, t.x, t.y, x, y);
+	});
+}
+
 export function teamOf(c: TanksConst, i: number): number {
 	return i < 0 ? -1 : c.config.players[i]!.team;
 }
 
-/** The enemy of `team` (−1: of everybody) whose hit circle reaches (x, y), or −1. A tank in the air is out of reach. */
+export function isBoss(c: TanksConst, i: number): boolean {
+	return i >= 0 && c.config.players[i]!.boss === true;
+}
+
+/** How much farther out than an ordinary tank's the hit circle of tank `j` reaches: the boss's bulk. */
+export function bulk(c: TanksConst, j: number): number {
+	return isBoss(c, j) ? BOSS_HIT_R - TANK_HIT_R : 0;
+}
+
+/**
+ * The enemy of `team` (−1: of everybody) that (x, y) is within `r` of — `r` being the reach to an
+ * ordinary tank's middle; the boss is reached from farther out. −1 for none. A tank in the air is out of reach.
+ */
 export function enemyNear(s: TanksState, c: TanksConst, team: number, x: number, y: number, r: number): number {
 	for (let j = 0; j < s.tanks.length; j++) {
 		const o = s.tanks[j]!;
 		if (!o.alive || o.air > 0 || (team >= 0 && teamOf(c, j) === team)) continue;
 		const dx = o.x - x;
 		const dy = o.y - y;
-		if (dx * dx + dy * dy < r * r) return j;
+		const reach = r + bulk(c, j);
+		if (dx * dx + dy * dy < reach * reach) return j;
 	}
 	return -1;
 }
@@ -53,7 +133,8 @@ export function enemyNear(s: TanksState, c: TanksConst, team: number, x: number,
  * A hit on tank `j` by tank `by` (−1: by nobody). Armour takes it first, then HP. `quiet` damage
  * (burning, a live strip, a ram) neither flashes the tank nor raises a hit event. A loud hit of
  * at least `HIT_STOP_MIN` freezes the tank for `HIT_STOP_FRAMES`, after which it is knocked away
- * from `from` — where the blow came from; the attacker by default.
+ * from `from` — where the blow came from; the attacker by default. Nothing hurts a tank riding
+ * the cart. The boss is never frozen or knocked, and `from` decides how much of the hit it takes.
  */
 export function hurtTank(
 	s: TanksState,
@@ -65,10 +146,14 @@ export function hurtTank(
 	from?: readonly [number, number]
 ): void {
 	const t = s.tanks[j]!;
-	if (!t.alive || t.shield > 0) return;
+	if (!t.alive || t.shield > 0 || t.riding) return;
 	const attacker = s.tanks[by];
 	const dealt = attacker ? damageShare(attacker) : 1;
-	const hit = dmg * dealt * TIRES[t.tire]!.damageTaken;
+	const origin = from ?? (attacker ? ([attacker.x, attacker.y] as const) : undefined);
+	const boss = isBoss(c, j);
+	const behind = boss && fromBehind(t, origin);
+	const taken = boss ? (behind ? TUNE.BOSS_REAR_TAKEN : TUNE.BOSS_FRONT_TAKEN) : 1;
+	const hit = dmg * dealt * taken;
 	const soaked = Math.min(t.armor, hit);
 	t.armor -= soaked;
 	t.armorWait = TUNE.ARMOR_REGEN_WAIT;
@@ -77,9 +162,19 @@ export function hurtTank(
 	if (!quiet) {
 		t.hurt = 8;
 		ev(s, 'hit', t.x, t.y, j);
-		if (hit >= TUNE.HIT_STOP_MIN) hitStop(t, hit, from ?? (attacker ? [attacker.x, attacker.y] : undefined));
+		if (behind) ev(s, 'weak', origin![0], origin![1], j);
+		if (!boss && hit >= TUNE.HIT_STOP_MIN) hitStop(t, hit, origin);
 	}
 	if (t.hp <= 0) destroyTank(s, c, j, by);
+}
+
+/** Whether a blow from `from` lands on the boss's back: within `BOSS_REAR_ARC` headings of straight behind its hull. */
+function fromBehind(t: TankState, from: readonly [number, number] | undefined): boolean {
+	if (!from) return false;
+	const dx = from[0] - t.x;
+	const dy = from[1] - t.y;
+	if (dx === 0 && dy === 0) return false;
+	return Math.abs(dirDelta(wrapDir(t.body + DIRS / 2), dirOf(dx, dy))) <= TUNE.BOSS_REAR_ARC;
 }
 
 /** Freeze a hit tank, and load the knock it takes once the freeze is over (`TanksGame`'s `stepTank`). */
@@ -98,7 +193,8 @@ function hitStop(t: TankState, hit: number, from: readonly [number, number] | un
 /**
  * Tank `j` is destroyed, by tank `by` (−1: by nobody). Its wreck leaves a reward — an enemy's by
  * its grade — plus half the coins it carried and every piece of gear and every upgrade it had
- * picked up, on the ground for whoever gets there first.
+ * picked up, on the ground for whoever gets there first. In a score match it leaves no coins and
+ * is back before long; the kill is a point, and a crown it wore falls off first.
  */
 export function destroyTank(s: TanksState, c: TanksConst, j: number, by: number): void {
 	const t = s.tanks[j]!;
@@ -112,31 +208,41 @@ export function destroyTank(s: TanksState, c: TanksConst, j: number, by: number)
 	t.burn = 0;
 	t.air = 0;
 	if (c.config.players[j]!.sandbag) t.respawn = TUNE.RESPAWN_FRAMES;
+	else if (c.config.score) t.respawn = TUNE.SCORE_RESPAWN_FRAMES;
 	else if (t.lives > 0) {
 		t.lives--;
 		t.respawn = TUNE.RESPAWN_FRAMES;
 	}
 	ev(s, 'boom', t.x, t.y, j);
 	if (from && by !== j) from.kills++;
+	if (s.crown?.wearer === j) dropCrown(s, c, j);
+	if (from && by !== j) addScore(s, from, 1);
 	const loot = Math.floor(t.money / 2);
 	t.money -= loot;
 	const grade = c.config.players[j]!.grade;
-	const reward = grade ? TUNE[`FOE${Math.max(1, Math.min(3, grade)) as 1 | 2 | 3}_REWARD`] : TUNE.KILL_REWARD;
-	dropLoot(s, c, j, reward + loot);
+	const reward = isBoss(c, j)
+		? TUNE.BOSS_REWARD
+		: grade
+			? TUNE[`FOE${Math.max(1, Math.min(3, grade)) as 1 | 2 | 3}_REWARD`]
+			: TUNE.KILL_REWARD;
+	dropLoot(s, c, j, c.config.score ? 0 : reward + loot);
 }
 
-/** The items that hand back everything a tank picked up: weapons, the special weapon, tyres, upgrades. Not the rocket pod every tank starts with. */
+/**
+ * The items that hand back everything a tank picked up: weapons, the special weapon, tyres,
+ * upgrades. Not the rocket pod every tank starts with, nor what only a shop sells.
+ */
 function gearOf(t: TankState): number[] {
 	const items: number[] = [];
 	for (let w = 1; w < WEAPON_COUNT; w++) {
 		if (!(t.weapons & (1 << w))) continue;
 		if (w === Weapon.laserSword) items.push(...SWORD_PARTS.map(weaponItem));
-		else items.push(weaponItem(w));
+		else if (!SHOP_ONLY.includes(w)) items.push(weaponItem(w));
 	}
 	if (t.special >= 0 && t.special !== STARTING_SPECIAL) items.push(weaponItem(t.special));
 	for (let k = 1; k < TIRE_COUNT; k++) if (t.tires & (1 << k)) items.push(tireItem(k));
 	const upgrades: readonly (readonly [number, number])[] = [
-		[Item.cannonUp, t.cannonLv],
+		[Item.cannonUp, t.charger ? 1 : 0],
 		[Item.hpUp, t.hpLv],
 		[Item.mpUp, t.mpLv],
 		[Item.regenUp, t.regenLv],
@@ -179,11 +285,7 @@ function dropLoot(s: TanksState, c: TanksConst, j: number, value: number): void 
 		taken.add(cell);
 		ev(s, 'drop', x, y, item);
 	};
-	const reach = DROP_CELLS.map(([dx, dy]) => cellAt(c, t.x + dx, t.y + dy)).filter((cell) => {
-		if (cell < 0 || !isGround(s.tile[cell]!)) return false;
-		const [x, y] = cellCenter(c, cell);
-		return !crossesWall(c, t.x, t.y, x, y);
-	});
+	const reach = groundNear(s, c, t);
 	for (const cell of reach) {
 		const from = items.length ? items : gear;
 		if (!from.length) return;
@@ -226,13 +328,13 @@ export function hitTile(
 	s.hp[cell] = 0;
 	ev(s, 'break', x, y, tile);
 	const t = s.tanks[by];
-	if (tile === Tile.turret && t) t.money += TUNE.TURRET_REWARD;
+	if (tile === Tile.turret && t && !c.config.score) t.money += TUNE.TURRET_REWARD;
 	return true;
 }
 
 /**
  * Everything within `r` of (x, y): blocks and turrets take the blow, and so does every tank but
- * the owner's allies — the owner itself is never spared.
+ * the owner's allies — the owner itself is never spared, unless it is the boss.
  */
 export function blast(
 	s: TanksState,
@@ -256,12 +358,45 @@ export function blast(
 			if (isBlock(tile) || tile === Tile.turret) hitTile(s, c, cell, tileDmg, dmg, by);
 		}
 	}
+	shootDown(s, by, x, y, r, undefined, true);
 	for (let j = 0; j < s.tanks.length; j++) {
 		const t = s.tanks[j]!;
 		if (!t.alive || t.air > 0 || (j !== by && team >= 0 && teamOf(c, j) === team)) continue;
-		if ((t.x - x) ** 2 + (t.y - y) ** 2 < r * r) hurtTank(s, c, j, dmg, by, false, [x, y]);
+		if (j === by && isBoss(c, j)) continue;
+		if ((t.x - x) ** 2 + (t.y - y) ** 2 < (r + bulk(c, j)) ** 2) hurtTank(s, c, j, dmg, by, false, [x, y]);
 	}
 	ev(s, 'blast', x, y, Math.round(r * 10));
+}
+
+/** A bomb ticking on the ground, or a rocket or a homing missile in flight: a hit sets it off at once. */
+function isFragile(b: Bullet): boolean {
+	if (b.kind === BulletKind.bomb) return true;
+	return b.kind === BulletKind.shell && (b.weapon === Weapon.rockets || b.weapon === Weapon.missile) && b.owner >= 0;
+}
+
+/**
+ * An attack by tank `by` (−1: a turret) reaching (x, y), `r` round: every bomb, rocket and missile
+ * of another tank there goes off on its next step — and with `own`, the attacker's own bombs too:
+ * a blast sets off the bombs beside it. `shot` is the bullet doing it. True when it hit any.
+ */
+export function shootDown(
+	s: TanksState,
+	by: number,
+	x: number,
+	y: number,
+	r = FRAGILE_R,
+	shot?: Bullet,
+	own = false
+): boolean {
+	let any = false;
+	for (const b of s.bullets) {
+		if (b === shot || !isFragile(b) || b.life <= 1) continue;
+		if (b.owner === by && !(own && b.kind === BulletKind.bomb)) continue;
+		if ((b.x - x) ** 2 + (b.y - y) ** 2 >= r * r) continue;
+		b.life = 1;
+		any = true;
+	}
+	return any;
 }
 
 /** Pay for a shot from energy. False, and nothing paid, when there is not enough. */

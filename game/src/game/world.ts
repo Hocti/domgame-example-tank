@@ -83,9 +83,10 @@ export function owns(t: TankState, item: number): boolean {
 	return false;
 }
 
-export function tankOverlapsCell(t: TankState, c: TanksConst, cell: number): boolean {
+/** Whether a hull of half-size `half` — an ordinary tank's, unless told — reaches into `cell`. */
+export function tankOverlapsCell(t: TankState, c: TanksConst, cell: number, half = TANK_HALF): boolean {
 	const [cx, cy] = cellCenter(c, cell);
-	return Math.abs(t.x - cx) < 0.5 + TANK_HALF && Math.abs(t.y - cy) < 0.5 + TANK_HALF;
+	return Math.abs(t.x - cx) < 0.5 + half && Math.abs(t.y - cy) < 0.5 + half;
 }
 
 /** The wall between two cells that share an edge, if there is one. */
@@ -162,7 +163,7 @@ export function clearShot(s: TanksState, c: TanksConst, x0: number, y0: number, 
 export function upgradeLevel(t: TankState, item: number): number | undefined {
 	switch (item) {
 		case Item.cannonUp:
-			return t.cannonLv;
+			return t.charger ? 1 : 0;
 		case Item.hpUp:
 			return t.hpLv;
 		case Item.mpUp:

@@ -16,6 +16,7 @@ import { aimHeading, stickAxes } from '../game/inputAdapter';
 import { NO_SPECIAL, TIRES, TIRE_COUNT, WEAPONS, WEAPON_COUNT, Weapon, isHeld } from '../game/items';
 import { IDLE_INPUT, type TankInput, type TankState } from '../game/types';
 import { isTouchDevice } from 'platform_env';
+import { iconElement, iconUrl } from '../icons';
 import { settings, TOUCH_PARTS, type TouchPart, type TouchSpot } from '../store/settings';
 
 /** Whether this machine plays with the on-screen controls. */
@@ -50,6 +51,13 @@ function el(tag: string, css: string, text = ''): HTMLElement {
 	return e;
 }
 
+/** An icon that sits over a button's gauge. */
+function pictured(icon: string, size: string): HTMLImageElement {
+	const img = iconElement(icon, size);
+	img.style.position = 'relative';
+	return img;
+}
+
 export class TouchControls extends HTMLElement {
 	static readonly tag = 'app-touch';
 
@@ -66,7 +74,7 @@ export class TouchControls extends HTMLElement {
 	private specialGauge?: Gauge;
 	private dashGauge?: Gauge;
 	private shownKit = '';
-	private specialIcon = el('span', 'position:relative;font-size:1.9em;line-height:1', NO_SPECIAL);
+	private specialIcon = pictured(NO_SPECIAL, '1.9em');
 	private specialRounds = el(
 		'span',
 		'position:absolute;right:.2em;bottom:.1em;font-size:1em;font-weight:900;color:#ffd43b'
@@ -86,8 +94,8 @@ export class TouchControls extends HTMLElement {
 		const { size, opacity } = settings.get().touch;
 		this.style.cssText = `position:absolute;inset:0;pointer-events:none;touch-action:none;user-select:none;-webkit-user-select:none;font-size:${size / 100}rem;opacity:${opacity / 100}`;
 		this.replaceChildren();
-		this.parts.move = this.buildStick(this.move, '🕹️');
-		this.parts.aim = this.buildStick(this.aim, '🎯');
+		this.parts.move = this.buildStick(this.move, 'ui-stick');
+		this.parts.aim = this.buildStick(this.aim, 'ui-aim');
 		this.buildButtons();
 		for (const part of TOUCH_PARTS) {
 			this.place(part);
@@ -198,11 +206,11 @@ export class TouchControls extends HTMLElement {
 		this.meter(this.fireGauge, t.cooldown);
 		this.meter(this.specialGauge, t.specialCd);
 		this.meter(this.dashGauge, t.dashCd);
-		const kit = `${t.weapons}|${t.weapon}|${t.tires}|${t.tire}|${t.alive}|${t.cannonLv}|${t.special}|${Math.ceil(t.rounds)}`;
+		const kit = `${t.weapons}|${t.weapon}|${t.tires}|${t.tire}|${t.alive}|${t.charger}|${t.special}|${Math.ceil(t.rounds)}`;
 		if (kit === this.shownKit) return;
 		this.shownKit = kit;
 		this.buildKit(t);
-		this.specialIcon.textContent = t.special >= 0 ? WEAPONS[t.special]!.emoji : NO_SPECIAL;
+		this.specialIcon.src = iconUrl(t.special >= 0 ? WEAPONS[t.special]!.icon : NO_SPECIAL);
 		this.specialIcon.style.opacity = t.special >= 0 ? '1' : '.35';
 		this.specialRounds.textContent = t.special >= 0 ? String(Math.ceil(t.rounds)) : '';
 	}
@@ -252,7 +260,7 @@ export class TouchControls extends HTMLElement {
 			'div',
 			'width:4.8em;height:4.8em;border-radius:50%;background:rgba(255,255,255,.55);display:grid;place-items:center'
 		);
-		nub.appendChild(el('span', 'font-size:2em;line-height:1;color:#10141c', icon));
+		nub.appendChild(iconElement(icon, '2.6em'));
 		base.appendChild(nub);
 		zone.appendChild(base);
 		let held = -1;
@@ -298,9 +306,9 @@ export class TouchControls extends HTMLElement {
 		const special = this.holdButton('special', (on) => (this.special = on));
 		special.append(this.specialIcon, this.specialRounds);
 		const dash = this.holdButton('dash', (on) => (this.dashing = on));
-		dash.appendChild(el('span', 'position:relative;font-size:1.9em;line-height:1', '⚡'));
+		dash.appendChild(pictured('ui-dash', '1.9em'));
 		const fire = this.holdButton('fire', (on) => (this.firing = on));
-		fire.appendChild(el('span', 'position:relative;font-size:2.6em;line-height:1', '💥'));
+		fire.appendChild(pictured('fx-boom', '2.6em'));
 		this.specialGauge = this.gauge(special);
 		this.dashGauge = this.gauge(dash);
 		this.fireGauge = this.gauge(fire);
@@ -340,7 +348,7 @@ export class TouchControls extends HTMLElement {
 			count: number,
 			owned: number,
 			current: number,
-			emoji: (k: number) => string,
+			icon: (k: number) => string,
 			pick: (k: number) => void,
 			ring: string,
 			badge: (k: number) => string = () => ''
@@ -354,7 +362,7 @@ export class TouchControls extends HTMLElement {
 					'position:relative;width:3.6em;height:3.6em;border-radius:.8em;display:grid;place-items:center;' +
 						`background:${on ? ring + '55' : 'rgba(0,0,0,.45)'};border:.2em solid ${on ? ring : 'rgba(255,255,255,.25)'}`
 				);
-				b.appendChild(el('span', 'font-size:1.9em;line-height:1', emoji(k)));
+				b.appendChild(iconElement(icon(k), '2.2em'));
 				const tag = badge(k);
 				if (tag)
 					b.appendChild(
@@ -377,7 +385,7 @@ export class TouchControls extends HTMLElement {
 				TIRE_COUNT,
 				t.tires,
 				t.tire,
-				(k) => TIRES[k]!.emoji,
+				(k) => TIRES[k]!.icon,
 				(k) => (this.tirePick = k),
 				'#74c0fc'
 			),
@@ -385,10 +393,10 @@ export class TouchControls extends HTMLElement {
 				WEAPON_COUNT,
 				heldOf(t.weapons),
 				t.weapon,
-				(k) => WEAPONS[k]!.emoji,
+				(k) => WEAPONS[k]!.icon,
 				(k) => (this.weaponPick = k),
 				'#ffd43b',
-				(k) => (k === Weapon.cannon ? '★'.repeat(t.cannonLv) : '')
+				(k) => (k === Weapon.cannon && t.charger ? '★' : '')
 			)
 		);
 	}

@@ -82,13 +82,38 @@ describe('every control is reachable on a pad', () => {
 		await lobby.createRoom({
 			name: 'den',
 			maxMembers: MAX_TANKS,
-			data: encodeSetup({ mapId: 'river', levelName: '', timeLimitSec: 180, lives: 1, cpus: 2, cpuLevel: 2 }),
+			data: encodeSetup({
+				mapId: 'river',
+				levelName: '',
+				timeLimitSec: 180,
+				lives: 1,
+				cpus: 2,
+				cpuLevel: 2,
+				mode: 'last',
+				scoreTarget: 10,
+				scoreHp: 50,
+			}),
 		});
-		await expectNoIslands(await show('main', 'app-room'), 7);
+		await expectNoIslands(await show('main', 'app-room'), 8);
+		// A score match has two settings of its own where the other mode has its lives.
+		await lobby.setRoomData(
+			encodeSetup({
+				mapId: 'river',
+				levelName: '',
+				timeLimitSec: 180,
+				lives: 1,
+				cpus: 2,
+				cpuLevel: 2,
+				mode: 'score',
+				scoreTarget: 10,
+				scoreHp: 50,
+			})
+		);
+		await expectNoIslands(await show('main', 'app-room'), 9);
 	});
 
 	it('stage select: the campaign, locked stages included, and the drawn levels', async () => {
-		await expectNoIslands(await show('main', 'app-campaign'), 10);
+		await expectNoIslands(await show('main', 'app-campaign'), 12);
 		newLevel();
 		await expectNoIslands(await show('main', 'app-campaign', { tab: 1 }), 5);
 	});
@@ -105,22 +130,25 @@ describe('every control is reachable on a pad', () => {
 			const config = levelConfig({ ...blankLevel('p', 'p'), options: { armory } });
 			return { config, game: new TanksGame(config), pauseInfo: null, armorySeat: armory ? 0 : -1 };
 		};
-		await expectNoIslands(await show('panel', 'app-pause', { game: paused(false) }), 4);
-		await expectNoIslands(await show('panel', 'app-pause', { game: paused(true) }), 7);
+		await expectNoIslands(await show('panel', 'app-pause', { game: paused(false) }), 5);
+		await expectNoIslands(await show('panel', 'app-pause', { game: paused(true) }), 8);
 	});
 
 	it('versus setup', async () => {
-		await expectNoIslands(await show('main', 'app-versus'), 7);
-		newLevel();
 		await expectNoIslands(await show('main', 'app-versus'), 8);
+		newLevel();
+		await expectNoIslands(await show('main', 'app-versus'), 9);
+		settings.set({ versus: { mode: 'score' } });
+		await expectNoIslands(await show('main', 'app-versus'), 10);
+		settings.set({ versus: { mode: 'last' } });
 	});
 
 	it('settings', async () => {
-		await expectNoIslands(await show('panel', 'app-settings'), 4);
+		await expectNoIslands(await show('panel', 'app-settings'), 6);
 	});
 
 	it('controls', async () => {
-		await expectNoIslands(await show('panel', 'app-controls'), 6);
+		await expectNoIslands(await show('panel', 'app-controls'), 7);
 	});
 
 	it('touch layout: the control, its size and place, reset and done', async () => {
@@ -138,10 +166,10 @@ describe('every control is reachable on a pad', () => {
 	});
 
 	it('pause menu, alone and in a networked match', async () => {
-		await expectNoIslands(await show('panel', 'app-pause', { game: {} }), 4);
+		await expectNoIslands(await show('panel', 'app-pause', { game: {} }), 5);
 		await UIMaster.instance.closeAllPanel();
 		const online = { session: {}, pauseInfo: { by: 'bob', mayResume: false } };
-		await expectNoIslands(await show('panel', 'app-pause', { game: online }), 3);
+		await expectNoIslands(await show('panel', 'app-pause', { game: online }), 4);
 	});
 
 	it('result, after a campaign win and after a versus match', async () => {

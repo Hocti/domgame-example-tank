@@ -17,6 +17,7 @@ import { ControlWrap, ControllerId, PAUSE, UIInputMode, type InputGroup } from '
 import { sfx, type SfxName } from '../audio/sfx';
 import { hiddenNow } from '../clock';
 import { t } from '../i18n';
+import { icon } from '../icons';
 import { nav } from '../app';
 import { FPS, TUNE } from '../game/constants';
 import { adaptInputs, aimHeading, mouseSeat, padInUse, seatControllers, type MouseAim } from '../game/inputAdapter';
@@ -96,6 +97,10 @@ const SOUNDS: Partial<Record<Ev['k'], SfxName>> = {
 	charged: 'rail',
 	spent: 'deny',
 	fuse: 'buy',
+	crown: 'buy',
+	windup: 'windup',
+	lock: 'lock',
+	weak: 'weak',
 };
 
 function badge(text: string) {
@@ -259,7 +264,8 @@ export class GameScreen extends AnimScreen {
 				this.config.players,
 				this.touch?.sample(),
 				this.mouseAim(ips),
-				settings.get().controls.autoAim
+				settings.get().controls.autoAim,
+				!settings.get().controls.autoEquip
 			);
 			const pick = this.armoryPicks.shift();
 			const seat = this.armorySeat;
@@ -497,6 +503,15 @@ export class GameScreen extends AnimScreen {
 		void panel?.close();
 	}
 
+	/** What Settings › Controls may have changed from the pause menu: the camera's zoom, and where the touch controls sit. */
+	private applyControls(): void {
+		if (this.renderer) this.renderer.zoom = settings.get().view.zoom / 100;
+		if (!this.touch) return;
+		const fresh = document.createElement(TouchControls.tag) as TouchControls;
+		this.touch.replaceWith(fresh);
+		this.touch = fresh;
+	}
+
 	/** The pause menu's Resume: the thing itself offline, a request the session may refuse online. */
 	resumeMatch(): void {
 		if (this.session) {
@@ -529,7 +544,10 @@ export class GameScreen extends AnimScreen {
 	}
 
 	setPaused(paused: boolean): void {
-		if (!paused) this.takeArmoryChoice();
+		if (!paused) {
+			this.takeArmoryChoice();
+			this.applyControls();
+		}
 		this.paused = paused;
 		this.mouse?.rest();
 		this.touch?.release();
@@ -556,9 +574,10 @@ export class GameScreen extends AnimScreen {
 			Math.ceil(s.phaseTimer / FPS),
 			this.secondsLeft(),
 			s.shrinking,
+			s.crown?.wearer,
 			...s.tanks.map(
 				(k) =>
-					`${k.alive}${k.reserve}${k.lives}|${Math.ceil(k.respawn / FPS)}|${Math.ceil(k.hp)}/${k.maxHp}|${Math.ceil(k.armor)}|${Math.round(k.mp / 2)}/${k.maxMp}|${k.money}|${k.kills}|${k.burn > 0}|${k.weapons}|${k.weapon}|${k.cannonLv}|${k.special}|${Math.ceil(k.rounds)}|${Math.ceil(k.boost / FPS)}|${Math.ceil(k.haste / FPS)}|${Math.ceil(k.shield / FPS)}|${k.tires}|${k.tire}|${k.dashCd > 0}|${k.carrying}`
+					`${k.alive}${k.reserve}${k.lives}|${Math.ceil(k.respawn / FPS)}|${Math.ceil(k.hp)}/${k.maxHp}|${Math.ceil(k.armor)}|${Math.round(k.mp / 2)}/${k.maxMp}|${k.money}|${k.kills}|${k.score}|${k.burn > 0}|${k.weapons}|${k.weapon}|${k.charger}|${k.special}|${Math.ceil(k.rounds)}|${Math.ceil(k.boost / FPS)}|${Math.ceil(k.haste / FPS)}|${Math.ceil(k.shield / FPS)}|${Math.ceil(k.twin / FPS)}|${Math.ceil(k.triple / FPS)}|${k.swing > 0 ? k.swingWith : -1}|${k.tires}|${k.tire}|${k.dashCd > 0}|${k.carrying}`
 			),
 		].join(';');
 		if (key === this.hudKey) return;
@@ -574,13 +593,62 @@ export class GameScreen extends AnimScreen {
 
 	/**
 	 * Which tanks get a card. A free-for-all has a card per corner. Against a line-up of enemies
-	 * only the player has one: the enemies are a number, those on the field and those still to come.
+	 * only the player has one: the enemies are a number, those on the field and those still to
+	 * come — or, against bosses, their HP.
 	 */
-	private cardSeats(): { left: number[]; right: number[]; foes: number } {
+	private cardSeats(): { left: number[]; right: number[]; foes: number; bosses: number[] } {
 		const tanks = this.match.fullState.tanks;
-		if (!this.config.solo) return { left: [0, 3], right: [2, 1], foes: -1 };
+		if (!this.config.solo) return { left: [0, 3], right: [2, 1], foes: -1, bosses: [] };
+		const bosses = this.match.fullState.bosses.map((b) => b.tank);
 		const foes = tanks.filter((k, i) => i > 0 && (k.alive || k.reserve || k.respawn > 0)).length;
-		return { left: [0], right: [], foes };
+		return { left: [0], right: [], foes: bosses.length ? -1 : foes, bosses };
+	}
+
+	/** A boss's HP. With several, one slim row each, edged in the colour its hull is drawn in. */
+	private renderBossBar(i: number, several: boolean) {
+		const tank = this.match.fullState.tanks[i]!;
+		const hp = Math.max(0, tank.hp);
+		const fill = html`<div class="h-full bg-red-500" style="width:${(100 * hp) / tank.maxHp}%"></div>`;
+		if (several)
+			return html`<div
+				class="flex w-[17rem] items-center gap-2 rounded-md border-2 bg-black/60 px-2 py-[0.15rem] text-[0.95rem] font-black leading-none ${tank.alive ? '' : 'opacity-40 grayscale'}"
+				style="border-color:${seatCss(this.config.players[i]!.color)}"
+			>
+				<span class="shrink-0">${icon('ui-boss')}</span>
+				<div class="h-[0.75rem] min-w-0 flex-1 overflow-hidden rounded bg-white/15">${fill}</div>
+				<span class="w-[2.6em] shrink-0 text-right tabular-nums">${Math.ceil(hp)}</span>
+			</div>`;
+		return html`<div
+			class="w-[20rem] rounded-lg border-2 border-red-400/70 bg-black/60 px-3 py-2 font-black leading-tight"
+		>
+			<div class="flex items-center justify-between text-[1.2rem]">
+				<span class="text-red-300">${icon('ui-boss')} ${t('Boss')}</span>
+				<span class="tabular-nums">${Math.ceil(hp)}</span>
+			</div>
+			<div class="mt-1 h-[1.1rem] overflow-hidden rounded bg-white/15">${fill}</div>
+			<div class="mt-1 text-[0.85rem] font-bold text-amber-300">${t('Weak point: its back')}</div>
+		</div>`;
+	}
+
+	/**
+	 * The blow weapons a tank owns, apart from its card: they swing by themselves, so nothing else
+	 * on screen says they are there (owner, 2026-12-13). Lit while one swings.
+	 */
+	private renderTools(tank: TankState, tools: readonly number[], big: boolean) {
+		if (!tools.length) return '';
+		return html`<div
+			class="flex w-fit items-center gap-[0.3em] rounded-md border border-white/20 bg-black/60 px-2 py-[0.15em] leading-none ${big ? 'text-[1.5rem]' : 'text-[1rem]'}"
+		>
+			<span class="text-[0.55em] font-bold text-white/75">${t('Melee')}</span>
+			${tools.map(
+				(w) =>
+					html`<span
+						class="rounded p-[0.1em] ${tank.swing > 0 && tank.swingWith === w ? 'bg-amber-300/40 ring-2 ring-amber-300' : ''}"
+						title=${t(WEAPONS[w]!.name)}
+						>${icon(WEAPONS[w]!.icon)}</span
+					>`
+			)}
+		</div>`;
 	}
 
 	/** One labelled bar of a card: what it is, how full, and the number. */
@@ -615,6 +683,8 @@ export class GameScreen extends AnimScreen {
 				[Item.power, tank.boost],
 				[Item.haste, tank.haste],
 				[Item.barrier, tank.shield],
+				[Item.twinShot, tank.twin],
+				[Item.tripleShot, tank.triple],
 			] as const
 		).filter(([, frames]) => frames > 0);
 		const bars = [
@@ -622,71 +692,77 @@ export class GameScreen extends AnimScreen {
 			this.renderBar(t('Armour'), tank.armor, Math.max(1, tank.maxArmor), 'bg-slate-200'),
 			this.renderBar(t('Energy'), tank.mp, tank.maxMp, 'bg-sky-400'),
 		];
-		return html`<div
-			class="relative overflow-hidden rounded-lg border-2 bg-black/60 px-2 py-1 ${big ? 'w-[36rem] text-[1.1rem]' : 'w-[15.5rem] text-[0.82rem]'} ${kit ? 'h-[7.6rem]' : ''} ${out ? 'opacity-40 grayscale' : ''}"
-			style="border-color:${color}"
-		>
-			<div class="flex items-center justify-between gap-2 font-bold leading-tight">
-				<span class="truncate" style="color:${color}">${seatLabel(this.config, i)}</span>
-				${lives > 1 ? html`<span>❤️×${tank.lives + (tank.alive ? 1 : 0)}</span>` : ''}
-				<span>🪙${tank.money}</span>
-				<span>💥${tank.kills}</span>
-			</div>
-			<div class="mt-[0.3em] grid gap-x-[1em] gap-y-[0.3em] ${big ? 'grid-cols-2' : 'grid-cols-1'}">${bars}</div>
-			${
-				kit
-					? html`<div
-							class="mt-[0.35em] flex items-center gap-[0.15em] overflow-hidden whitespace-nowrap leading-none ${big ? 'text-[1.9rem]' : 'text-[1.05rem]'}"
-							title=${`${t(WEAPONS[tank.weapon]!.name)} · ${t(TIRES[tank.tire]!.name)}`}
-						>
-							${held.map(
+		return html`<div class="flex flex-col items-start gap-1">
+			<div
+				class="relative overflow-hidden rounded-lg border-2 bg-black/60 px-2 py-1 ${big ? 'w-[36rem] text-[1.1rem]' : 'w-[15.5rem] text-[0.82rem]'} ${kit ? 'h-[7.6rem]' : ''} ${out ? 'opacity-40 grayscale' : ''}"
+				style="border-color:${color}"
+			>
+				<div class="flex items-center justify-between gap-2 font-bold leading-tight">
+					<span class="truncate" style="color:${color}">${seatLabel(this.config, i)}</span>
+					${lives > 1 ? html`<span>${icon('i-heart')}×${tank.lives + (tank.alive ? 1 : 0)}</span>` : ''}
+					${
+						this.config.score
+							? html`<span class="text-amber-300"
+									>${this.match.fullState.crown?.wearer === i ? icon('i-crown') : ''}${icon('ui-star')}${tank.score}</span
+								>`
+							: html`<span>${icon('i-coin')}${tank.money}</span>`
+					}
+					<span>${icon('ui-kills')}${tank.kills}</span>
+				</div>
+				<div class="mt-[0.3em] grid gap-x-[1em] gap-y-[0.3em] ${big ? 'grid-cols-2' : 'grid-cols-1'}">
+					${bars}
+				</div>
+				${
+					kit
+						? html`<div
+								class="mt-[0.35em] flex items-center gap-[0.15em] overflow-hidden whitespace-nowrap leading-none ${big ? 'text-[1.9rem]' : 'text-[1.05rem]'}"
+								title=${`${t(WEAPONS[tank.weapon]!.name)} · ${t(TIRES[tank.tire]!.name)}`}
+							>
+								${held.map(
 								(w) =>
 									html`<span
 										class="rounded p-[0.1em] ${w === tank.weapon ? 'bg-accent/30 ring-2 ring-accent' : 'opacity-45'}"
-										>${WEAPONS[w]!.emoji}${badge(w === Weapon.cannon ? '★'.repeat(tank.cannonLv) : '')}</span
+										>${icon(WEAPONS[w]!.icon)}${badge(w === Weapon.cannon && tank.charger ? '★' : '')}</span
 									>`
 							)}
-							${tools.map(
-								(w) =>
-									html`<span
-										class="rounded p-[0.1em] text-[0.7em] ${tank.swing > 0 && tank.swingWith === w ? '' : 'opacity-60'}"
-										>${WEAPONS[w]!.emoji}</span
-									>`
-							)}
-							${tank.carrying ? html`<span class="rounded bg-white/20 p-[0.1em]">🪨</span>` : ''}
-							<span class="mx-[0.1em] text-white/30">|</span>
-							<span
-								class="rounded p-[0.1em] ${tank.special >= 0 ? 'bg-fuchsia-400/30 ring-2 ring-fuchsia-400' : 'opacity-30 grayscale'}"
-								>${tank.special >= 0 ? WEAPONS[tank.special]!.emoji : NO_SPECIAL}${badge(
+								${tank.carrying ? html`<span class="rounded bg-white/20 p-[0.1em]">${icon('o-rock')}</span>` : ''}
+								<span class="mx-[0.1em] text-white/30">|</span>
+								<span
+									class="rounded p-[0.1em] ${tank.special >= 0 ? 'bg-fuchsia-400/30 ring-2 ring-fuchsia-400' : 'opacity-30 grayscale'}"
+									>${icon(tank.special >= 0 ? WEAPONS[tank.special]!.icon : NO_SPECIAL)}${badge(
 									tank.special >= 0 ? String(Math.ceil(tank.rounds)) : ''
 								)}</span
-							>
-							<span class="mx-[0.1em] text-white/30">|</span>
-							${tires.map(
+								>
+								<span class="mx-[0.1em] text-white/30">|</span>
+								${tires.map(
 								(k) =>
 									html`<span
 										class="rounded p-[0.1em] ${k === tank.tire ? 'bg-sky-400/30 ring-2 ring-sky-400' : 'opacity-45'} ${k === tank.tire && tank.dashCd > 0 ? 'grayscale' : ''}"
-										>${TIRES[k]!.emoji}</span
+										>${icon(TIRES[k]!.icon)}</span
 									>`
 							)}
-							${tank.burn > 0 ? '🔥' : ''}
-							${boosts.map(([item, frames]) => html`<span>${ITEMS[item]!.emoji}${badge(String(Math.ceil(frames / FPS)))}</span>`)}
-						</div>`
-					: ''
-			}
-			${
-				tank.respawn > 0
-					? html`<div class="absolute inset-0 grid place-items-center bg-black/70 text-[1.1rem] font-black">
-							${t('Back in {{n}}', { n: Math.ceil(tank.respawn / FPS) })}
-						</div>`
-					: out
-						? html`<div
-								class="absolute inset-0 grid place-items-center text-[1.6rem] font-black text-red-400"
-							>
-								💀
+								${tank.burn > 0 ? icon('fx-fire') : ''}
+								${boosts.map(([item, frames]) => html`<span>${icon(ITEMS[item]!.icon)}${badge(String(Math.ceil(frames / FPS)))}</span>`)}
 							</div>`
 						: ''
-			}
+				}
+				${
+					tank.respawn > 0
+						? html`<div
+								class="absolute inset-0 grid place-items-center bg-black/70 text-[1.1rem] font-black"
+							>
+								${t('Back in {{n}}', { n: Math.ceil(tank.respawn / FPS) })}
+							</div>`
+						: out
+							? html`<div
+									class="absolute inset-0 grid place-items-center text-[2.4rem] font-black text-red-400"
+								>
+									${icon('ui-skull')}
+								</div>`
+							: ''
+				}
+			</div>
+			${out ? '' : this.renderTools(tank, tools, big)}
 		</div>`;
 	}
 
@@ -696,7 +772,7 @@ export class GameScreen extends AnimScreen {
 		const o = outcomeOf(this.config, this.match.fullState);
 		return html`<div class="pointer-events-none absolute inset-0 grid place-items-center bg-black/35">
 			<div class="banner flex flex-col items-center">
-				<span class="text-[6rem] leading-none">${o.emoji}</span>
+				<span class="text-[6rem] leading-none">${icon(o.icon)}</span>
 				<span
 					class="text-[7.5rem] font-black uppercase leading-none tracking-[0.06em]"
 					style="color:${o.color};text-shadow:0 0 40px ${o.color}, 0 8px 0 rgba(0,0,0,.6)"
@@ -717,10 +793,20 @@ export class GameScreen extends AnimScreen {
 	private renderHud(s: TanksState) {
 		const left = this.secondsLeft();
 		const name = this.config.level ? this.config.level.name : t(getRecipe(this.config.mapId).name);
-		const heading =
-			this.config.stage === undefined ? name : `${t('Stage {{n}}', { n: this.config.stage + 1 })} · ${name}`;
+		const score = this.config.score;
+		const heading = score
+			? `${t('First to {{n}}', { n: score.target })} · ${name}`
+			: this.config.stage === undefined
+				? name
+				: `${t('Stage {{n}}', { n: this.config.stage + 1 })} · ${name}`;
 		const cards = this.cardSeats();
-		const clock = left >= 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '';
+		// A score match level on points when the time is up goes on: the next sole lead takes it.
+		const overtime = !!score && left === 0;
+		const clock = overtime
+			? t('Overtime')
+			: left >= 0
+				? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
+				: '';
 		return html`<div class="pointer-events-none absolute inset-x-2 top-2 flex items-start justify-between gap-2">
 			<div class="flex gap-2">${cards.left.map((i) => this.renderCard(i))}</div>
 			<div class="flex flex-col items-center gap-1">
@@ -730,11 +816,11 @@ export class GameScreen extends AnimScreen {
 					title=${t('Pause')}
 					@click=${this.pauseClicked}
 				>
-					⏸
+					${icon('ui-pause')}
 				</button>
 				<div class="flex max-w-[20rem] items-baseline gap-2 rounded bg-black/50 px-2 whitespace-nowrap">
 					<span
-						class="text-[1.7rem] font-black tabular-nums ${s.shrinking ? 'animate-pulse text-red-400' : 'text-white/85'}"
+						class="text-[1.7rem] font-black tabular-nums ${s.shrinking || overtime ? 'animate-pulse text-red-400' : 'text-white/85'}"
 						>${clock}</span
 					>
 					<span class="truncate text-[0.8rem] font-bold text-white/60">${heading}</span>
@@ -748,7 +834,14 @@ export class GameScreen extends AnimScreen {
 								title=${t('Enemies left')}
 							>
 								<div class="text-[0.9rem] font-bold text-white/75">${t('Enemies left')}</div>
-								<div class="text-[2.2rem] leading-none">🤖×${cards.foes}</div>
+								<div class="text-[2.2rem] leading-none">${icon('ui-enemy')}×${cards.foes}</div>
+							</div>`
+						: ''
+				}
+				${
+					cards.bosses.length
+						? html`<div class="flex flex-col gap-1">
+								${cards.bosses.map((i) => this.renderBossBar(i, cards.bosses.length > 1))}
 							</div>`
 						: ''
 				}

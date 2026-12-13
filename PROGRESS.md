@@ -5,6 +5,159 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## 2026-12-13 (13) — the owner's tuning list: stage 9, difficulty, carried gear, new dashes, power-ups
+
+**Done** (tests 526 → 573; rules in AGENTS.md › The rules in one table, › The bosses):
+
+- **Weapons**: twin cannon, triple shot and cluster shell removed; the twin and triple shot are now
+  10-second power-ups that turn the gun in hand two / three / six ways. The claw is hidden
+  (`HIDDEN_WEAPONS`). Melee reach +30%. C4 damage ×2. The money cannon is shop-only, 100 coins.
+- **Shooting things down**: bombs, rocket-pod rockets and homing missiles (the boss's too) go off
+  when another tank's attack reaches them; a blast chains its owner's bombs.
+- **Dashes**: spiked treads dig in, then charge 5 cells with a 25-damage shockwave; the hover skirt
+  doubles its speed for 2 s, cannot stop, still steers.
+- **Auto-aim** keeps the turret on its target between shots.
+- **Boss** +40% damage, +20% turning, landing damage ×2. **Stage 9**: three bosses from three corners
+  on a 25 × 25 arena; `TanksState.boss` is now `bosses[]`.
+- **Difficulty** (Settings): Easy 70% / Normal as written / Hard 125% enemy strength, and CPUs that
+  miss and blunder on Easy and Normal. **Full screen** button in Settings.
+- **A cleared stage hands the next the gear that was on**: weapon in hand, special weapon and its
+  rounds, tyres.
+- HUD: a "Melee" strip under the card; slim coloured bars for several bosses. Pause › Controls.
+  Editor palette scrolls and keeps the picked brush in view.
+- zh-Hant catalog complete (436 / 436).
+- The game is called **Tank!** (title screen, page title, PWA, `electron-builder.json`), and the title
+  screen shows the version (`package.json` 0.13.0) bottom right — bump it with every deploy.
+
+**Verified**: typecheck, 573 tests. Headless Chrome against a production build: Settings (both new
+rows), stage select (9 stages), stage 9 on Easy (three bosses at 1050 HP, power 0.588), a twin +
+triple volley (6 shells), a spiked charge (exactly 5 cells, 25 damage), the Melee strip, Pause ›
+Controls, the editor palette squeezed until it scrolls, stage 8 cleared → stage 9 started with the
+shotgun, railgun ×2 and racing tyres.
+
+**Not verified**: the feel of any of it by hand; stage 9's balance (my naive run died in 6 s on Easy
+— three bosses' lasers cross the whole map); the hover dash by eye; full screen in Electron.
+**Deployed** to <https://tank2004.vercel.app> as v0.13.0, with entries (11) and (12) — checked live: the
+page is titled Tank! and its scripts carry 0.13.0. **Committed and pushed.**
+
+**Decisions the owner did not spell out** — change them in the named place:
+
+- "鉗…隱藏" read as: the claw is out of the game but its code stays (`HIDDEN_WEAPONS`), not deleted.
+- "三方向彈" is the triple shot; the shotgun stays a weapon. Power-ups last 10 s, sold at 8 coins
+  (`items.csv`); they skip the special slot.
+- Auto-aim tracks its target even before the first shot; with nobody in reach it faces the hull.
+- Spiked charge: 24 frames dug in (`CHARGE_WINDUP`), stops at a block; shockwave 1.1 tiles round.
+- Boss pillar sweep also +20% (`BOSS_PILLAR_TURN` 0.3 → 0.36).
+- Difficulty covers campaign stages and drawn levels, not versus. Normal's CPU slack: 6 headings of
+  aim error, 12% blunder chance per 50 frames (`objects.csv`, `NORMAL_*`, `EASY_*`).
+- Carried gear is the last clear of the stage (coins stay the best clear). An empty slot or the
+  rocket pod means the usual full pod.
+- Full screen is not saved: a browser only grants it on a click or key.
+
+**Next.** The owner plays stage 9 and the new dashes and tunes `BOSS_*`, `CHARGE_*`, `BOOST_*`,
+`EASY_*` / `NORMAL_*`.
+
+## 2026-12-13 (12) — score match for versus; one cannon upgrade gives every charged shot
+
+**Done** (tests 508 → 526; rules in AGENTS.md › The score match, › The rules in one table):
+
+- **Versus › Mode › Score match**, on the couch and in an online room: nobody is out (back in 3 s), every
+  tank on 50% HP and armour (setting: 25 / 50 / 75 / 100%), a kill is a point, the leader wears a crown,
+  a crown knocked off its wearer is 2 points for whoever picks it up, power-ups keep appearing on empty
+  ground, and there is no money and no shop. First to 5 / 10 / 15 / 20 points, or the leader when the
+  time is up.
+- **Cannon upgrade**: one item now gives both charged shots, and they charge in 80% of the time
+  (`weapons.csv` `charge` 35 → 28, 95 → 76; `items.csv` `cannonUp` `max` 1).
+- zh-Hant catalog complete (428 / 428). `ONLINE_GAME_ID` stays v6: entry (11) was never deployed.
+
+**Verified**: typecheck, 526 tests — among them a networked score match through loss and rollback
+(`matchLab`) and both setup screens in both modes on a pad (`padReachability`). In headless Chrome
+against a production build, 1280×800: the setup, a match to the end — a kill and the crown, the crown
+dropped and picked up (1 → 3 points), a respawn at the far corner on 50 HP, three power-ups appearing in
+six seconds and no money anywhere, the tenth point, the result.
+
+**Not verified**: the online room's score settings by eye (no signalling server was run; the test
+renders them); the mode's feel with four people; the cannon's new charge times by hand.
+**Not deployed, not committed** — as entry (11).
+
+**Decisions the owner did not spell out** — change them in the named place:
+
+- The match ends at a points target as well as on time (`SCORE_TARGETS`, default 10); level on points
+  when the time is up, it goes on until somebody leads alone.
+- Killing the crown's wearer is still one point for the kill; the 2 are for picking the crown up
+  (`crown` row of `items.csv`: `amount`), and anyone may — its old wearer too, once back.
+- A crown lies 10 s (`frames` of the same row), then returns to whoever leads. Any death of the wearer
+  drops it, a turret's or its own bomb's included.
+- On a tie the crown stays on whoever had it; nobody wears one before the first point.
+- Respawns are at the corner farthest from every tank, not the tank's own (`quietCorner`).
+- Wrecks still leave the gear they had picked up; only the coins are gone. The cart is free.
+- One power-up every 2 s while under a quarter of the open ground holds something (`SCORE_RESTOCK_*`).
+- "Last tank standing" is the name given to the mode that was there before.
+
+**Next.** The owner plays a score match with people and tunes `SCORE_*`, the `crown` row and the
+points targets; then entry (11)'s list.
+
+## 2026-12-13 (11) — boss stage, SVG icons, no plain treads, cart invincibility, enemy looks, "put on new gear"
+
+**Done** (tests 448 → 508; rules in AGENTS.md › The boss, › The rules in one table, › Adding content):
+
+- **Stage 8: the boss**, alone against the player on a new arena (`arena`, "Proving Ground"). Three cells
+  across, slow hull and turret, plating that takes a quarter of a hit, and a weak point at its back (×1.5).
+  Seven attacks, each drawn on the ground before it happens: broadside from both flanks (five volleys),
+  three homing missiles, three lasers along lines shown first, bombs behind it, a jump with a landing
+  blast, spikes then a charge, and the pillar of light after a long wind-up. Its numbers: the `BOSS_*`
+  rows of `objects.csv`.
+- **Every emoji picture is an SVG** in `game/assets/icons/` (90 files): weapons, tyres, items, map
+  objects, effects, HUD and menu marks — on the field, the HUD, the touch controls, every menu, the
+  editor and how-to-play. `test/icons.test.ts` fails on an emoji or on an icon name with no file.
+- **Plain treads removed** (and `tires.csv`'s `damage_taken` column with them: no tyre has plating now).
+- **Riding the cart, nothing hurts**; the tank shows the barrier's bubble while it rides.
+- **Settings › Controls › Put on new gear** (on by default): off, a weapon or tyre picked up is owned
+  but not put on. A new input bit (`TankInput.keep`).
+- **Enemies look their grade**: ordinary small, seasoned with a band, elite broad and plated.
+- `ONLINE_GAME_ID` → v6. zh-Hant catalog complete (415 / 415).
+- Also fixed on the way: the result panel cut its buttons off with two tanks; how-to-play pages clipped
+  their last rows (they scroll now); the stage list overlapped its help line with ten rows.
+
+**Verified** in headless Chrome against a production build, 1280×800 (scratch scripts, not kept): title,
+stage list, stage 8 — each attack's sign and the attack itself, 120 damage from behind against 20 from
+the front in the same 1.2 s, the wreck, "Stage clear" and the campaign marked done; the three enemy
+grades side by side; the setting switched off by a click and a twin cannon picked up without leaving the
+cannon; a burning tank's HP untouched for a whole cart ride; how-to-play on the keyboard alone; the
+editor's palettes; zh-Hant; a phone at 844×390 with touch controls on the boss stage.
+
+**Not verified**: the fight's balance by a person — a crude scripted player that never dodges the main
+gun loses most fights inside a minute and wins some in 45–70 s; a real pad and a real phone; sound by ear.
+
+**Not deployed**: `vercel deploy` was refused by this session's permission settings, as in entry (9). In
+`apps/shell-web`: `GAME=tanks npx vite build --outDir <dir>`, then
+`vercel deploy <dir>/ --prod --project tank2004`. Nothing is committed either.
+
+**Found, not fixed**:
+
+- The level editor's palette is squeezed to a third of its width at 1280 px wide (16:9 and 16:10): the
+  grid's size is worked out for a wider screen (`EditorScreen.render`).
+- The web build's service worker does not cache `assets/` (tuning files, icons): the PWA cannot start
+  offline.
+
+**Decisions the owner did not spell out** — change them in the named place:
+
+- The boss's weapons are the game's own rows of `weapons.csv` (burst, missile, rail, bomb, aurora,
+  charged cannon) scaled by `BOSS_POWER` 0.6, so tuning a weapon tunes that attack too.
+- `BOSS_HP` 1500, front ×0.25, back ×1.5 within 40 headings of straight behind (`BOSS_REAR_ARC`).
+- It also fires its main gun between attacks, but not at a tank nearer than 3.6 tiles (`GUN_NEAR`).
+- The pillar comes only under 70% HP and after three other attacks; under 40% HP the gaps halve.
+- No time limit on the boss stage (`BOSS_TIME_LIMIT` 0); the arena has no shop, turret or hazard.
+- Bombs, the jump and the broadside are picked more often when the player is behind or beside it.
+- Its first attack waits twice the usual gap: the player starts in a corner (`buildBoss`).
+- Enemy looks follow the stage enemy's grade only; a versus CPU looks like a player. The hit box is
+  the same for all three.
+- With "Put on new gear" off, a special weapon still loads its slot; CPUs always put gear on.
+- Levels saved with `t.treads` lose that item (no alias kept).
+- Room and versus lists mark a drawn level by its number (`#1 name`) instead of a pencil.
+
+**Next.** The owner plays stage 8 and tunes the `BOSS_*` rows. Then the editor's palette width.
+
 ## 2026-12-13 (10) — online fixed, auto-aim, hit stop, damage numbers, muzzle flash, money cannon, touch layout
 
 **Done** (tests 438 → 448; rules in AGENTS.md › The rules in one table, › Controls):

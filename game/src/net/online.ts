@@ -13,7 +13,7 @@ import { ONLINE_GAME_ID, SIGNAL_SERVER } from '../identity';
 import type { LevelDef } from '../game/levels';
 import { tanksMatchGame, type TanksMatchSession } from '../game/matchGame';
 import { tuningFingerprint } from '../game/tuning';
-import { MAX_TANKS } from '../game/matchSetup';
+import { MAX_TANKS, scoreRules, type VersusRules } from '../game/matchSetup';
 import { SOLO_CONTROLLER, type MatchConfig, type PlayerSetup } from '../game/types';
 import { settings } from '../store/settings';
 
@@ -21,7 +21,7 @@ import { settings } from '../store/settings';
 const ICE_SERVERS: RTCIceServer[] = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
 
 /** What the host decides for the room. Kept short: it is listed with the room. */
-export type RoomSetup = {
+export type RoomSetup = VersusRules & {
 	mapId: string;
 	/** The name of the host's drawn level, when one is chosen instead of a generated arena. */
 	levelName: string;
@@ -118,6 +118,9 @@ export function readSetup(room: { data: Readonly<Record<string, string>> } | Roo
 			typeof v.levelName !== 'string' ||
 			!Number.isInteger(v.timeLimitSec) ||
 			!Number.isInteger(v.lives) ||
+			(v.mode !== 'last' && v.mode !== 'score') ||
+			!Number.isInteger(v.scoreTarget) ||
+			!Number.isInteger(v.scoreHp) ||
 			!Number.isInteger(v.cpus) ||
 			!Number.isInteger(v.cpuLevel)
 		)
@@ -218,6 +221,8 @@ export function takeStart(): OnlineMatch | null {
 		lives: setup.lives,
 		seed: isHost ? randomSeed() : undefined,
 	};
+	const score = scoreRules(setup);
+	if (score) config.score = score;
 	acted = { room: room.id, n: start.n };
 	const session = new MatchSession({
 		game: tanksMatchGame,

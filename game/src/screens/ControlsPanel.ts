@@ -1,4 +1,4 @@
-// Settings › Controls: the keys of every keyboard seat and gamepad, auto-aim, the touch controls, and the camera.
+// Settings › Controls: the keys of every keyboard seat and gamepad, auto-aim, whether gear picked up is put on, the touch controls, and the camera.
 import { register, html } from 'domgameui';
 import { NO, type Input } from 'controlwrap';
 import { isTouchDevice } from 'platform_env';
@@ -68,6 +68,10 @@ export class ControlsPanel extends AnimPanel {
 		settings.set({ controls: { autoAim: this.valueOf('auto-aim') === t('On') } });
 	};
 
+	private onAutoEquip = () => {
+		settings.set({ controls: { autoEquip: this.valueOf('auto-equip') === t('On') } });
+	};
+
 	private onZoom = () => {
 		settings.set({ view: { zoom: Number(this.valueOf('zoom').replace('%', '')) } });
 	};
@@ -99,9 +103,18 @@ export class ControlsPanel extends AnimPanel {
 							name="auto-aim"
 							options=${[t('Off'), t('On')].join(',')}
 							value=${settings.get().controls.autoAim ? t('On') : t('Off')}
-							help=${t2('Fire with nothing aiming, and the turret turns to the enemy with the least HP in a clear straight line. Special weapons too.')}
+							help=${t2('With nothing aiming, the turret turns to the enemy with the least HP in a clear straight line, and stays on it between shots.')}
 							@callback=${this.onAutoAim}
 							>${t('Auto-aim')}</app-select
+						>
+						<app-select
+							dense
+							name="auto-equip"
+							options=${[t('Off'), t('On')].join(',')}
+							value=${settings.get().controls.autoEquip ? t('On') : t('Off')}
+							help=${t2('On: a weapon or tyre you pick up is put on at once. Off: it is yours, but what you hold and drive on stays until you change it yourself.')}
+							@callback=${this.onAutoEquip}
+							>${t('Put on new gear')}</app-select
 						>
 						<div class="mt-2 text-[0.85rem] font-bold text-white/60">${t('Touch controls')}</div>
 						<app-select

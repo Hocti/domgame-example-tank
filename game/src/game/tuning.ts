@@ -157,11 +157,9 @@ function readWeapons(text: string): { stats: WeaponStats[]; charged: ChargedShot
 		'pellets',
 		'parallel',
 		'jitter',
-		'back',
 		'burst',
 		'burst_gap',
 		'bounce',
-		'cluster',
 		'homing',
 		'splash',
 		'stun',
@@ -186,8 +184,6 @@ function readWeapons(text: string): { stats: WeaponStats[]; charged: ChargedShot
 			);
 		if (special && w === 0) throw tab.error(tab.lineOf(r), 'the cannon every tank starts with cannot be special');
 		if (special && ammo <= 0) throw tab.error(tab.lineOf(r), 'a special weapon needs ammo');
-		const back = tab.num(r, 'back');
-		if (back !== 0 && back !== 1) throw tab.error(tab.lineOf(r), `back must be 0 or 1, not ${back}`);
 		return {
 			special,
 			ammo: special ? ammo : 0,
@@ -203,11 +199,9 @@ function readWeapons(text: string): { stats: WeaponStats[]; charged: ChargedShot
 			pellets: tab.num(r, 'pellets', 1),
 			parallel: tab.num(r, 'parallel', 0),
 			jitter: tab.num(r, 'jitter', 0),
-			back: back === 1,
 			burst: tab.num(r, 'burst', 1),
 			burstGap: tab.num(r, 'burst_gap', 0),
 			bounce: tab.num(r, 'bounce', 0),
-			cluster: tab.num(r, 'cluster', 0),
 			homing: tab.num(r, 'homing', 0),
 			splash: tab.num(r, 'splash', 0),
 			stun: tab.num(r, 'stun', 0),
@@ -245,7 +239,6 @@ function readTires(text: string): TireStats[] {
 		'grip',
 		'water',
 		'mud',
-		'damage_taken',
 		'ram',
 		'dash_cd',
 		'price',
@@ -266,7 +259,6 @@ function readTires(text: string): TireStats[] {
 			grip: tab.num(r, 'grip', 0),
 			water: water === 1,
 			mud: tab.num(r, 'mud', 0),
-			damageTaken: tab.num(r, 'damage_taken', 0),
 			ram: tab.num(r, 'ram', 0),
 			dashCd: tab.num(r, 'dash_cd', 0),
 			price: tab.num(r, 'price', 0),
@@ -274,7 +266,7 @@ function readTires(text: string): TireStats[] {
 	});
 }
 
-function readItems(text: string, charges: number): ItemStats[] {
+function readItems(text: string): ItemStats[] {
 	const tab = new Table('items', text, ['id', 'price', 'money', 'amount', 'frames', 'max']);
 	const keys = ITEM_KEYS_BASIC.filter((k) => k !== 'none');
 	const at = tab.byKey('id', keys);
@@ -288,11 +280,10 @@ function readItems(text: string, charges: number): ItemStats[] {
 			max: tab.num(r, 'max', 0),
 		};
 	});
-	const cannon = stats[Item.cannonUp - 1]!;
-	if (cannon.max === 0 || cannon.max > charges)
+	if (stats[Item.cannonUp - 1]!.max !== 1)
 		throw tab.error(
 			tab.lineOf(at.get('cannonUp')!),
-			`cannonUp max must be 1 to ${charges}: weapons.csv has ${charges} charged cannon rows`
+			'cannonUp max must be 1: one upgrade gives every charged shot'
 		);
 	return stats;
 }
@@ -320,7 +311,7 @@ function hashOf(text: TuningText): string {
 export function applyTuning(text: TuningText): void {
 	const weapons = readWeapons(text.weapons);
 	const tires = readTires(text.tires);
-	const items = readItems(text.items, weapons.charged.length);
+	const items = readItems(text.items);
 	const objects = readObjects(text.objects);
 
 	weapons.stats.forEach((stats, w) => Object.assign(WEAPONS[w]!, stats));

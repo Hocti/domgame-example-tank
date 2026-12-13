@@ -64,7 +64,7 @@ describe('tools', () => {
 	it('are never held: neither a pick, a swap nor a pick-up puts one in hand', () => {
 		const game = startGame(wide, [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
-		t.weapons |= (1 << Weapon.axe) | (1 << Weapon.hammer) | (1 << Weapon.twin);
+		t.weapons |= (1 << Weapon.axe) | (1 << Weapon.hammer) | (1 << Weapon.ricochet);
 		run(game, 1, { weaponPick: Weapon.axe });
 		expect(t.weapon).toBe(Weapon.cannon);
 		for (let k = 0; k < 4; k++) {

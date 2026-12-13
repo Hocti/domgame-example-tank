@@ -1,9 +1,11 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { TUNE } from '../src/game/constants';
-import { WEAPONS, Weapon } from '../src/game/items';
+import { ITEMS, Item, WEAPONS, Weapon } from '../src/game/items';
 import { BulletKind, Tile, Wall } from '../src/game/types';
-import { DOWN, FULL, RIGHT, arm, health, human, load, place, run, startGame } from './helpers';
+import { spawn } from '../src/game/weapons';
+import type { TanksGame } from '../src/game/TanksGame';
+import { DOWN, EAST, FULL, RIGHT, arm, health, human, load, place, run, startGame } from './helpers';
 
 const fire = (dir = RIGHT) => ({ aim: dir, fire: true });
 const special = { aim: RIGHT, special: true } as const;
@@ -61,25 +63,44 @@ describe('blocks and tools', () => {
 });
 
 describe('guns', () => {
-	it('fires a fan of three with the triple shot, three pellets three ways with the shotgun, and the twin both ways', () => {
-		for (const [weapon, count] of [
-			[Weapon.triple, 3],
-			[Weapon.twin, 2],
-			[Weapon.shotgun, 9],
-		] as const) {
+	it('fires three pellets three ways with the shotgun', () => {
+		const game = startGame(['1....', '.....', '3...4'], [human(0), human(1)]);
+		const t = game.fullState.tanks[0]!;
+		place(t, 2.5, 1.5);
+		arm(t, Weapon.shotgun);
+		run(game, 1, fire());
+		expect(game.fullState.bullets).toHaveLength(9);
+	});
+
+	it('a triple shot fires the gun in hand three ways, a twin shot straight back as well, both together six', () => {
+		const volley = (weapon: number, twin: boolean, triple: boolean): number[] => {
 			const game = startGame(['1....', '.....', '3...4'], [human(0), human(1)]);
 			const t = game.fullState.tanks[0]!;
 			place(t, 2.5, 1.5);
 			arm(t, weapon);
+			t.twin = twin ? 100 : 0;
+			t.triple = triple ? 100 : 0;
 			run(game, 1, fire());
-			expect(game.fullState.bullets).toHaveLength(count);
-		}
-		const game = startGame(['1....', '.....', '3...4'], [human(0), human(1)]);
+			return game.fullState.bullets.map((b) => Math.sign(Math.round(b.vx * 100)));
+		};
+		expect(volley(Weapon.cannon, false, true)).toEqual([1, 1, 1]);
+		expect(volley(Weapon.cannon, true, false).sort()).toEqual([-1, 1]);
+		expect(volley(Weapon.cannon, true, true)).toHaveLength(6);
+		expect(volley(Weapon.shotgun, false, true)).toHaveLength(27);
+	});
+
+	it('the twin and triple shot are timed power-ups that leave the special weapon alone', () => {
+		const game = startGame(['1h...', '.....', '3...4'], [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
-		place(t, 2.5, 1.5);
-		arm(t, Weapon.twin);
-		run(game, 1, fire());
-		expect(game.fullState.bullets.map((b) => Math.sign(b.vx)).sort()).toEqual([-1, 1]);
+		game.fullState.item[1] = Item.twinShot;
+		place(t, 0.5, 0.5);
+		run(game, 20, EAST);
+		expect(t.twin).toBeGreaterThan(ITEMS[Item.twinShot]!.frames - 30);
+		load(t, Weapon.missile);
+		run(game, 1, special);
+		expect(game.fullState.bullets).toHaveLength(1);
+		run(game, ITEMS[Item.twinShot]!.frames);
+		expect(t.twin).toBe(0);
 	});
 
 	it('fires five shells in a burst, then needs a long reload', () => {
@@ -101,20 +122,6 @@ describe('guns', () => {
 		const b = game.fullState.bullets[0]!;
 		expect(b.vx).toBeLessThan(0);
 		expect(b.bounce).toBe(2);
-	});
-
-	it('scatters shrapnel where a cluster shell lands', () => {
-		const game = startGame(['1..T', '....', '3..4'], [human(0), human(1)]);
-		arm(game.fullState.tanks[0]!, Weapon.cluster);
-		run(game, 1, fire());
-		let most = 0;
-		for (let f = 0; f < 20; f++) {
-			run(game, 1);
-			most = Math.max(most, game.fullState.bullets.filter((b) => b.kind === BulletKind.shrapnel).length);
-		}
-		expect(most).toBe(WEAPONS[Weapon.cluster]!.cluster);
-		run(game, TUNE.SHRAPNEL_LIFE);
-		expect(game.fullState.bullets).toHaveLength(0);
 	});
 
 	it('steers a homing missile toward the enemy', () => {
@@ -224,6 +231,65 @@ describe('heavy weapons', () => {
 		expect(game.fullState.tile[1]).toBe(Tile.floor);
 		expect(game.fullState.tile[4]).toBe(Tile.floor);
 		expect(health(t)).toBe(FULL - WEAPONS[Weapon.bomb]!.damage);
+	});
+});
+
+describe('shooting down', () => {
+	const lane = ['1.......2', '.........', '3.......4'];
+	/** Frames until the first blast, up to `most`; −1 for none. */
+	const blastIn = (game: TanksGame, most: number, input = {}): number => {
+		for (let f = 1; f <= most; f++) {
+			run(game, 1, input);
+			if (game.fullState.events.some((e) => e.k === 'blast')) return f;
+		}
+		return -1;
+	};
+
+	it('a shot sets off an enemy bomb at once, long before its fuse', () => {
+		const game = startGame(lane, [human(0), human(1)]);
+		place(game.fullState.tanks[0]!, 0.5, 0.5);
+		spawn(game.fullState, game.fullConst, 1, Weapon.bomb, BulletKind.bomb, 3.5, 0.5, 0, 0, TUNE.BOMB_FUSE_FRAMES);
+		const at = blastIn(game, TUNE.BOMB_FUSE_FRAMES, fire());
+		expect(at).toBeGreaterThan(0);
+		expect(at).toBeLessThan(TUNE.BOMB_FUSE_FRAMES / 3);
+	});
+
+	it('a tank does not set off its own bombs with a shot, but a blast sets off every bomb beside it', () => {
+		const own = startGame(lane, [human(0), human(1)]);
+		place(own.fullState.tanks[0]!, 0.5, 0.5);
+		spawn(own.fullState, own.fullConst, 0, Weapon.bomb, BulletKind.bomb, 3.5, 0.5, 0, 0, TUNE.BOMB_FUSE_FRAMES);
+		expect(blastIn(own, 40, fire())).toBe(-1);
+
+		const chain = startGame(lane, [human(0), human(1)]);
+		const { fullState: s, fullConst: c } = chain;
+		spawn(s, c, 0, Weapon.bomb, BulletKind.bomb, 4.5, 2.5, 0, 0, 3);
+		spawn(s, c, 0, Weapon.bomb, BulletKind.bomb, 5.5, 2.5, 0, 0, TUNE.BOMB_FUSE_FRAMES);
+		run(chain, 6);
+		expect(s.bullets.filter((b) => b.kind === BulletKind.bomb)).toHaveLength(0);
+	});
+
+	it('a shot brings down a homing missile before it arrives', () => {
+		const game = startGame(lane, [human(0), human(1)]);
+		const a = game.fullState.tanks[0]!;
+		place(a, 0.5, 0.5);
+		place(game.fullState.tanks[1]!, 8.5, 2.5);
+		const def = WEAPONS[Weapon.missile]!;
+		spawn(
+			game.fullState,
+			game.fullConst,
+			1,
+			Weapon.missile,
+			BulletKind.shell,
+			7.5,
+			0.5,
+			-def.speed,
+			0,
+			def.life,
+			def.damage
+		);
+		run(game, 40, fire());
+		expect(game.fullState.bullets.some((b) => b.weapon === Weapon.missile)).toBe(false);
+		expect(health(a)).toBe(FULL);
 	});
 });
 

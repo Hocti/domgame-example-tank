@@ -2,11 +2,10 @@
 # turn: headings per frame the hull turns toward the stick (tank-steered tyres; 0 for tyres that go straight where the stick points).
 # accel: speed gained per frame (0 = full speed at once). water: 1 = crosses water. mud: share of speed kept in mud.
 # grip: whole headings per frame the tank's momentum swings round to follow the hull. 0 = it always goes the way the hull faces; a little under turn makes it drift through every turn.
-# damage_taken: share of every hit that gets through (0.75 = a quarter less). ram: damage per frame to an enemy driven through. dash_cd: frames between dashes.
-id,name,speed,turn,accel,grip,water,mud,damage_taken,ram,dash_cd,price
-wheels,Wheels,0.055,0,0,0,0,0.4,1,0,72,0
-treads,Treads,0.055,4,0,0,0,0.8,0.75,0,72,20
-racing,Racing tyres,0.14,5,0.004,2,0,0.4,1,0,144,22
-legs,Spring legs,0.042,0,0,0,0,0.4,1,0,90,22
-hover,Hover skirt,0.065,0,0.0035,0,1,1,1,0,90,25
-spiked,Spiked treads,0.05,3,0,0,0,0.4,1,0.5,108,30
+# ram: damage per frame to an enemy driven through. dash_cd: frames between dashes.
+id,name,speed,turn,accel,grip,water,mud,ram,dash_cd,price
+wheels,Wheels,0.055,0,0,0,0,0.4,0,72,0
+racing,Racing tyres,0.14,5,0.004,2,0,0.4,0,144,22
+legs,Spring legs,0.042,0,0,0,0,0.4,0,90,22
+hover,Hover skirt,0.065,0,0.0035,0,1,1,0,90,25
+spiked,Spiked treads,0.05,3,0,0,0,0.4,0.5,108,30

@@ -8,9 +8,11 @@
 // reach, holds premium gear.
 import { Rng } from 'utils/rng';
 import {
+	HIDDEN_WEAPONS,
 	Item,
 	MADE_WEAPONS,
 	PREMIUM_WEAPONS,
+	SHOP_ONLY,
 	TIRE_COUNT,
 	Tire,
 	WEAPON_COUNT,
@@ -26,10 +28,11 @@ const GROUND = new Set(['.', '~', 'I', 'L', '%', '=', '^', '>', 'v', '<']);
 const BELTS = ['^', '>', 'v', '<'];
 
 const COMMON_WEAPONS: readonly number[] = Array.from({ length: WEAPON_COUNT }, (_, w) => w).filter(
-	(w) => w !== Weapon.cannon && !PREMIUM_WEAPONS.includes(w) && !MADE_WEAPONS.includes(w)
+	(w) => w !== Weapon.cannon && ![...PREMIUM_WEAPONS, ...MADE_WEAPONS, ...SHOP_ONLY, ...HIDDEN_WEAPONS].includes(w)
 );
 const SHOP_STOCK: readonly number[] = [
 	...PREMIUM_WEAPONS.map(weaponItem),
+	...SHOP_ONLY.map(weaponItem),
 	weaponItem(Weapon.mortar),
 	weaponItem(Weapon.beam),
 	weaponItem(Weapon.flame),
@@ -308,7 +311,8 @@ function coin(rng: Rng): number {
 	return r < 0.62 ? Item.coin : r < 0.9 ? Item.cash : r < 0.98 ? Item.bag : Item.gem;
 }
 
-function powerUp(rng: Rng, water: boolean): number {
+/** Something worth picking up that is not money: an upgrade, a repair, a boost, a weapon, tyres. */
+export function powerUp(rng: Rng, water: boolean): number {
 	const r = rng.next();
 	if (r < 0.08) return Item.hpUp;
 	if (r < 0.12) return Item.armorUp;
@@ -318,10 +322,12 @@ function powerUp(rng: Rng, water: boolean): number {
 	if (r < 0.44) return Item.heart;
 	if (r < 0.55) return Item.battery;
 	if (r < 0.59) return Item.cannonUp;
-	if (r < 0.66) return Item.power;
-	if (r < 0.73) return Item.haste;
-	if (r < 0.78) return Item.barrier;
-	if (r < 0.92) return weaponItem(rng.pick(COMMON_WEAPONS));
+	if (r < 0.64) return Item.power;
+	if (r < 0.69) return Item.haste;
+	if (r < 0.73) return Item.barrier;
+	if (r < 0.78) return Item.twinShot;
+	if (r < 0.83) return Item.tripleShot;
+	if (r < 0.93) return weaponItem(rng.pick(COMMON_WEAPONS));
 	if (water && rng.chance(0.4)) return tireItem(Tire.hover);
 	return tireItem(rng.int(1, TIRE_COUNT - 1));
 }

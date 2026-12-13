@@ -17,16 +17,21 @@ export function ringOf(c: TanksConst, cell: number): number {
 	return Math.min(x, y, c.w - 1 - x, c.h - 1 - y);
 }
 
-/** The frame the collapse begins, or Infinity in a match with no time limit. */
+/** The time limit in frames; 0 for none. A score match has a clock but no collapse: time up is counted in `score.ts`. */
+function limitFrames(c: TanksConst): number {
+	return c.config.score ? 0 : c.config.timeLimitSec * FPS;
+}
+
+/** The frame the collapse begins, or Infinity in a match where nothing collapses. */
 export function shrinkStart(c: TanksConst): number {
-	const limit = c.config.timeLimitSec * FPS;
+	const limit = limitFrames(c);
 	if (limit <= 0) return Infinity;
 	return TUNE.READY_FRAMES + limit - Math.min(TUNE.SHRINK_FRAMES, limit);
 }
 
 /** The frame `ring` collapses: the rings go at even intervals, the innermost as the time runs out. */
 export function collapseTick(c: TanksConst, ring: number): number {
-	const limit = c.config.timeLimitSec * FPS;
+	const limit = limitFrames(c);
 	if (limit <= 0) return Infinity;
 	const span = Math.min(TUNE.SHRINK_FRAMES, limit);
 	return shrinkStart(c) + Math.floor(((ring + 1) * span) / ringCount(c));

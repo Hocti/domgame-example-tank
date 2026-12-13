@@ -1,4 +1,4 @@
-// Versus setup, step one: the map, the time limit, the lives and how many CPUs. Who plays is
+// Versus setup, step one: the map, the mode and its rules, the time limit and how many CPUs. Who plays is
 // step two (`JoinScreen`), where every controller speaks for itself.
 import { register, html } from 'domgameui';
 import { NO, type Input } from 'controlwrap';
@@ -7,12 +7,13 @@ import { nav } from '../app';
 import { generateMap } from '../game/mapgen';
 import { levelMap, type LevelDef } from '../game/levels';
 import { RECIPES, getRecipe, type MapDef } from '../game/maps';
-import { MAX_TANKS } from '../game/matchSetup';
+import { MAX_TANKS, SCORE_HPS, SCORE_TARGETS, type VersusRules } from '../game/matchSetup';
 import { seatCss } from '../game/palette';
 import { levelShelves } from '../store/levels';
 import { settings } from '../store/settings';
 import { CELL_COLORS, SPAWN_SEAT } from './cellLook';
 import { CPU_NAMES } from './labels';
+import { MODES, MODE_HELP, SCORE_HP_HELP, SCORE_TARGET_HELP, modeLabel, percentLabel } from './versusRules';
 import { AnimScreen } from './transitions';
 import '../components';
 
@@ -39,6 +40,11 @@ export class VersusScreen extends AnimScreen {
 	private levelId = '';
 	private timeLimitSec = settings.get().versus.timeLimitSec;
 	private lives = LIVES.includes(settings.get().versus.lives) ? settings.get().versus.lives : 1;
+	private mode: VersusRules['mode'] = settings.get().versus.mode === 'score' ? 'score' : 'last';
+	private scoreTarget = SCORE_TARGETS.includes(settings.get().versus.scoreTarget)
+		? settings.get().versus.scoreTarget
+		: 10;
+	private scoreHp = SCORE_HPS.includes(settings.get().versus.scoreHp) ? settings.get().versus.scoreHp : 50;
 	private cpus = CPU_COUNTS.includes(settings.get().versus.cpus) ? settings.get().versus.cpus : 1;
 	private cpuLevel = CPU_NAMES[settings.get().versus.cpuLevel - 1] ? settings.get().versus.cpuLevel : 2;
 
@@ -81,6 +87,19 @@ export class VersusScreen extends AnimScreen {
 		this.timeLimitSec = TIME_LIMITS.find((sec) => this.timeLabel(sec) === this.valueOf('time')) ?? 0;
 	};
 
+	private onMode = () => {
+		this.mode = MODES.find((mode) => modeLabel(mode) === this.valueOf('mode')) ?? 'last';
+		this.requestUpdate();
+	};
+
+	private onScoreTarget = () => {
+		this.scoreTarget = Number(this.valueOf('score-target')) || 10;
+	};
+
+	private onScoreHp = () => {
+		this.scoreHp = SCORE_HPS.find((n) => percentLabel(n) === this.valueOf('score-hp')) ?? 50;
+	};
+
 	private onLives = () => {
 		this.lives = LIVES.find((n) => this.livesLabel(n) === this.valueOf('lives')) ?? 1;
 	};
@@ -109,6 +128,9 @@ export class VersusScreen extends AnimScreen {
 			lives: this.lives,
 			cpus: this.cpus,
 			cpuLevel: this.cpuLevel,
+			mode: this.mode,
+			scoreTarget: this.scoreTarget,
+			scoreHp: this.scoreHp,
 		};
 		settings.set({ versus: setup });
 		nav.toJoin({ ...setup, level: this.level() });
@@ -166,21 +188,48 @@ export class VersusScreen extends AnimScreen {
 						>${t('Map')}</app-select
 					>
 					<app-select
+						name="mode"
+						options=${MODES.map(modeLabel).join(',')}
+						value=${modeLabel(this.mode)}
+						help=${MODE_HELP}
+						@callback=${this.onMode}
+						>${t('Mode')}</app-select
+					>
+					<app-select
 						name="time"
 						options=${TIME_LIMITS.map((sec) => this.timeLabel(sec)).join(',')}
 						value=${this.timeLabel(this.timeLimitSec)}
-						help=${t2('When time runs out, every tank starts losing HP.')}
+						help=${t2('Last tank standing: over the last 30 seconds the arena collapses ring by ring. Score match: when time runs out, the most points win.')}
 						@callback=${this.onTime}
 						>${t('Time limit')}</app-select
 					>
-					<app-select
-						name="lives"
-						options=${LIVES.map((n) => this.livesLabel(n)).join(',')}
-						value=${this.livesLabel(this.lives)}
-						help=${t2('Tanks per player. A destroyed tank comes back at its corner — but every extra life means less HP.')}
-						@callback=${this.onLives}
-						>${t('Lives')}</app-select
-					>
+					${
+						this.mode === 'score'
+							? html`<app-select
+										name="score-target"
+										options=${SCORE_TARGETS.join(',')}
+										value=${String(this.scoreTarget)}
+										help=${SCORE_TARGET_HELP}
+										@callback=${this.onScoreTarget}
+										>${t('Points to win')}</app-select
+									>
+									<app-select
+										name="score-hp"
+										options=${SCORE_HPS.map(percentLabel).join(',')}
+										value=${percentLabel(this.scoreHp)}
+										help=${SCORE_HP_HELP}
+										@callback=${this.onScoreHp}
+										>${t('HP and armour')}</app-select
+									>`
+							: html`<app-select
+									name="lives"
+									options=${LIVES.map((n) => this.livesLabel(n)).join(',')}
+									value=${this.livesLabel(this.lives)}
+									help=${t2('Tanks per player. A destroyed tank comes back at its corner — but every extra life means less HP.')}
+									@callback=${this.onLives}
+									>${t('Lives')}</app-select
+								>`
+					}
 					<app-select
 						name="cpus"
 						options=${CPU_COUNTS.join(',')}

@@ -8,6 +8,12 @@ export const TANK_HALF = 0.34;
 export const TANK_HIT_R = 0.36;
 export const SHELL_R = 0.09;
 export const ROCK_R = 0.3;
+/** Half the side of the boss's hull, in tiles: it fills three cells and fits a three-cell lane. */
+export const BOSS_HALF = 1.4;
+/** The boss as a shot sees it: a circle round its middle. */
+export const BOSS_HIT_R = 1.4;
+/** How close a shot must pass to a bomb or a rocket in flight to set it off. */
+export const FRAGILE_R = 0.28;
 /** The fastest a shell may fly: under a hit circle's diameter, so no step jumps a tank. */
 export const MAX_SHELL_SPEED = 0.45;
 
@@ -76,9 +82,6 @@ export const TUNE_KEYS = [
 	'BOMBS_PER_TANK',
 	'C4_PER_TANK',
 	'MORTAR_FLIGHT',
-	'SHRAPNEL_DAMAGE',
-	'SHRAPNEL_SPEED',
-	'SHRAPNEL_LIFE',
 	'AURORA_DRAIN',
 	'MONEY_SHOT_COST',
 	'MONEY_DAMAGE_DIV',
@@ -88,10 +91,13 @@ export const TUNE_KEYS = [
 	'NITRO_BOOST',
 	'HOP_CELLS',
 	'HOP_FRAMES',
-	'BOOST_SPEED',
-	'CHARGE_SPEED',
+	'BOOST_FRAMES',
+	'BOOST_MULT',
+	'CHARGE_WINDUP',
+	'CHARGE_CELLS',
 	'CHARGE_FRAMES',
 	'CHARGE_DAMAGE',
+	'CHARGE_WAVE',
 	'FOE1_ARMOR',
 	'FOE1_POWER',
 	'FOE1_REWARD',
@@ -101,6 +107,54 @@ export const TUNE_KEYS = [
 	'FOE3_ARMOR',
 	'FOE3_POWER',
 	'FOE3_REWARD',
+	'EASY_POWER',
+	'HARD_POWER',
+	'EASY_AIM_SLOP',
+	'NORMAL_AIM_SLOP',
+	'EASY_BLUNDER',
+	'NORMAL_BLUNDER',
+	'BLUNDER_FRAMES',
+	'SCORE_RESPAWN_FRAMES',
+	'SCORE_RESTOCK_FRAMES',
+	'SCORE_RESTOCK_SHARE',
+	'BOSS_HP',
+	'BOSS_POWER',
+	'BOSS_REWARD',
+	'BOSS_TIME_LIMIT',
+	'BOSS_FRONT_TAKEN',
+	'BOSS_REAR_TAKEN',
+	'BOSS_REAR_ARC',
+	'BOSS_SPEED',
+	'BOSS_HULL_TURN',
+	'BOSS_AIM_TURN',
+	'BOSS_TOUCH_DAMAGE',
+	'BOSS_SHOVE',
+	'BOSS_IDLE_FRAMES',
+	'BOSS_RAGE_HP',
+	'BOSS_GUN_RELOAD',
+	'BOSS_BROADSIDE_WINDUP',
+	'BOSS_ROCKET_WINDUP',
+	'BOSS_ROCKET_GAP',
+	'BOSS_LASER_LOCK_GAP',
+	'BOSS_LASER_WINDUP',
+	'BOSS_LASER_GAP',
+	'BOSS_BOMBS',
+	'BOSS_BOMB_GAP',
+	'BOSS_JUMP_WINDUP',
+	'BOSS_JUMP_FRAMES',
+	'BOSS_SLAM_RADIUS',
+	'BOSS_SLAM_DAMAGE',
+	'BOSS_CHARGE_WINDUP',
+	'BOSS_CHARGE_SPEED',
+	'BOSS_CHARGE_FRAMES',
+	'BOSS_CHARGE_DAMAGE',
+	'BOSS_CHARGE_STUCK',
+	'BOSS_PILLAR_HP',
+	'BOSS_PILLAR_WINDUP',
+	'BOSS_PILLAR_FRAMES',
+	'BOSS_PILLAR_HALF',
+	'BOSS_PILLAR_TURN',
+	'BOSS_RECOVER',
 ] as const;
 export type TuneKey = (typeof TUNE_KEYS)[number];
 

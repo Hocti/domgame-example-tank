@@ -11,9 +11,10 @@ import { ControlWrap, ControllerId, GamepadMaster, NO, PAUSE, type Input, type I
 import { sfx } from '../audio/sfx';
 import { hiddenNow } from '../clock';
 import { t } from '../i18n';
+import { icon } from '../icons';
 import { nav } from '../app';
 import type { LevelDef } from '../game/levels';
-import { MAX_TANKS, versusConfig, versusProblem, versusSeats } from '../game/matchSetup';
+import { MAX_TANKS, scoreRules, versusConfig, versusProblem, versusSeats, type VersusRules } from '../game/matchSetup';
 import { seatCss } from '../game/palette';
 import { touchControlsOn } from '../components/TouchControls';
 import { JoinRoster } from './joinRoster';
@@ -22,7 +23,7 @@ import { AnimScreen } from './transitions';
 import '../components';
 
 /** What the versus setup screen decided, handed on to this one. */
-export type VersusSetup = {
+export type VersusSetup = VersusRules & {
 	mapId: string;
 	level?: LevelDef;
 	timeLimitSec: number;
@@ -143,7 +144,9 @@ export class JoinScreen extends AnimScreen {
 			this.left = true;
 			sfx('go');
 			const s = this.setup;
-			nav.toGame(versusConfig(s.mapId, s.timeLimitSec, this.seats(), s.lives, s.level), { kind: 'versus' });
+			nav.toGame(versusConfig(s.mapId, s.timeLimitSec, this.seats(), s.lives, s.level, scoreRules(s)), {
+				kind: 'versus',
+			});
 			return;
 		}
 		const second = Math.ceil(ms / 1000);
@@ -166,7 +169,7 @@ export class JoinScreen extends AnimScreen {
 		if (!seat) return frame(html`<div class="text-[1.3rem] font-bold text-white/60">${t('Empty')}</div>`, true);
 		if (seat.kind === 'cpu') {
 			return frame(
-				html`<div class="text-[3rem] leading-none">🤖</div>
+				html`<div class="text-[3rem] leading-none">${icon('ui-enemy')}</div>
 					<div class="text-[1.2rem] font-bold">${t(CPU_NAMES[seat.level - 1] ?? '')}</div>`,
 				true
 			);
@@ -215,7 +218,7 @@ export class JoinScreen extends AnimScreen {
 										<span>${seatName(index)}</span>
 										${
 											ControllerId.isVirtual(index)
-												? html`<span>👆</span>`
+												? html`<span>${icon('ui-tap')}</span>`
 												: html`<span
 														>${renderKeyText('%fire%', glyphCtxForPlayer(index))}</span
 													>`

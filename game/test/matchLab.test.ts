@@ -22,6 +22,7 @@ type Options = {
 	cpus?: number;
 	tuning: { inputDelay: number; rollbackFrames: number };
 	mapId?: string;
+	score?: MatchConfig['score'];
 };
 
 function config(options: Options): MatchConfig {
@@ -31,7 +32,8 @@ function config(options: Options): MatchConfig {
 	for (let i = 0; i < (options.cpus ?? 0); i++)
 		players.push({ controllerIndex: -1, cpu: 2, team: humans + i, color: humans + i });
 	// Many lives and no clock: the match must still be running when the comparison ends.
-	return { mapId: options.mapId ?? 'river', players, timeLimitSec: 0, lives: 3, seed: options.seed };
+	const rules = options.score ? { score: options.score } : {};
+	return { mapId: options.mapId ?? 'river', players, timeLimitSec: 0, lives: 3, seed: options.seed, ...rules };
 }
 
 function match(options: Options) {
@@ -96,6 +98,7 @@ function drive(state: TanksState, seat: number, tick: number): TankInput {
 		fire: (tick + seat * 7) % 20 < 12,
 		special: (tick + seat * 19) % 240 === 0,
 		auto: seat % 2 === 0,
+		keep: seat % 3 === 0,
 		swap: (tick + seat * 31) % 400 === 0,
 		dash: (tick + seat * 41) % 170 === 0,
 		gear: (tick + seat * 61) % 500 === 0,
@@ -145,6 +148,25 @@ describe('tanks, whole matches on a simulated datagram link', () => {
 		expect(report.truthThrough).toBe(report.verifiedThrough);
 		expect(report.verifiedThrough).toBeGreaterThan(3000);
 		for (const machine of report.machines) expect(machine.rollbacks).toBeGreaterThan(50);
+		lab.dispose();
+	}, 30_000);
+
+	it('a score match — respawns, the crown, power-ups appearing — through loss and rollback', () => {
+		const { lab } = match({
+			seed: 'points',
+			impair: PRESETS.bad,
+			machines: [1, 1],
+			cpus: 2,
+			tuning: { inputDelay: 2, rollbackFrames: 10 },
+			// Far out of reach: the match must still be running when the comparison ends.
+			score: { target: 999, hp: 50 },
+		});
+		lab.run(60_000);
+		const report = sound(lab.report());
+		expect(report.truthThrough).toBe(report.verifiedThrough);
+		expect(report.verifiedThrough).toBeGreaterThan(3000);
+		const state = lab.machine('m0').sim!.fullState!;
+		expect(state.tanks.reduce((points, t) => points + t.score, 0)).toBeGreaterThan(0);
 		lab.dispose();
 	}, 30_000);
 

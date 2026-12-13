@@ -24,20 +24,20 @@ export const CELL_COLORS: Record<string, string> = {
 	O: '#7048e8',
 };
 
-/** What stands in the cell, as an emoji; ground types have none and are told apart by colour. */
-export const CELL_EMOJI: Record<string, string> = {
-	T: '🌳',
-	B: '🧱',
-	R: '🪨',
-	'#': '⬛',
-	'@': '🗼',
-	$: '🏪',
-	'=': '⚡',
-	'^': '⬆️',
-	'>': '➡️',
-	v: '⬇️',
-	'<': '⬅️',
-	O: '🌀',
+/** What stands in the cell, as an icon of `assets/icons/`; ground types have none and are told apart by colour. */
+export const CELL_ICONS: Record<string, string> = {
+	T: 'o-tree',
+	B: 'o-brick',
+	R: 'o-rock',
+	'#': 'o-steel',
+	'@': 'o-turret',
+	$: 'o-shop',
+	'=': 'o-zap',
+	'^': 'ui-up',
+	'>': 'ui-right',
+	v: 'ui-down',
+	'<': 'ui-left',
+	O: 'o-teleport',
 };
 
 export const CELL_NAMES: Record<string, string> = {

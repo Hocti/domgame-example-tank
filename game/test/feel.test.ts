@@ -102,7 +102,7 @@ describe('auto-aim', () => {
 		expect(a!.dir).toBe(LEFT);
 	});
 
-	it('skips an enemy behind a block, and leaves an aimed or idle turret alone', () => {
+	it('skips an enemy behind a block, gives way to an aim, and faces the hull with nobody to aim at', () => {
 		const game = three();
 		const [a, b, c] = game.fullState.tanks;
 		b!.hp = 20;
@@ -111,11 +111,20 @@ describe('auto-aim', () => {
 		expect(a!.dir).toBe(RIGHT);
 		run(game, 1, { fire: true, auto: true, aim: UP });
 		expect(a!.dir).toBe(UP);
-		run(game, 2, { auto: true });
-		expect(a!.dir).toBe(a!.body);
 		c!.alive = false;
 		run(game, 1, { fire: true, auto: true });
 		expect(a!.dir).toBe(a!.body);
+	});
+
+	it('stays on its target between shots rather than swinging back to the hull', () => {
+		const game = three();
+		const [a, , c] = game.fullState.tanks;
+		c!.hp = 20;
+		run(game, 1, { fire: true, auto: true });
+		expect(a!.dir).toBe(RIGHT);
+		run(game, 30, { auto: true });
+		expect(a!.dir).toBe(RIGHT);
+		expect(a!.body).toBe(UP);
 	});
 
 	it('is off unless the input asks for it', () => {

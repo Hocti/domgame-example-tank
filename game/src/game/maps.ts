@@ -174,6 +174,10 @@ export const RECIPES: readonly Recipe[] = [
 		shops: 2,
 		rail: true,
 	},
+	// Open ground and cover the boss flattens as it comes: nothing in it can stop a hull three cells across.
+	{ ...none, id: 'arena', name: t2('Proving Ground'), w: 17, h: 13, blocks: 0.3, mix: [4, 4, 2] },
+	// Three bosses from three corners: room to run between them, and cover none of them minds.
+	{ ...none, id: 'colosseum', name: t2('Colosseum'), w: 25, h: 25, blocks: 0.3, mix: [4, 4, 2] },
 ];
 
 export function getRecipe(id: string): Recipe {
@@ -191,7 +195,11 @@ export type Foe = {
 	after: number;
 };
 
-export type Stage = { mapId: string; foes: readonly Foe[] };
+/**
+ * `bosses`: the stage is that many bosses instead of a line-up of `foes` — one alone in the middle
+ * of the arena, several in the corners the player does not start in.
+ */
+export type Stage = { mapId: string; foes: readonly Foe[]; bosses?: number };
 
 const foe = (level: number, hp: number, after = 0): Foe => ({ level, hp, after });
 
@@ -207,7 +215,7 @@ export function foeGrade(level: number): { armor: number; power: number } {
 /**
  * The campaign: destroy every enemy on a map, inside `SOLO_TIME_LIMIT`, to unlock the next. A stage opens with a few
  * enemies that fall quickly; tougher ones roll out as they do. At most three start on the field,
- * and elites wait for the last two stages. **tuning**
+ * and elites wait for the last two stages before the bosses. **tuning**
  */
 export const STAGES: readonly Stage[] = [
 	{ mapId: 'meadow', foes: [foe(1, 15), foe(1, 15), foe(1, 30, 1)] },
@@ -223,6 +231,8 @@ export const STAGES: readonly Stage[] = [
 		mapId: 'inferno',
 		foes: [foe(2, 20), foe(2, 20), foe(2, 20), foe(3, 40, 1), foe(3, 55, 2), foe(3, 100, 4)],
 	},
+	{ mapId: 'arena', foes: [], bosses: 1 },
+	{ mapId: 'colosseum', foes: [], bosses: 3 },
 ];
 
 /**

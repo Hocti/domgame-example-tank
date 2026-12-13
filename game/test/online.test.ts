@@ -17,7 +17,17 @@ import {
 	type RoomSetup,
 } from '../src/net/online';
 
-const SETUP: RoomSetup = { mapId: 'river', levelName: '', timeLimitSec: 180, lives: 2, cpus: 3, cpuLevel: 2 };
+const SETUP: RoomSetup = {
+	mapId: 'river',
+	levelName: '',
+	timeLimitSec: 180,
+	lives: 2,
+	cpus: 3,
+	cpuLevel: 2,
+	mode: 'last',
+	scoreTarget: 10,
+	scoreHp: 50,
+};
 
 /** A rendezvous nobody else is on. */
 const alone: Rendezvous = {

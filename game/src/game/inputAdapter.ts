@@ -15,14 +15,16 @@ export type MouseAim = { aim: number; fire: boolean; special: boolean };
  * `touch` is the on-screen controls, already quantised; it drives the touch seat
  * (`ControllerId.VIRTUAL`) and the solo seat. `mouse` is this frame's reading
  * of the mouse, for the seat `mouseSeat` names; a stick or an arrow key that is aiming outranks it.
- * `auto` is this machine's auto-aim setting, carried by every human seat it plays.
+ * `auto` and `keep` are this machine's settings — auto-aim, and not putting on gear picked up —
+ * carried by every human seat it plays.
  */
 export function adaptInputs(
 	ips: InputGroup,
 	players: readonly PlayerSetup[],
 	touch: TankInput = IDLE_INPUT,
 	mouse?: MouseAim,
-	auto = false
+	auto = false,
+	keep = false
 ): TankInput[] {
 	// The arrow keys are keyboard 1's aim keys only while no other keyboard seat is playing on them.
 	const sharedKeyboard = players.some(
@@ -31,7 +33,7 @@ export function adaptInputs(
 	const pointed = mouse ? mouseSeat(players) : -1;
 	return players.map((p, i) => {
 		const seat = adaptSeat(ips, p, touch, sharedKeyboard);
-		const inp = auto && !p.cpu ? { ...seat, auto } : seat;
+		const inp = (auto || keep) && !p.cpu ? { ...seat, auto, keep } : seat;
 		if (i !== pointed) return inp;
 		return {
 			...inp,
@@ -100,6 +102,7 @@ function adaptOne(ip: Input, arrowAim: boolean): TankInput {
 		fire: pressed('fire') === 1,
 		special: pressed('special') === 1,
 		auto: false,
+		keep: false,
 		swap: pressed('swap') === 1,
 		dash: pressed('dash') === 1,
 		gear: pressed('gear') === 1,

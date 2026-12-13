@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { TanksGame, zapState } from '../src/game/TanksGame';
 import { TUNE } from '../src/game/constants';
 import { ITEMS, Item, Tire, Weapon, weaponItem } from '../src/game/items';
+import { hurtTank } from '../src/game/rules';
 import { Phase, Tile, Wall } from '../src/game/types';
 import {
 	EAST,
@@ -26,11 +27,11 @@ describe('pickups and the shop', () => {
 	it('adds up coins of every size and switches to a weapon the moment it is picked up', () => {
 		const game = startGame(['1cng..', '......', '3....4'], [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
-		game.fullState.item[4] = weaponItem(Weapon.triple);
+		game.fullState.item[4] = weaponItem(Weapon.shotgun);
 		place(t, 0.5, 0.5);
 		run(game, 80, EAST);
 		expect(t.money).toBe(1 + 5 + 40);
-		expect(t.weapon).toBe(Weapon.triple);
+		expect(t.weapon).toBe(Weapon.shotgun);
 		expect(game.fullState.item[1]).toBe(Item.none);
 	});
 
@@ -202,6 +203,25 @@ describe('the transport cart', () => {
 		expect(a!.riding).toBe(false);
 		expect(a!.x).toBeCloseTo(5.5, 5);
 		expect(health(b!)).toBe(FULL - TUNE.CART_DAMAGE);
+	});
+
+	it('nothing hurts a tank while it rides', () => {
+		const game = startGame(['1X++++++X', '.........', '3.......4'], [human(0), human(1)]);
+		const [a, b] = game.fullState.tanks;
+		a!.money = TUNE.CART_FARE;
+		place(a!, 0.5, 0.5);
+		place(b!, 4.5, 1.5, UP);
+		run(game, 12, EAST);
+		expect(a!.riding).toBe(true);
+		a!.burn = TUNE.BURN_FRAMES;
+		hurtTank(game.fullState, game.fullConst, 0, 50, 1);
+		run(game, 8);
+		expect(a!.riding).toBe(true);
+		expect(health(a!)).toBe(FULL);
+		run(game, 30);
+		expect(a!.riding).toBe(false);
+		hurtTank(game.fullState, game.fullConst, 0, 50, 1);
+		expect(health(a!)).toBeLessThan(FULL);
 	});
 
 	it('does not move for a tank that cannot pay', () => {

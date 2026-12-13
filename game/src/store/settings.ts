@@ -3,6 +3,7 @@ import { SettingsStore } from 'settings_store';
 import type { mappingGroup } from 'controlwrap';
 import type { Lang } from 'i18n';
 import { storageKey } from '../identity';
+import type { Difficulty } from '../game/types';
 
 /** Keyboard seats the game ships a key cluster for (`input.ts`). */
 export const MAX_KEYBOARD_PLAYERS = 4;
@@ -20,6 +21,12 @@ export const DEFAULT_TOUCH_LAYOUT: Record<TouchPart, TouchSpot> = {
 	special: { x: 70, y: 41, size: 100 },
 };
 
+/**
+ * A `Kit` as it is kept: weapons and tyres by their keys (`WeaponKey`, `TireKey`), because their
+ * numbers move whenever gear is added or taken out. '' for an empty special slot.
+ */
+export type SavedKit = { weapon: string; special: string; rounds: number; tire: string };
+
 /** One controller's mapping as the player left it, keyed by `input.ts`'s `mappingKey`. */
 export type SavedMapping = { key: string; mapping: mappingGroup };
 
@@ -31,10 +38,23 @@ export type GameSettings = {
 	/** How many campaign stages have been beaten; stage `cleared` is the next one to play. */
 	/**
 	 * `carry[i]` is the most coins stage `i` was cleared with: what stage `i + 1` starts with.
+	 * `kits[i]` is the gear it was last cleared with, by name (`SavedKit`): what stage `i + 1` starts with on.
 	 */
-	campaign: { cleared: number; carry: number[] };
+	campaign: { cleared: number; carry: number[]; kits: (SavedKit | null)[] };
+	/** How a campaign stage or a drawn level plays: the enemies' strength and how well the CPUs play. */
+	difficulty: Difficulty;
 	/** `cpus` CPU tanks of level `cpuLevel` fill the corners the players who joined leave free. */
-	versus: { mapId: string; timeLimitSec: number; lives: number; cpus: number; cpuLevel: number };
+	/** `mode`, `scoreTarget`, `scoreHp`: last tank standing, or a score match and its two settings (`VersusRules`). */
+	versus: {
+		mapId: string;
+		timeLimitSec: number;
+		lives: number;
+		cpus: number;
+		cpuLevel: number;
+		mode: 'last' | 'score';
+		scoreTarget: number;
+		scoreHp: number;
+	};
 	controls: {
 		/** How many players share the keyboard, 1..`MAX_KEYBOARD_PLAYERS`. */
 		keyboardPlayers: number;
@@ -42,6 +62,8 @@ export type GameSettings = {
 		mappings: SavedMapping[];
 		/** Firing with nothing aiming turns the turret to the weakest enemy in a clear line (`TankInput.auto`). */
 		autoAim: boolean;
+		/** A weapon or tyre picked up is put on at once. Off: it is owned, and what is in use stays (`TankInput.keep`). */
+		autoEquip: boolean;
 	};
 	touch: {
 		/** 'auto' shows the on-screen controls on a touch screen. */
@@ -68,9 +90,19 @@ export const DEFAULT_SETTINGS: GameSettings = {
 	version: 1,
 	language: '',
 	audio: { se: 75 },
-	campaign: { cleared: 0, carry: [] },
-	versus: { mapId: 'river', timeLimitSec: 180, lives: 1, cpus: 3, cpuLevel: 2 },
-	controls: { keyboardPlayers: 2, mappings: [], autoAim: false },
+	campaign: { cleared: 0, carry: [], kits: [] },
+	difficulty: 'normal',
+	versus: {
+		mapId: 'river',
+		timeLimitSec: 180,
+		lives: 1,
+		cpus: 3,
+		cpuLevel: 2,
+		mode: 'last',
+		scoreTarget: 10,
+		scoreHp: 50,
+	},
+	controls: { keyboardPlayers: 2, mappings: [], autoAim: false, autoEquip: true },
 	touch: { mode: 'auto', size: 100, opacity: 70, layout: DEFAULT_TOUCH_LAYOUT },
 	view: { zoom: 100 },
 	online: { name: '', clientKey: '', server: '' },

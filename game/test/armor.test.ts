@@ -36,7 +36,7 @@ describe('armour', () => {
 
 	it("gives an ordinary enemy none, a seasoned one a little and an elite a player's", () => {
 		expect([1, 2, 3].map((g) => foeGrade(g).armor)).toEqual([0, 10, TUNE.BASE_ARMOR]);
-		const stage = STAGES.length - 1;
+		const stage = STAGES.findLastIndex((def) => !def.bosses);
 		const game = new TanksGame({ ...campaignConfig(stage), seed: 'grades' });
 		game.fullState.tanks.slice(1).forEach((t, k) => {
 			expect(t.maxArmor).toBe(foeGrade(STAGES[stage]!.foes[k]!.level).armor);
@@ -61,9 +61,9 @@ describe('enemy grades', () => {
 		expect(foeGrade(3).power).toBe(1);
 	});
 
-	it('keeps elites for the last two stages', () => {
+	it('keeps elites for the last two stages before the boss', () => {
 		const first = STAGES.findIndex((stage) => stage.foes.some((f) => f.level === 3));
-		expect(first).toBe(STAGES.length - 2);
+		expect(first).toBe(STAGES.filter((stage) => !stage.bosses).length - 2);
 	});
 });
 

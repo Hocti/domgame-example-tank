@@ -106,27 +106,28 @@ describe('super aurora cannon', () => {
 });
 
 describe('upgraded cannon', () => {
-	function upgraded(rows: string[], level: number) {
+	function upgraded(rows: string[]) {
 		const game = startGame(rows, [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
-		t.cannonLv = level;
+		t.charger = true;
 		t.mp = t.maxMp = 1000;
 		return { game, t };
 	}
 
-	it('a cannon upgrade lying on the ground raises the level, up to two', () => {
+	it('one cannon upgrade is the whole upgrade: a second one is only worth its refund', () => {
 		const game = startGame(['1......2', '........', '3......4'], [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
 		game.fullState.item[1] = Item.cannonUp;
 		game.fullState.item[2] = Item.cannonUp;
-		game.fullState.item[3] = Item.cannonUp;
 		place(t, 0.5, 0.5);
-		run(game, 70, { mx: 4 });
-		expect(t.cannonLv).toBe(2);
+		run(game, 20, { mx: 4 });
+		expect([t.charger, t.money]).toEqual([true, 0]);
+		run(game, 30, { mx: 4 });
+		expect([t.charger, t.money]).toEqual([true, TUNE.DUPLICATE_REFUND]);
 	});
 
 	it('fires on the press and again, charged, on the release', () => {
-		const { game } = upgraded(['1......2', '........', '3......4'], 1);
+		const { game } = upgraded(['1......2', '........', '3......4']);
 		run(game, 1, fire);
 		expect(game.fullState.bullets.map((b) => b.kind)).toEqual([BulletKind.shell]);
 		run(game, CHARGED_SHOTS[0]!.frames, fire);
@@ -135,19 +136,25 @@ describe('upgraded cannon', () => {
 		expect(game.fullState.bullets.some((b) => b.kind === BulletKind.charged)).toBe(true);
 	});
 
-	it('a short tap charges nothing, and level 1 never reaches the giant shell', () => {
-		const { game } = upgraded(['1......2', '........', '3......4'], 1);
+	it('a short tap charges nothing, a longer hold the first stage, a full hold the giant shell', () => {
+		const { game } = upgraded(['1......2', '........', '3......4']);
+		const kinds = () => game.fullState.bullets.map((b) => b.kind);
 		run(game, 10, fire);
 		run(game, 1);
-		expect(game.fullState.bullets.every((b) => b.kind === BulletKind.shell)).toBe(true);
-		run(game, 30);
-		run(game, 200, fire);
+		expect(kinds().every((kind) => kind === BulletKind.shell)).toBe(true);
+		run(game, 40);
+		run(game, CHARGED_SHOTS[1]!.frames - 1, fire);
 		run(game, 1);
-		expect(game.fullState.bullets.some((b) => b.kind === BulletKind.giant)).toBe(false);
+		expect(kinds()).toContain(BulletKind.charged);
+		expect(kinds()).not.toContain(BulletKind.giant);
+		run(game, 40);
+		run(game, 1 + CHARGED_SHOTS[1]!.frames, fire);
+		run(game, 1);
+		expect(kinds()).toContain(BulletKind.giant);
 	});
 
 	it('the giant shell breaks through three things, then is spent', () => {
-		const { game } = upgraded(['1.RTBTT.', '........', '3......4'], 2);
+		const { game } = upgraded(['1.RTBTT.', '........', '3......4']);
 		run(game, 1 + CHARGED_SHOTS[1]!.frames, fire);
 		run(game, 60);
 		const tile = game.fullState.tile;

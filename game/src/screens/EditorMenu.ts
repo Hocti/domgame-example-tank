@@ -5,6 +5,7 @@ import { NO, type Input } from 'controlwrap';
 import { randomSeed } from 'utils/rng';
 import { sfx } from '../audio/sfx';
 import { t, t2 } from '../i18n';
+import { icon } from '../icons';
 import { nav } from '../app';
 import { TextPrompt } from '../components/TextPrompt';
 import { LEVEL_SIZES, STARTING_COINS, levelOptions, resizeLevel, scatterLoot, type LevelOptions } from '../game/levels';
@@ -14,6 +15,7 @@ import { deleteLevel } from '../store/levels';
 import type { EditorScreen } from './EditorScreen';
 import { SCROLL_PANEL_STYLE } from './panelStyle';
 import { AnimPanel } from './transitions';
+import { settings } from '../store/settings';
 import '../components';
 
 const sizeLabel = ([w, h]: readonly [number, number]): string => `${w}×${h}`;
@@ -47,7 +49,7 @@ export class EditorMenu extends AnimPanel {
 
 	private test = (): void => {
 		const level = this.editor.level;
-		nav.toGame(levelConfig(level), { kind: 'editor', levelId: level.id });
+		nav.toGame(levelConfig(level, settings.get().difficulty), { kind: 'editor', levelId: level.id });
 	};
 
 	private rename = (): void => {
@@ -165,7 +167,9 @@ export class EditorMenu extends AnimPanel {
 						@callback=${this.scatter}
 						>${t('Fill the empty cells with loot')}</app-btn
 					>
-					<app-btn name="delete" @callback=${this.removeLevel}>🗑 ${t('Delete this level')}</app-btn>
+					<app-btn name="delete" @callback=${this.removeLevel}
+						>${icon('ui-trash')} ${t('Delete this level')}</app-btn
+					>
 					<app-btn name="done" help=${t2('Everything is already saved.')} @callback=${() => nav.toLevels()}
 						>${t('Done')}</app-btn
 					>

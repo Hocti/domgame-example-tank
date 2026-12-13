@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { ITEMS, Item, Tire, Weapon, itemKey, itemOfKey, tireItem, weaponItem } from '../src/game/items';
+import { HIDDEN_ITEMS, ITEMS, Item, Tire, Weapon, itemKey, itemOfKey, tireItem, weaponItem } from '../src/game/items';
 import {
 	LEVEL_SIZES,
 	blankLevel,
@@ -21,10 +21,10 @@ import { run } from './helpers';
 const fresh = () => blankLevel('a', 'Test', LEVEL_SIZES[0]);
 
 describe('item keys', () => {
-	it('name every item, and read back to the same item', () => {
+	it('name every item, and read back to the same item — or to none, for one out of the game for now', () => {
 		for (let item = 1; item < ITEMS.length; item++) {
 			expect(itemKey(item)).not.toBe('');
-			expect(itemOfKey(itemKey(item))).toBe(item);
+			expect(itemOfKey(itemKey(item))).toBe(HIDDEN_ITEMS.includes(item) ? Item.none : item);
 		}
 		expect(new Set(ITEMS.map((_, item) => itemKey(item))).size).toBe(ITEMS.length);
 	});
@@ -32,7 +32,7 @@ describe('item keys', () => {
 	it('are names, not numbers', () => {
 		expect(itemKey(Item.gem)).toBe('gem');
 		expect(itemKey(weaponItem(Weapon.axe))).toBe('w.axe');
-		expect(itemKey(tireItem(Tire.treads))).toBe('t.treads');
+		expect(itemKey(tireItem(Tire.spiked))).toBe('t.spiked');
 		expect(itemOfKey('w.no-such-weapon')).toBe(Item.none);
 	});
 });

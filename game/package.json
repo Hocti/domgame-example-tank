@@ -1,11 +1,11 @@
 {
   "name": "tanks",
-  "version": "0.0.0",
+  "version": "0.13.0",
   "private": true,
   "type": "module",
   "game": {
-    "title": "Tanks",
-    "shortName": "Tanks",
+    "title": "Tank!",
+    "shortName": "Tank!",
     "description": "Grid-arena tank battles for 1-4 players: break the terrain, grab the gear, be the last tank rolling.",
     "themeColor": "#10141c",
     "backgroundColor": "#000000"

@@ -41,8 +41,8 @@ RESPAWN_SHIELD,120,Frames a respawned tank cannot be hurt
 # auto-aim (Settings › Controls): firing with nothing aiming turns the turret to the weakest enemy in a clear straight line
 AUTO_AIM_RANGE,9,Farthest enemy auto-aim turns to
 # melee and thrown rock
-MELEE_REACH,0.8,
-MELEE_RADIUS,0.62,
+MELEE_REACH,1.04,How far in front of the tank a blow lands
+MELEE_RADIUS,0.81,How far round that point a blow reaches an enemy
 ROCK_SPEED,0.17,
 ROCK_RANGE_FRAMES,36,
 ROCK_DAMAGE,45,
@@ -74,9 +74,6 @@ BOMB_FUSE_FRAMES,90,
 BOMBS_PER_TANK,4,Most bombs of one tank ticking at once
 C4_PER_TANK,1,Charges one tank can have down; with this many down, fire sets them all off
 MORTAR_FLIGHT,40,
-SHRAPNEL_DAMAGE,4,
-SHRAPNEL_SPEED,0.2,
-SHRAPNEL_LIFE,14,
 AURORA_DRAIN,0.5,Aurora rounds spent per frame the trigger is held
 MONEY_SHOT_COST,5,Coins one shot of the money cannon costs
 MONEY_DAMAGE_DIV,5,The money cannon hits for the coins carried (before paying) divided by this
@@ -87,10 +84,13 @@ NITRO_FRAMES,70,
 NITRO_BOOST,1.7,
 HOP_CELLS,2,
 HOP_FRAMES,26,
-BOOST_SPEED,0.17,
-CHARGE_SPEED,0.16,
-CHARGE_FRAMES,18,
-CHARGE_DAMAGE,20,
+BOOST_FRAMES,120,Hover skirt: frames of double speed. It cannot stop meanwhile; the stick still steers
+BOOST_MULT,2,Hover skirt: its speed during the dash
+CHARGE_WINDUP,24,Spiked treads: frames it digs in before the charge
+CHARGE_CELLS,5,Spiked treads: cells the charge covers
+CHARGE_FRAMES,20,Spiked treads: frames the charge takes
+CHARGE_DAMAGE,25,Spiked treads: the shockwave's damage to each enemy it reaches
+CHARGE_WAVE,1.1,Spiked treads: tiles from the tank's middle the shockwave reaches
 # enemy grades in campaign stages and drawn levels: 1 ordinary, 2 seasoned, 3 elite. power = share of a player's damage with the same weapon. reward = coins its wreck leaves
 FOE1_ARMOR,0,
 FOE1_POWER,0.5,
@@ -101,3 +101,54 @@ FOE2_REWARD,25,
 FOE3_ARMOR,30,
 FOE3_POWER,1,
 FOE3_REWARD,50,
+# difficulty (Settings): a campaign stage and a drawn level. Normal is the numbers of this file as they are
+EASY_POWER,0.7,Easy: share of the usual damage, HP and armour every enemy has (the boss too)
+HARD_POWER,1.25,Hard: the same share
+EASY_AIM_SLOP,14,Easy: headings of aim error a CPU enemy adds either way
+NORMAL_AIM_SLOP,6,Normal: the same
+EASY_BLUNDER,0.3,Easy: chance a CPU enemy loses the plot for a while every BLUNDER_FRAMES — wanders off and holds its fire
+NORMAL_BLUNDER,0.12,Normal: the same
+BLUNDER_FRAMES,50,How long one blunder lasts
+# the score match (versus): endless respawns, points for kills and for the crown, power-ups that keep coming, no money. What a crown is worth and how long it lies is its row of items.csv
+SCORE_RESPAWN_FRAMES,180,Frames a destroyed tank is gone
+SCORE_RESTOCK_FRAMES,120,Frames between two power-ups appearing on empty ground
+SCORE_RESTOCK_SHARE,0.25,No power-up appears while this share of the open ground already holds something
+# the boss of the last stage: three cells across, alone against the player. Its weapons are rows of weapons.csv: burst (broadsides), missile, rail (lasers), bomb, aurora (pillar of light), cannon (main gun)
+BOSS_HP,1500,
+BOSS_POWER,0.84,Share of the usual damage every hit of the boss does — its weapons, its slam, its charge, its hull
+BOSS_REWARD,160,Coins its wreck leaves (a wreck turns into DROP_COINS coin items at most: four gems)
+BOSS_TIME_LIMIT,0,Seconds the boss stage lasts; 0 = no limit
+BOSS_FRONT_TAKEN,0.25,Share of a hit that gets through its plating
+BOSS_REAR_TAKEN,1.5,Share of a hit on its back — the weak point
+BOSS_REAR_ARC,40,Headings either side of straight behind the hull that count as its back (64 = a quarter turn)
+BOSS_SPEED,0.028,
+BOSS_HULL_TURN,0.48,Headings per frame the hull turns
+BOSS_AIM_TURN,0.6,Headings per frame the turret turns
+BOSS_TOUCH_DAMAGE,0.5,Per frame to a tank under its hull
+BOSS_SHOVE,0.09,Tiles per frame a tank under its hull is pushed out
+BOSS_IDLE_FRAMES,85,Frames between two attacks
+BOSS_RAGE_HP,0.4,Below this share of its HP the gaps between attacks are halved
+BOSS_GUN_RELOAD,70,Frames between two shells of the main gun (fired between attacks when the turret is lined up)
+BOSS_BROADSIDE_WINDUP,45,Frames the side guns glow before the five volleys
+BOSS_ROCKET_WINDUP,30,
+BOSS_ROCKET_GAP,24,Frames between two of the three homing rockets
+BOSS_LASER_LOCK_GAP,22,Frames between two of the three laser lines appearing
+BOSS_LASER_WINDUP,45,Frames from the last line appearing to the first laser
+BOSS_LASER_GAP,12,Frames between two lasers
+BOSS_BOMBS,4,Bombs it drops behind itself
+BOSS_BOMB_GAP,18,
+BOSS_JUMP_WINDUP,40,Frames it crouches before the jump
+BOSS_JUMP_FRAMES,60,Frames in the air
+BOSS_SLAM_RADIUS,2.7,Tiles from its middle the landing hurts
+BOSS_SLAM_DAMAGE,100,
+BOSS_CHARGE_WINDUP,55,Frames the spikes are out before it charges
+BOSS_CHARGE_SPEED,0.17,
+BOSS_CHARGE_FRAMES,70,The longest a charge lasts
+BOSS_CHARGE_DAMAGE,55,
+BOSS_CHARGE_STUCK,100,Frames it is stuck after ramming the edge of the arena
+BOSS_PILLAR_HP,0.7,Below this share of its HP it starts using the pillar of light
+BOSS_PILLAR_WINDUP,110,Frames the main gun gathers light before the pillar
+BOSS_PILLAR_FRAMES,150,Frames the pillar lasts
+BOSS_PILLAR_HALF,0.8,Half the pillar's width in tiles
+BOSS_PILLAR_TURN,0.36,Headings per frame the turret sweeps while the pillar is firing
+BOSS_RECOVER,45,Frames it stands still after an attack

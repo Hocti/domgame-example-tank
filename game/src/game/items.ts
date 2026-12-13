@@ -10,29 +10,26 @@ import { t2 } from '../i18n';
 
 export const Weapon = {
 	cannon: 0,
-	twin: 1,
-	triple: 2,
-	burst: 3,
-	gatling: 4,
-	cluster: 5,
-	ricochet: 6,
-	shotgun: 7,
-	beam: 8,
-	flame: 9,
-	rail: 10,
-	missile: 11,
-	rockets: 12,
-	mortar: 13,
-	c4: 14,
-	bomb: 15,
-	axe: 16,
-	hammer: 17,
-	drillAxe: 18,
-	claw: 19,
-	nuke: 20,
-	aurora: 21,
-	laserSword: 22,
-	money: 23,
+	burst: 1,
+	gatling: 2,
+	ricochet: 3,
+	shotgun: 4,
+	beam: 5,
+	flame: 6,
+	rail: 7,
+	missile: 8,
+	rockets: 9,
+	mortar: 10,
+	c4: 11,
+	bomb: 12,
+	axe: 13,
+	hammer: 14,
+	drillAxe: 15,
+	claw: 16,
+	nuke: 17,
+	aurora: 18,
+	laserSword: 19,
+	money: 20,
 } as const;
 
 export type WeaponKey = keyof typeof Weapon;
@@ -42,7 +39,6 @@ export type WeaponKind =
 
 /** What a weapon is. How it performs is `WeaponStats`. */
 type WeaponLook = {
-	emoji: string;
 	name: string;
 	help: string;
 	kind: WeaponKind;
@@ -75,8 +71,6 @@ export type WeaponStats = {
 	parallel: number;
 	/** Random headings either way, drawn from the match seed. */
 	jitter: number;
-	/** The same volley also goes straight backwards. */
-	back: boolean;
 	/**
 	 * Shells in a burst, fired `burstGap` frames apart; the cooldown starts after the last. A
 	 * special weapon's burst is the volleys one round fires.
@@ -84,8 +78,6 @@ export type WeaponStats = {
 	burst: number;
 	burstGap: number;
 	bounce: number;
-	/** Shrapnel thrown out where the shell bursts. */
-	cluster: number;
 	/** Headings a missile turns toward its target per frame. */
 	homing: number;
 	/** Blast radius in tiles; 0 hits one thing only. A blast spares nobody — its owner included. */
@@ -97,73 +89,48 @@ export type WeaponStats = {
 	price: number;
 };
 
-export type WeaponDef = WeaponLook & WeaponStats;
+/** `icon` names the weapon's picture, `assets/icons/<icon>.svg`. */
+export type WeaponDef = WeaponLook & WeaponStats & { icon: string };
 
 const WEAPON_LOOKS: Record<WeaponKey, WeaponLook> = {
 	cannon: {
-		emoji: '🔹',
 		name: t2('Cannon'),
 		help: t2('Weak shells. Every shot costs energy, which comes back with time.'),
 		kind: 'shell',
 	},
-	twin: {
-		emoji: '♊',
-		name: t2('Twin cannon'),
-		help: t2('One shell forward and one straight back: no recoil.'),
-		kind: 'shell',
-	},
-	triple: {
-		emoji: '🔱',
-		name: t2('Triple shot'),
-		help: t2('Three shells in a fan.'),
-		kind: 'shell',
-	},
 	burst: {
-		emoji: '🎇',
 		name: t2('Burst'),
 		help: t2('Five fast shells, then a long reload.'),
 		kind: 'shell',
 	},
 	gatling: {
-		emoji: '🔫',
 		name: t2('Gatling'),
 		help: t2(
 			'Special weapon, 120 rounds. Hold for a stream of small, wild shells at short range; the recoil shoves you back hard.'
 		),
 		kind: 'shell',
 	},
-	cluster: {
-		emoji: '🎆',
-		name: t2('Cluster shell'),
-		help: t2('Bursts into shrapnel wherever it lands.'),
-		kind: 'shell',
-	},
 	ricochet: {
-		emoji: '🪃',
 		name: t2('Ricochet'),
 		help: t2('Bounces off walls three times. Cannot dig.'),
 		kind: 'shell',
 	},
 	shotgun: {
-		emoji: '🪭',
 		name: t2('Shotgun'),
-		help: t2('The triple shot made stronger: three pellets each way, three ways, at short range.'),
+		help: t2('Three pellets each way, three ways, at short range.'),
 		kind: 'shell',
 	},
 	beam: {
-		emoji: '🔦',
 		name: t2('Beam'),
 		help: t2('A held beam of light that burns energy.'),
 		kind: 'beam',
 	},
 	flame: {
-		emoji: '🐉',
 		name: t2('Flamethrower'),
 		help: t2('Sets tanks alight and burns trees down. Short reach.'),
 		kind: 'flame',
 	},
 	rail: {
-		emoji: '🪡',
 		name: t2('Railgun'),
 		help: t2(
 			'Special weapon, 3 rounds. Pierces every tank, tree and wall across the whole map; the recoil pins you down.'
@@ -171,13 +138,11 @@ const WEAPON_LOOKS: Record<WeaponKey, WeaponLook> = {
 		kind: 'rail',
 	},
 	missile: {
-		emoji: '🚀',
 		name: t2('Homing missile'),
-		help: t2('Special weapon, 4 rounds. Slow, and steers itself at the nearest enemy.'),
+		help: t2('Special weapon, 4 rounds. Slow, and steers itself at the nearest enemy. A shot can bring it down.'),
 		kind: 'shell',
 	},
 	rockets: {
-		emoji: '🌠',
 		name: t2('Rocket pod'),
 		help: t2(
 			'Special weapon every tank starts with, 3 rounds. Each round fires four rockets one after another; they speed up as they fly and blow up on what they hit.'
@@ -185,31 +150,28 @@ const WEAPON_LOOKS: Record<WeaponKey, WeaponLook> = {
 		kind: 'shell',
 	},
 	mortar: {
-		emoji: '🎯',
 		name: t2('Mortar'),
 		help: t2('Lobs a shell over anything. It lands a fixed distance away, never closer.'),
 		kind: 'mortar',
 	},
 	c4: {
-		emoji: '🧨',
 		name: t2('C4'),
 		help: t2('Fire once to plant the charge, fire again to set it off — wherever you are by then.'),
 		kind: 'c4',
 	},
 	bomb: {
-		emoji: '💣',
 		name: t2('Bomb'),
-		help: t2('Drop it and get clear: it blows up everything around it. Up to four at once.'),
+		help: t2(
+			'Drop it and get clear: it blows up everything around it. Up to four at once. A shot that hits it sets it off.'
+		),
 		kind: 'bomb',
 	},
 	axe: {
-		emoji: '🪓',
 		name: t2('Axe'),
 		help: t2('Swung by itself when you fire at a tree or at an enemy right in front. Fells a tree in one blow.'),
 		kind: 'melee',
 	},
 	hammer: {
-		emoji: '🔨',
 		name: t2('Hammer'),
 		help: t2(
 			'Swung by itself when you fire at a brick wall or at an enemy right in front. Smashes a wall in one blow.'
@@ -217,19 +179,16 @@ const WEAPON_LOOKS: Record<WeaponKey, WeaponLook> = {
 		kind: 'melee',
 	},
 	drillAxe: {
-		emoji: '⛏️',
 		name: t2('Drill axe'),
 		help: t2('Drills by itself while you fire at a block or an enemy right in front: rock included.'),
 		kind: 'drill',
 	},
 	claw: {
-		emoji: '🗜️',
 		name: t2('Claw'),
 		help: t2('Picks up a rock — fire again to throw it — or takes the item one cell ahead, even across water.'),
 		kind: 'claw',
 	},
 	nuke: {
-		emoji: '☢️',
 		name: t2('Nuke shell'),
 		help: t2(
 			'Special weapon, 1 round. Flattens everything near where it lands, rock and owner included; the recoil freezes you.'
@@ -237,7 +196,6 @@ const WEAPON_LOOKS: Record<WeaponKey, WeaponLook> = {
 		kind: 'shell',
 	},
 	aurora: {
-		emoji: '🌈',
 		name: t2('Super aurora cannon'),
 		help: t2(
 			'Special weapon, 100 rounds, gone in seconds. Hold to pour out a pillar of light across the whole arena, through every block.'
@@ -245,7 +203,6 @@ const WEAPON_LOOKS: Record<WeaponKey, WeaponLook> = {
 		kind: 'aurora',
 	},
 	laserSword: {
-		emoji: '🗡️',
 		name: t2('Laser sword'),
 		help: t2(
 			'Forged from the axe, the hammer and the drill axe once you own all three. Clears any block in one swing, and cuts tanks deep.'
@@ -253,9 +210,10 @@ const WEAPON_LOOKS: Record<WeaponKey, WeaponLook> = {
 		kind: 'melee',
 	},
 	money: {
-		emoji: '💸',
 		name: t2('Money cannon'),
-		help: t2('Every shot costs 5 coins and hits for a fifth of all the coins you carry. No coins, no shot.'),
+		help: t2(
+			'Only sold in shops. Every shot costs 5 coins and hits for a fifth of all the coins you carry. No coins, no shot.'
+		),
 		kind: 'money',
 	},
 };
@@ -279,11 +237,9 @@ function unset(): WeaponStats {
 		pellets: 1,
 		parallel: 0,
 		jitter: 0,
-		back: false,
 		burst: 1,
 		burstGap: 0,
 		bounce: 0,
-		cluster: 0,
 		homing: 0,
 		splash: 0,
 		stun: 0,
@@ -292,7 +248,11 @@ function unset(): WeaponStats {
 	};
 }
 
-export const WEAPONS: readonly WeaponDef[] = WEAPON_KEYS.map((k) => ({ ...WEAPON_LOOKS[k], ...unset() }));
+export const WEAPONS: readonly WeaponDef[] = WEAPON_KEYS.map((k) => ({
+	...WEAPON_LOOKS[k],
+	...unset(),
+	icon: `w-${k}`,
+}));
 export const WEAPON_COUNT = WEAPONS.length;
 
 export function isSpecial(w: number): boolean {
@@ -316,8 +276,8 @@ export function isHeld(w: number): boolean {
 /** What the special slot holds at the start of every life. */
 export const STARTING_SPECIAL = Weapon.rockets;
 
-/** What an empty special slot shows, on the HUD and on the touch button. */
-export const NO_SPECIAL = '🌟';
+/** The picture of an empty special slot, on the HUD and on the touch button. */
+export const NO_SPECIAL = 'ui-noSpecial';
 
 /** Weapons that only come from a shop, a turret or the middle of a mud pit. */
 export const PREMIUM_WEAPONS: readonly number[] = [
@@ -325,21 +285,27 @@ export const PREMIUM_WEAPONS: readonly number[] = [
 	Weapon.nuke,
 	Weapon.missile,
 	Weapon.gatling,
-	Weapon.cluster,
 	Weapon.aurora,
-	Weapon.money,
 ];
+
+/** Weapons only a shop sells: never lying anywhere, never in a wreck, and never picked up (`pickups.ts`'s `takes`). */
+export const SHOP_ONLY: readonly number[] = [Weapon.money];
+
+/**
+ * Weapons out of the game for now (owner, 2026-12-13: the claw is no longer a weapon): never
+ * generated, sold, painted or listed, and dropped from a drawn level that names one.
+ */
+export const HIDDEN_WEAPONS: readonly number[] = [Weapon.claw];
 
 /** The three tools that, owned together, become the laser sword. */
 export const SWORD_PARTS: readonly number[] = [Weapon.axe, Weapon.hammer, Weapon.drillAxe];
 /** Weapons never found or sold: made from others, or every tank's from the start. */
 export const MADE_WEAPONS: readonly number[] = [Weapon.laserSword, STARTING_SPECIAL];
 /**
- * The cannon, upgraded: the `cannon+1`, `cannon+2`… rows of `weapons.csv`. Level 1: hold the
- * trigger to charge, let go to fire a stronger shell. Level 2: keep holding for a second stage —
- * a giant shell that keeps going through whatever it breaks, up to `pierce` things. `frames` is
- * how long the trigger must be held for the stage. How many upgrades a tank may take is the
- * `cannonUp` row's `max` in `items.csv`.
+ * The cannon, upgraded: the `cannon+1`, `cannon+2`… rows of `weapons.csv`. One cannon upgrade
+ * gives every stage (owner, 2026-12-13): hold the trigger to charge, let go to fire a stronger
+ * shell; keep holding for the last stage — a giant shell that keeps going through whatever it
+ * breaks, up to `pierce` things. `frames` is how long the trigger must be held for the stage.
  */
 export type ChargedShot = {
 	frames: number;
@@ -362,7 +328,6 @@ export type Steering = 'tank' | 'direct';
 export type DashKind = 'lunge' | 'nitro' | 'hop' | 'boost' | 'charge';
 
 type TireLook = {
-	emoji: string;
 	name: string;
 	help: string;
 	steering: Steering;
@@ -381,23 +346,20 @@ export type TireStats = {
 	mud: number;
 	/** Headings per frame its momentum swings round toward the hull; 0 = it always goes the way the hull faces. Under `turn`, it drifts. */
 	grip: number;
-	/** Share of every hit that gets through the tyre's plating. */
-	damageTaken: number;
 	/** Damage per frame to every enemy it drives through. */
 	ram: number;
 	dashCd: number;
 	price: number;
 };
 
-export type TireDef = TireLook & TireStats;
+export type TireDef = TireLook & TireStats & { icon: string };
 
-export const Tire = { wheels: 0, treads: 1, racing: 2, legs: 3, hover: 4, spiked: 5 } as const;
+export const Tire = { wheels: 0, racing: 1, legs: 2, hover: 3, spiked: 4 } as const;
 export type TireKey = keyof typeof Tire;
 export const TIRE_KEYS = Object.keys(Tire) as TireKey[];
 
 const TIRE_LOOKS: Record<TireKey, TireLook> = {
 	wheels: {
-		emoji: '🛞',
 		name: t2('Wheels'),
 		help: t2(
 			'Four round wheels: drive straight in any direction. Dash: a lunge two cells the way you are driving.'
@@ -405,40 +367,31 @@ const TIRE_LOOKS: Record<TireKey, TireLook> = {
 		steering: 'direct',
 		dash: 'lunge',
 	},
-	treads: {
-		emoji: '⚙️',
-		name: t2('Treads'),
-		help: t2(
-			'Plated: every hit does a quarter less, and mud only slows it to 80%. The hull turns to face the way you steer. Dash: a lunge two cells forward.'
-		),
-		steering: 'tank',
-		dash: 'lunge',
-	},
 	racing: {
-		emoji: '🏎️',
 		name: t2('Racing tyres'),
 		help: t2('Builds up to a very high speed, and slides sideways through every turn. Dash: nitro.'),
 		steering: 'tank',
 		dash: 'nitro',
 	},
 	legs: {
-		emoji: '🦘',
 		name: t2('Spring legs'),
 		help: t2('Slow on foot. Dash: jump two cells, over anything, if the landing spot is clear.'),
 		steering: 'direct',
 		dash: 'hop',
 	},
 	hover: {
-		emoji: '🛸',
 		name: t2('Hover skirt'),
-		help: t2('Drifts like on ice, but crosses water and mud. Dash: a burst of thrust.'),
+		help: t2(
+			'Drifts like on ice, but crosses water and mud. Dash: two seconds at double speed — it cannot stop, but it steers.'
+		),
 		steering: 'direct',
 		dash: 'boost',
 	},
 	spiked: {
-		emoji: '🦔',
 		name: t2('Spiked treads'),
-		help: t2('Run enemies over to hurt them. The hull turns to face the way you steer. Dash: a ramming charge.'),
+		help: t2(
+			'Run enemies over to hurt them. The hull turns to face the way you steer. Dash: dig in, then charge five cells with a shockwave that hits everything round you.'
+		),
 		steering: 'tank',
 		dash: 'charge',
 	},
@@ -446,13 +399,13 @@ const TIRE_LOOKS: Record<TireKey, TireLook> = {
 
 export const TIRES: readonly TireDef[] = TIRE_KEYS.map((k) => ({
 	...TIRE_LOOKS[k],
+	icon: `t-${k}`,
 	speed: 0,
 	turn: 0,
 	accel: 0,
 	water: false,
 	mud: 0,
 	grip: 0,
-	damageTaken: 1,
 	ram: 0,
 	dashCd: 0,
 	price: 0,
@@ -463,7 +416,6 @@ export const TIRE_COUNT = TIRES.length;
 
 /** What an item is. */
 type ItemLook = {
-	emoji: string;
 	name: string;
 	/** What the item does, for the shop sign and the how-to-play page. */
 	help: string;
@@ -482,7 +434,8 @@ export type ItemStats = {
 	max: number;
 };
 
-export type ItemDef = ItemLook & ItemStats & { weapon?: number; tire?: number };
+/** `icon` names the item's picture, `assets/icons/<icon>.svg`: a weapon's or a tyre's item shows that weapon or tyre. */
+export type ItemDef = ItemLook & ItemStats & { icon: string; weapon?: number; tire?: number };
 
 export const Item = {
 	none: 0,
@@ -501,32 +454,40 @@ export const Item = {
 	barrier: 13,
 	atkUp: 14,
 	armorUp: 15,
+	crown: 16,
+	twinShot: 17,
+	tripleShot: 18,
 } as const;
 export type ItemKey = keyof typeof Item;
 
 const BASIC_LOOKS: readonly ItemLook[] = [
-	{ emoji: '', name: '', help: '' },
-	{ emoji: '🪙', name: t2('Coin'), help: t2('1 coin.') },
-	{ emoji: '💵', name: t2('Banknote'), help: t2('5 coins.') },
-	{ emoji: '💰', name: t2('Money bag'), help: t2('15 coins.') },
-	{ emoji: '💎', name: t2('Gem'), help: t2('40 coins.') },
-	{ emoji: '❤️', name: t2('Repair kit'), help: t2('Restores HP.') },
-	{ emoji: '🔋', name: t2('Battery'), help: t2('Refills energy.') },
-	{ emoji: '⚡', name: t2('Generator'), help: t2('Energy recovers faster, permanently.') },
-	{ emoji: '🧪', name: t2('Energy tank'), help: t2('More maximum energy, permanently.') },
-	{ emoji: '💗', name: t2('Reinforced hull'), help: t2('More maximum HP, permanently.') },
+	{ name: '', help: '' },
+	{ name: t2('Coin'), help: t2('1 coin.') },
+	{ name: t2('Banknote'), help: t2('5 coins.') },
+	{ name: t2('Money bag'), help: t2('15 coins.') },
+	{ name: t2('Gem'), help: t2('40 coins.') },
+	{ name: t2('Repair kit'), help: t2('Restores HP.') },
+	{ name: t2('Battery'), help: t2('Refills energy.') },
+	{ name: t2('Generator'), help: t2('Energy recovers faster, permanently.') },
+	{ name: t2('Energy tank'), help: t2('More maximum energy, permanently.') },
+	{ name: t2('Reinforced hull'), help: t2('More maximum HP, permanently.') },
 	{
-		emoji: '🔧',
 		name: t2('Cannon upgrade'),
 		help: t2(
-			'Your cannon learns to charge: hold, then let go. A second upgrade adds a giant shell that breaks through three things.'
+			'Your cannon learns to charge: hold, then let go. Keep holding for a giant shell that breaks through three things.'
 		),
 	},
-	{ emoji: '💪', name: t2('Overdrive'), help: t2('Double damage for 10 seconds.') },
-	{ emoji: '👟', name: t2('Turbo'), help: t2('Half as fast again for 10 seconds.') },
-	{ emoji: '🛡️', name: t2('Barrier'), help: t2('Nothing can hurt you for 6 seconds.') },
-	{ emoji: '🎖️', name: t2('Attack upgrade'), help: t2('Every hit you land does more damage, permanently.') },
-	{ emoji: '🪖', name: t2('Armour plating'), help: t2('More maximum armour, permanently.') },
+	{ name: t2('Overdrive'), help: t2('Double damage for 10 seconds.') },
+	{ name: t2('Turbo'), help: t2('Half as fast again for 10 seconds.') },
+	{ name: t2('Barrier'), help: t2('Nothing can hurt you for 6 seconds.') },
+	{ name: t2('Attack upgrade'), help: t2('Every hit you land does more damage, permanently.') },
+	{ name: t2('Armour plating'), help: t2('More maximum armour, permanently.') },
+	{
+		name: t2('Crown'),
+		help: t2('Falls where the leader of a score match is destroyed. Picking it up is worth points.'),
+	},
+	{ name: t2('Twin shot'), help: t2('For 10 seconds every shot of your gun also flies straight back.') },
+	{ name: t2('Triple shot'), help: t2('For 10 seconds every shot of your gun goes three ways.') },
 ];
 export const ITEM_KEYS_BASIC = Object.keys(Item) as ItemKey[];
 
@@ -544,9 +505,9 @@ export function tireItem(k: number): number {
 
 /** Every item. A weapon's or a tyre's item takes its price from that weapon or tyre (`tuning.ts`). */
 export const ITEMS: readonly ItemDef[] = [
-	...BASIC_LOOKS.map((look) => ({ ...look, ...noStats() })),
-	...WEAPONS.slice(1).map((w, k) => ({ emoji: w.emoji, name: w.name, help: w.help, ...noStats(), weapon: k + 1 })),
-	...TIRES.slice(1).map((r, k) => ({ emoji: r.emoji, name: r.name, help: r.help, ...noStats(), tire: k + 1 })),
+	...BASIC_LOOKS.map((look, k) => ({ ...look, ...noStats(), icon: k ? `i-${ITEM_KEYS_BASIC[k]}` : '' })),
+	...WEAPONS.slice(1).map((w, k) => ({ icon: w.icon, name: w.name, help: w.help, ...noStats(), weapon: k + 1 })),
+	...TIRES.slice(1).map((r, k) => ({ icon: r.icon, name: r.name, help: r.help, ...noStats(), tire: k + 1 })),
 ];
 
 /**
@@ -563,6 +524,9 @@ const ITEM_KEYS: readonly string[] = [
 		.map((k) => `t.${k}`),
 ];
 
+/** Items a match makes by itself: never part of a map, never painted in the editor. */
+export const MADE_ITEMS: readonly number[] = [Item.crown];
+
 /** What kind of lasting gear an item is — the colour of its frame on the field. '' for coins, repairs and timed boosts. */
 export type GearKind = 'weapon' | 'special' | 'tire' | 'upgrade' | '';
 const UPGRADES: readonly number[] = [Item.regenUp, Item.mpUp, Item.hpUp, Item.cannonUp, Item.atkUp, Item.armorUp];
@@ -578,7 +542,11 @@ export function itemKey(item: number): string {
 	return item > Item.none ? (ITEM_KEYS[item] ?? '') : '';
 }
 
-/** `Item.none` for a key this build does not know. */
+/** Items of the weapons out of the game for now (`HIDDEN_WEAPONS`): never painted, never read from a level. */
+export const HIDDEN_ITEMS: readonly number[] = HIDDEN_WEAPONS.map(weaponItem);
+
+/** `Item.none` for a key this build does not know, or for one out of the game for now. */
 export function itemOfKey(key: string): number {
-	return Math.max(Item.none, ITEM_KEYS.indexOf(key));
+	const item = Math.max(Item.none, ITEM_KEYS.indexOf(key));
+	return HIDDEN_ITEMS.includes(item) ? Item.none : item;
 }

@@ -34,6 +34,9 @@ export type SfxName =
 	| 'ride'
 	| 'warp'
 	| 'alarm'
+	| 'windup'
+	| 'lock'
+	| 'weak'
 	| 'win'
 	| 'lose';
 
@@ -71,6 +74,9 @@ const TONES: Record<SfxName, Tone> = {
 	ride: { wave: 'square', from: 300, to: 600, ms: 260, gain: 0.1 },
 	warp: { wave: 'sine', from: 300, to: 1500, ms: 260, gain: 0.12 },
 	alarm: { wave: 'sawtooth', from: 300, to: 600, ms: 500, gain: 0.1 },
+	windup: { wave: 'sawtooth', from: 140, to: 520, ms: 420, gain: 0.13 },
+	lock: { wave: 'square', from: 1100, to: 1100, ms: 70, gain: 0.07 },
+	weak: { wave: 'sine', from: 1300, to: 2000, ms: 90, gain: 0.13 },
 	win: { wave: 'sine', from: 520, to: 1040, ms: 500, gain: 0.15 },
 	lose: { wave: 'sine', from: 400, to: 130, ms: 600, gain: 0.15 },
 };

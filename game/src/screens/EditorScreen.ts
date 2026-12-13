@@ -9,8 +9,9 @@ import { register, html, UIMaster } from 'domgameui';
 import { CANCEL, PAUSE, YES, pressing, tap, tapOrRepeat, type Input } from 'controlwrap';
 import { sfx } from '../audio/sfx';
 import { t, t2 } from '../i18n';
+import { icon } from '../icons';
 import { nav } from '../app';
-import { ITEMS, itemKey, itemOfKey } from '../game/items';
+import { HIDDEN_ITEMS, ITEMS, Item, MADE_ITEMS, itemKey, itemOfKey } from '../game/items';
 import {
 	LEVEL_TILES,
 	SPAWN_CHARS,
@@ -24,12 +25,14 @@ import {
 import { seatCss } from '../game/palette';
 import { Wall } from '../game/types';
 import { loadLevel, saveLevel } from '../store/levels';
-import { CELL_COLORS, CELL_EMOJI, CELL_NAMES, SPAWN_SEAT } from './cellLook';
+import { CELL_COLORS, CELL_ICONS, CELL_NAMES, SPAWN_SEAT } from './cellLook';
 import { AnimScreen } from './transitions';
 import '../components';
 
 type Brush = {
-	emoji: string;
+	/** Its picture, an icon of `assets/icons/` — or, for a start corner, its number. */
+	icon?: string;
+	label?: string;
 	/** Untranslated. */
 	name: string;
 	color?: string;
@@ -37,11 +40,11 @@ type Brush = {
 	erase: (level: LevelDef, cell: number) => void;
 };
 
-const WALL_SIDES: readonly { side: WallSide; emoji: string; name: string }[] = [
-	{ side: 'top', emoji: '⬆', name: t2('Wall on the top edge') },
-	{ side: 'left', emoji: '⬅', name: t2('Wall on the left edge') },
-	{ side: 'bottom', emoji: '⬇', name: t2('Wall on the bottom edge') },
-	{ side: 'right', emoji: '➡', name: t2('Wall on the right edge') },
+const WALL_SIDES: readonly { side: WallSide; icon: string; name: string }[] = [
+	{ side: 'top', icon: 'ui-up', name: t2('Wall on the top edge') },
+	{ side: 'left', icon: 'ui-left', name: t2('Wall on the left edge') },
+	{ side: 'bottom', icon: 'ui-down', name: t2('Wall on the bottom edge') },
+	{ side: 'right', icon: 'ui-right', name: t2('Wall on the right edge') },
 ];
 
 const clearTile = (level: LevelDef, cell: number): void => paintTile(level, cell, '.');
@@ -52,7 +55,7 @@ const KINDS: readonly { name: string; brushes: readonly Brush[] }[] = [
 	{
 		name: t2('Terrain'),
 		brushes: LEVEL_TILES.map((ch) => ({
-			emoji: CELL_EMOJI[ch] ?? '',
+			icon: CELL_ICONS[ch],
 			name: CELL_NAMES[ch]!,
 			color: CELL_COLORS[ch],
 			paint: (level, cell) => paintTile(level, cell, ch),
@@ -61,17 +64,23 @@ const KINDS: readonly { name: string; brushes: readonly Brush[] }[] = [
 	},
 	{
 		name: t2('Items'),
-		brushes: ITEMS.slice(1).map((item, k) => ({
-			emoji: item.emoji,
-			name: item.name,
-			paint: (level, cell) => paintItem(level, cell, itemKey(k + 1)),
-			erase: clearItem,
-		})),
+		brushes: ITEMS.flatMap((item, k): Brush[] =>
+			k === Item.none || MADE_ITEMS.includes(k) || HIDDEN_ITEMS.includes(k)
+				? []
+				: [
+						{
+							icon: item.icon,
+							name: item.name,
+							paint: (level, cell) => paintItem(level, cell, itemKey(k)),
+							erase: clearItem,
+						},
+					]
+		),
 	},
 	{
 		name: t2('Walls'),
-		brushes: WALL_SIDES.map(({ side, emoji, name }) => ({
-			emoji,
+		brushes: WALL_SIDES.map(({ side, icon, name }) => ({
+			icon,
 			name,
 			paint: (level, cell) => setWall(level, cell, side, true),
 			erase: (level, cell) => setWall(level, cell, side, false),
@@ -80,7 +89,7 @@ const KINDS: readonly { name: string; brushes: readonly Brush[] }[] = [
 	{
 		name: t2('Start corners'),
 		brushes: SPAWN_CHARS.map((ch, k) => ({
-			emoji: ch,
+			label: ch,
 			name: t2('Move this start corner here'),
 			color: seatCss(SPAWN_SEAT[k]!),
 			paint: (level, cell) => paintTile(level, cell, ch),
@@ -208,7 +217,7 @@ export class EditorScreen extends AnimScreen {
 
 	private renderCell(ch: string, cell: number) {
 		const level = this.level;
-		const item = ITEMS[itemOfKey(level.items[cell]!)]!.emoji;
+		const item = ITEMS[itemOfKey(level.items[cell]!)]!.icon;
 		const spawn = ch >= '1' && ch <= '4';
 		const walls = level.walls[cell]!;
 		// Edge walls are laid over the cell, on the line it shares with its neighbour.
@@ -227,18 +236,19 @@ export class EditorScreen extends AnimScreen {
 							style="background:${seatCss(SPAWN_SEAT[Number(ch) - 1]!)}"
 							>${ch}</span
 						>`
-					: html`<span class="text-[0.72em]">${CELL_EMOJI[ch] ?? ''}</span>`
+					: html`<span class="text-[0.72em]">${CELL_ICONS[ch] ? icon(CELL_ICONS[ch]) : ''}</span>`
 			}
-			${item ? html`<span class="absolute bottom-0 right-0 text-[0.42em] drop-shadow-[0_0_2px_#000]">${item}</span>` : ''}
+			${item ? html`<span class="absolute bottom-0 right-0 text-[0.42em] drop-shadow-[0_0_2px_#000]">${icon(item)}</span>` : ''}
 			${cell === this.cursor ? html`<span class="pointer-events-none absolute inset-0 ring-4 ring-inset ring-accent"></span>` : ''}
 		</div>`;
 	}
 
 	private renderPalette() {
 		const brush = this.brush();
-		return html`<div class="flex w-[24rem] flex-col gap-2 rounded-xl bg-black/50 p-3">
-			<div class="truncate text-[1.2rem] font-black">${this.level.name}</div>
-			<div class="grid grid-cols-2 gap-1">
+		// No taller than the screen: the brushes scroll, and the one picked is kept in view (`updated`).
+		return html`<div class="flex max-h-[calc(100%-1rem)] w-[24rem] flex-col gap-2 rounded-xl bg-black/50 p-3">
+			<div class="shrink-0 truncate text-[1.2rem] font-black">${this.level.name}</div>
+			<div class="grid shrink-0 grid-cols-2 gap-1">
 				${KINDS.map(
 					(kind, k) =>
 						html`<button
@@ -250,29 +260,35 @@ export class EditorScreen extends AnimScreen {
 						</button>`
 				)}
 			</div>
-			<div class="flex flex-wrap content-start gap-1">
+			<div class="brushes flex min-h-0 flex-wrap content-start gap-1 overflow-y-auto p-1">
 				${KINDS[this.kind]!.brushes.map(
 					(b, k) =>
 						html`<button
 							type="button"
 							title=${t(b.name)}
-							class="grid h-[2.9rem] w-[2.9rem] cursor-pointer place-items-center rounded-md text-[1.5rem] leading-none ${k === this.picked[this.kind] ? 'ring-4 ring-accent' : 'ring-1 ring-white/20 hover:ring-white/60'}"
+							class="grid h-[2.9rem] w-[2.9rem] shrink-0 cursor-pointer place-items-center rounded-md text-[1.5rem] leading-none ${k === this.picked[this.kind] ? 'picked ring-4 ring-accent' : 'ring-1 ring-white/20 hover:ring-white/60'}"
 							style="background:${b.color ?? 'rgba(255,255,255,.08)'}"
 							@click=${() => this.pick(this.kind, k)}
 						>
-							${b.emoji}
+							${b.icon ? icon(b.icon) : b.label}
 						</button>`
 				)}
 			</div>
-			<div class="min-h-[2.6rem] text-[0.95rem] leading-snug text-white/85">${brush.emoji} ${t(brush.name)}</div>
+			<div class="min-h-[2.6rem] shrink-0 text-[0.95rem] leading-snug text-white/85">
+				${brush.icon ? icon(brush.icon) : brush.label} ${t(brush.name)}
+			</div>
 			<button
 				type="button"
-				class="cursor-pointer rounded-lg border border-white/25 bg-white/10 px-3 py-2 text-[1.1rem] font-bold hover:bg-white/20"
+				class="shrink-0 cursor-pointer rounded-lg border border-white/25 bg-white/10 px-3 py-2 text-[1.1rem] font-bold hover:bg-white/20"
 				@click=${this.openMenu}
 			>
-				☰ ${t('Menu')}
+				${icon('ui-menu')} ${t('Menu')}
 			</button>
 		</div>`;
+	}
+
+	protected updated(): void {
+		this.querySelector('.brushes .picked')?.scrollIntoView({ block: 'nearest' });
 	}
 
 	render() {

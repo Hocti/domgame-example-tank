@@ -20,7 +20,7 @@ const SWAP = 8;
 const DASH = 16;
 const GEAR = 32;
 const AUTO = 64;
-const FLAGS = AIMING | FIRE | SPECIAL | SWAP | DASH | GEAR | AUTO;
+const KEEP = 128;
 
 /** `[stick][aim][flags][weapon pick + 1][tyre pick + 1]` — a pick of −1 travels as 0. */
 export const tankInputCodec: FixedInputCodec<TankInput> = {
@@ -35,7 +35,8 @@ export const tankInputCodec: FixedInputCodec<TankInput> = {
 			(input.swap ? SWAP : 0) |
 			(input.dash ? DASH : 0) |
 			(input.gear ? GEAR : 0) |
-			(input.auto ? AUTO : 0);
+			(input.auto ? AUTO : 0) |
+			(input.keep ? KEEP : 0);
 		output[offset + 3] = input.weaponPick + 1;
 		output[offset + 4] = input.tirePick + 1;
 	},
@@ -45,8 +46,7 @@ export const tankInputCodec: FixedInputCodec<TankInput> = {
 		const flags = data[offset + 2]!;
 		const weapon = data[offset + 3]!;
 		const tire = data[offset + 4]!;
-		if ((stick & 15) > AXIS_SPAN || stick >> 4 > AXIS_SPAN || aim >= DIRS || (flags & ~FLAGS) !== 0)
-			return undefined;
+		if ((stick & 15) > AXIS_SPAN || stick >> 4 > AXIS_SPAN || aim >= DIRS) return undefined;
 		if (weapon > WEAPON_COUNT || tire > TIRE_COUNT) return undefined;
 		return {
 			mx: (stick & 15) - AXIS_MAX,
@@ -55,6 +55,7 @@ export const tankInputCodec: FixedInputCodec<TankInput> = {
 			fire: !!(flags & FIRE),
 			special: !!(flags & SPECIAL),
 			auto: !!(flags & AUTO),
+			keep: !!(flags & KEEP),
 			swap: !!(flags & SWAP),
 			dash: !!(flags & DASH),
 			gear: !!(flags & GEAR),
@@ -105,6 +106,8 @@ const matchConfigCodec: ValueCodec<MatchConfig> = {
 			!optional(value.stage, whole) ||
 			!optional(value.solo, (v) => typeof v === 'boolean') ||
 			!optional(value.armory, (v) => typeof v === 'boolean') ||
+			!optional(value.score, (v) => isRecord(v) && whole(v.target) && v.target > 0 && whole(v.hp) && v.hp > 0) ||
+			!optional(value.difficulty, (v) => v === 'easy' || v === 'normal' || v === 'hard') ||
 			!optional(value.level, isLevel)
 		)
 			return undefined;
@@ -121,6 +124,11 @@ const matchConfigCodec: ValueCodec<MatchConfig> = {
 				!optional(p.grade, whole) ||
 				!optional(p.after, whole) ||
 				!optional(p.sandbag, (v) => typeof v === 'boolean') ||
+				!optional(p.boss, (v) => typeof v === 'boolean') ||
+				!optional(
+					p.kit,
+					(v) => isRecord(v) && whole(v.weapon) && whole(v.special) && finite(v.rounds) && whole(v.tire)
+				) ||
 				!optional(p.money, whole)
 			)
 				return undefined;

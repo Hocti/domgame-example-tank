@@ -39,16 +39,16 @@ describe('the balance files', () => {
 		expect(WEAPONS[Weapon.cannon]!.damage).toBe(8);
 		expect(WEAPONS[Weapon.nuke]!.special).toBe(true);
 		expect(WEAPONS[Weapon.nuke]!.ammo).toBe(1);
-		expect(CHARGED_SHOTS.map((c) => c.frames)).toEqual([35, 95]);
+		expect(CHARGED_SHOTS.map((c) => c.frames)).toEqual([28, 76]);
 		expect(TIRES[Tire.hover]!.water).toBe(true);
 		expect(ITEMS[Item.gem]!.money).toBe(40);
-		expect(ITEMS[Item.cannonUp]!.max).toBe(2);
+		expect(ITEMS[Item.cannonUp]!.max).toBe(1);
 		expect(TUNE.TREE_HP).toBe(4);
 	});
 
 	it('price a weapon’s item from the weapon’s own row', () => {
-		applyTuning(withCell('weapons', 'twin', 'price', '77'));
-		expect(ITEMS[weaponItem(Weapon.twin)]!.price).toBe(77);
+		applyTuning(withCell('weapons', 'ricochet', 'price', '77'));
+		expect(ITEMS[weaponItem(Weapon.ricochet)]!.price).toBe(77);
 	});
 
 	it('change what a weapon does the moment they are applied', () => {
@@ -89,11 +89,11 @@ describe('the balance files', () => {
 		expect(() => applyTuning(withCell('weapons', 'beam', 'slot', 'special'))).toThrow(
 			/a beam cannot be a special weapon/
 		);
-		expect(() => applyTuning(withCell('weapons', 'twin', 'slot', 'special'))).toThrow(/needs ammo/);
+		expect(() => applyTuning(withCell('weapons', 'ricochet', 'slot', 'special'))).toThrow(/needs ammo/);
 	});
 
-	it('refuse more cannon upgrades than there are charged shots', () => {
-		expect(() => applyTuning(withCell('items', 'cannonUp', 'max', '3'))).toThrow(/cannonUp max must be 1 to 2/);
+	it('refuse a second cannon upgrade: one gives every charged shot', () => {
+		expect(() => applyTuning(withCell('items', 'cannonUp', 'max', '2'))).toThrow(/cannonUp max must be 1/);
 	});
 
 	it('give a different fingerprint for different numbers, and the same for the same', () => {

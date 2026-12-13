@@ -3,6 +3,7 @@ import { register, html } from 'domgameui';
 import { randomSeed } from 'utils/rng';
 import { sfx } from '../audio/sfx';
 import { t } from '../i18n';
+import { icon } from '../icons';
 import { nav } from '../app';
 import { STAGES } from '../game/maps';
 import { campaignConfig } from '../game/matchSetup';
@@ -10,7 +11,8 @@ import { TIRES, WEAPONS } from '../game/items';
 import { seatCss } from '../game/palette';
 import type { MatchConfig, TanksState } from '../game/types';
 import { settings } from '../store/settings';
-import { outcomeOf, seatLabel, stageCoins, strengthLabel } from './labels';
+import { recordClear, stageStart } from '../store/campaign';
+import { outcomeOf, seatLabel, strengthLabel } from './labels';
 import { PANEL_STYLE } from './panelStyle';
 import { AnimPanel } from './transitions';
 import '../components';
@@ -24,17 +26,15 @@ export class ResultPanel extends AnimPanel {
 	online = false;
 
 	connectedCallback(): void {
-		// As tall as its rows want, and no taller than the screen: past that the rows scroll.
-		const rows = this.config.players.length;
-		this.style.cssText = `${PANEL_STYLE};padding:1.5rem;height:clamp(14rem,calc(100% - 3rem),${9 + rows * 3.6}rem);overflow:hidden`;
+		// As tall as its rows or its buttons want, whichever is more, and no taller than the screen:
+		// past that the rows scroll.
 		const stage = this.config.stage;
-		if (stage !== undefined && this.won()) {
-			const { cleared, carry } = settings.get().campaign;
-			const kept = [...carry];
-			for (let k = 0; k <= stage; k++) kept[k] ??= 0;
-			kept[stage] = Math.max(kept[stage]!, this.state.tanks[0]!.money);
-			settings.set({ campaign: { cleared: Math.max(cleared, stage + 1), carry: kept } });
-		}
+		const beaten = stage !== undefined && this.won();
+		const buttons = this.online ? 1 : beaten && stage + 1 < STAGES.length ? 4 : 3;
+		const body = Math.max(this.config.players.length * 3.6, buttons * 3.9);
+		const lines = beaten && stage + 1 === STAGES.length ? 11 : 9;
+		this.style.cssText = `${PANEL_STYLE};padding:1.5rem;height:clamp(14rem,calc(100% - 3rem),${lines + body}rem);overflow:hidden`;
+		if (beaten) recordClear(stage, this.state.tanks[0]!);
 		sfx(outcomeOf(this.config, this.state).good ? 'win' : 'lose');
 		super.connectedCallback();
 	}
@@ -45,7 +45,10 @@ export class ResultPanel extends AnimPanel {
 
 	private again = () => nav.toGame({ ...this.config, seed: randomSeed() });
 
-	private next = () => nav.toGame(campaignConfig(this.config.stage! + 1, stageCoins(this.config.stage! + 1)));
+	private next = () => {
+		const stage = this.config.stage! + 1;
+		nav.toGame(campaignConfig(stage, stageStart(stage), settings.get().difficulty));
+	};
 
 	private backLabel(): string {
 		const from = nav.matchOrigin().kind;
@@ -55,13 +58,15 @@ export class ResultPanel extends AnimPanel {
 	/** The weapon in hand, the special weapon and the tyres a tank finished with; a reinforcement that never rolled out has none. */
 	private gear(i: number) {
 		const tank = this.state.tanks[i]!;
+		// The boss is its own arsenal.
+		if (this.config.players[i]!.boss) return '';
 		if (tank.reserve) return html`<span class="text-white/40">—</span>`;
 		const weapon = WEAPONS[tank.weapon]!;
 		const tire = TIRES[tank.tire]!;
 		const special = tank.special >= 0 ? WEAPONS[tank.special]! : undefined;
 		return html`<span class="text-[0.85rem] text-white/80"
-			>${weapon.emoji} ${t(weapon.name)}${special ? html` · ${special.emoji} ${t(special.name)}` : ''} ·
-			${tire.emoji} ${t(tire.name)}</span
+			>${icon(weapon.icon)} ${t(weapon.name)}${special ? html` · ${icon(special.icon)} ${t(special.name)}` : ''} ·
+			${icon(tire.icon)} ${t(tire.name)}</span
 		>`;
 	}
 
@@ -76,7 +81,7 @@ export class ResultPanel extends AnimPanel {
 				class="text-[2.8rem] font-black uppercase leading-tight tracking-[0.05em]"
 				style="color:${o.color};text-shadow:0 0 28px ${o.color}"
 			>
-				${o.emoji} ${o.text}
+				${icon(o.icon)} ${o.text}
 			</h2>
 			${allClear ? html`<p class="text-[1.1rem] text-accent">${t('You cleared the whole campaign!')}</p>` : ''}
 			<div class="mt-3 flex min-h-0 flex-1 gap-5">
@@ -84,46 +89,55 @@ export class ResultPanel extends AnimPanel {
 					<app-scroll>
 						<div class="flex flex-col gap-1 text-[1.05rem]">
 							${this.config.players.map((p, i) => {
-							const strength = strengthLabel(p);
-							return html`<div
-								class="flex items-center justify-between gap-3 rounded px-4 py-1 text-left ${p.team === this.state.winner ? 'bg-accent/20 ring-2 ring-accent' : 'bg-white/5'}"
-							>
-								<span class="flex min-w-0 flex-col">
-									<span class="font-bold" style="color:${seatCss(p.color)}"
-										>${p.team === this.state.winner ? '🏆 ' : ''}${seatLabel(this.config, i)}${
-											strength
-												? html` <span
-														class="ml-1 rounded bg-white/15 px-1.5 text-[0.8rem] text-white"
-														>${strength}</span
-													>`
-												: ''
+								const strength = strengthLabel(p);
+								return html`<div
+									class="flex items-center justify-between gap-3 rounded px-4 py-1 text-left ${p.team === this.state.winner ? 'bg-accent/20 ring-2 ring-accent' : 'bg-white/5'}"
+								>
+									<span class="flex min-w-0 flex-col">
+										<span class="font-bold" style="color:${seatCss(p.color)}"
+											>${p.team === this.state.winner ? html`${icon('ui-trophy')} ` : ''}${seatLabel(this.config, i)}${
+												strength
+													? html` <span
+															class="ml-1 rounded bg-white/15 px-1.5 text-[0.8rem] text-white"
+															>${strength}</span
+														>`
+													: ''
+											}</span
+										>
+										${this.gear(i)}
+									</span>
+									<span class="shrink-0"
+										>${
+											this.config.score
+												? html`<b class="text-amber-300"
+															>${this.state.crown?.wearer === i ? icon('i-crown') : ''}${icon('ui-star')}
+															${this.state.tanks[i]!.score}</b
+														>
+														· ${icon('ui-kills')} ${this.state.tanks[i]!.kills}`
+												: html`${this.state.tanks[i]!.kills === best && best > 0 ? html`${icon('ui-star')} ` : ''}${icon('ui-kills')}
+													${this.state.tanks[i]!.kills} · ${icon('i-coin')}
+													${this.state.tanks[i]!.money}`
 										}</span
 									>
-									${this.gear(i)}
-								</span>
-								<span class="shrink-0"
-									>${this.state.tanks[i]!.kills === best && best > 0 ? '⭐ ' : ''}💥
-									${this.state.tanks[i]!.kills} · 🪙 ${this.state.tanks[i]!.money}</span
-								>
-							</div>`;
-						})}
+								</div>`;
+							})}
 						</div>
 					</app-scroll>
 				</div>
 				${
-				this.online
-					? html`<app-list class="block w-[16rem] shrink-0 text-[1.3rem]">
-							<app-btn name="room" @callback=${() => nav.toRoom()}>${t('Back to the room')}</app-btn>
-						</app-list>`
-					: html`<app-list class="block w-[16rem] shrink-0 text-[1.3rem]">
-							${hasNext ? html`<app-btn name="next" @callback=${this.next}>${t('Next stage')}</app-btn>` : ''}
-							<app-btn name="again" @callback=${this.again}
-								>${this.config.solo ? t('Retry') : t('Rematch')}</app-btn
-							>
-							<app-btn name="back" @callback=${() => nav.toOrigin()}>${this.backLabel()}</app-btn>
-							<app-btn name="menu" @callback=${() => nav.toMenu()}>${t('Quit to menu')}</app-btn>
-						</app-list>`
-			}
+					this.online
+						? html`<app-list class="block w-[16rem] shrink-0 text-[1.3rem]">
+								<app-btn name="room" @callback=${() => nav.toRoom()}>${t('Back to the room')}</app-btn>
+							</app-list>`
+						: html`<app-list class="block w-[16rem] shrink-0 text-[1.3rem]">
+								${hasNext ? html`<app-btn name="next" @callback=${this.next}>${t('Next stage')}</app-btn>` : ''}
+								<app-btn name="again" @callback=${this.again}
+									>${this.config.solo ? t('Retry') : t('Rematch')}</app-btn
+								>
+								<app-btn name="back" @callback=${() => nav.toOrigin()}>${this.backLabel()}</app-btn>
+								<app-btn name="menu" @callback=${() => nav.toMenu()}>${t('Quit to menu')}</app-btn>
+							</app-list>`
+				}
 			</div>
 		</div>`;
 	}

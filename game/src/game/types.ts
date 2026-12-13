@@ -35,7 +35,7 @@ export const Phase = { ready: 0, play: 1, ended: 2, over: 3 } as const;
  * crosses the wire once the match is networked. `mx` / `my` are the move stick, −4..4: the way
  * to go, whatever the tyre. `aim` is a heading (0..DIRS-1) for the turret, or −1 for "nothing is
  * aiming", which leaves the turret facing the way the hull does — or, with `auto` set, turns it to
- * the weakest enemy in a clear line while a trigger is down (`weapons.ts`'s `autoAim`). Aiming never fires.
+ * the weakest enemy in a clear line and keeps it there (`weapons.ts`'s `autoAim`). Aiming never fires.
  */
 export type TankInput = {
 	mx: number;
@@ -46,6 +46,8 @@ export type TankInput = {
 	special: boolean;
 	/** This player's auto-aim setting. */
 	auto: boolean;
+	/** This player's setting: a weapon or tyre picked up is owned, but what is in hand and on the hull stays. */
+	keep: boolean;
 	swap: boolean;
 	dash: boolean;
 	gear: boolean;
@@ -62,6 +64,7 @@ export const IDLE_INPUT: TankInput = {
 	fire: false,
 	special: false,
 	auto: false,
+	keep: false,
 	swap: false,
 	dash: false,
 	gear: false,
@@ -100,10 +103,34 @@ export type PlayerSetup = {
 	/** Coins at the start. */
 	money?: number;
 	/**
+	 * A boss of the last stages: three cells across and driven by `boss.ts`. One alone stands in
+	 * the middle of the arena; several take the corners the player does not.
+	 */
+	boss?: boolean;
+	/** What it starts with in hand instead of the starting kit: the gear carried over from the stage before. */
+	kit?: Kit;
+	/**
 	 * A reinforcement: held back until this many tanks of its own team have been destroyed for
 	 * good, then rolled out at the quietest corner. Absent or 0: there from the start.
 	 */
 	after?: number;
+};
+
+/**
+ * The gear a player had on when the stage before was cleared (owner, 2026-12-13): the weapon in
+ * hand, the special weapon and its rounds, the tyres. −1 for an empty special slot.
+ */
+export type Kit = { weapon: number; special: number; rounds: number; tire: number };
+
+/** How a campaign stage or a drawn level is played (Settings › Difficulty): the enemies' strength and how well the CPUs play. */
+export type Difficulty = 'easy' | 'normal' | 'hard';
+
+/** A score match: nobody is out for good, and points decide it. */
+export type ScoreRules = {
+	/** Points that win the match. */
+	target: number;
+	/** Percent of the usual HP and armour every tank has. */
+	hp: number;
 };
 
 export type MatchConfig = {
@@ -123,6 +150,10 @@ export type MatchConfig = {
 	lives?: number;
 	/** A weapon or tyre pick (`TankInput.weaponPick` / `.tirePick`) hands it out, owned or not: a drawn level's armory. */
 	armory?: boolean;
+	/** A versus match played for points (`score.ts`) rather than to the last tank: `lives` is not read, and there is no money. */
+	score?: ScoreRules;
+	/** How well the CPUs play (`ai.ts`). Absent: as well as their level allows — versus. The enemies' strength is set in their `PlayerSetup`. */
+	difficulty?: Difficulty;
 };
 
 export type AiState = {
@@ -168,6 +199,9 @@ export type TankState = {
 	/** Frames left of a picked-up boost: double damage, and extra speed. */
 	boost: number;
 	haste: number;
+	/** Frames left of a twin shot and a triple shot: the gun in hand also fires straight back, or three ways. */
+	twin: number;
+	triple: number;
 	mp: number;
 	maxMp: number;
 	regen: number;
@@ -186,8 +220,12 @@ export type TankState = {
 	/** Frames of burning left. */
 	burn: number;
 	riding: boolean;
+	/** This seat's setting as of its last input (`TankInput.keep`): gear picked up is not put on. */
+	keepGear: boolean;
 	money: number;
 	kills: number;
+	/** Points in a score match: one a kill, more for a crown picked up. */
+	score: number;
 	weapons: number;
 	weapon: number;
 	/** The special weapon in the slot, or −1 for an empty one. */
@@ -200,8 +238,8 @@ export type TankState = {
 	salvoT: number;
 	/** The special weapon firing them: the slot may already be empty, or hold something else. */
 	salvoW: number;
-	/** How far the cannon has been upgraded, up to the `cannonUp` item's `max`. */
-	cannonLv: number;
+	/** The cannon upgrade is fitted: holding the trigger charges the cannon through every stage of `CHARGED_SHOTS`. */
+	charger: boolean;
 	/** Upgrades taken, each up to its item's `max`: hull, energy tank, generator, attack, armour plating. */
 	hpLv: number;
 	mpLv: number;
@@ -229,9 +267,9 @@ export type TankState = {
 	/** Frames the tank cannot drive after firing a weapon with `stun`. */
 	stun: number;
 	dashCd: number;
-	/** Frames left of a dash's push. */
+	/** Frames left of a dash: a spiked charge's wind-up and run, a hover skirt's thrust. */
 	dashT: number;
-	/** Bitmask of tanks the current charge has already rammed. */
+	/** Bitmask of tanks the current charge's shockwave has already hit. */
 	dashHit: number;
 	/** Frames left in the air (spring legs), and where the jump started and lands. */
 	air: number;
@@ -252,7 +290,6 @@ export const BulletKind = {
 	shell: 0,
 	rock: 1,
 	bomb: 2,
-	shrapnel: 3,
 	/** A planted charge: it waits until its owner fires again. */
 	c4: 4,
 	mortar: 5,
@@ -311,6 +348,8 @@ export type EvKind =
 	| 'burn'
 	| 'zap'
 	| 'dash'
+	/** Tank `n`'s spiked charge: its shockwave rolls on. */
+	| 'wave'
 	| 'jump'
 	| 'gear'
 	| 'turret'
@@ -323,6 +362,14 @@ export type EvKind =
 	| 'drop'
 	| 'shrink'
 	| 'collapse'
+	/** Tank `n` now wears the crown of a score match. */
+	| 'crown'
+	/** The boss begins move `n` (`BossMove`): its wind-up is on screen from here. */
+	| 'windup'
+	/** One of the boss's laser lines appears, along heading `n`. */
+	| 'lock'
+	/** A hit on the boss's weak point, tank `n`. */
+	| 'weak'
 	| 'end';
 
 /** Something that happened this frame, for sound and particles. Never read by the simulation. */
@@ -337,6 +384,42 @@ export type Cart = {
 	rider: number;
 	/** Bitmask of tanks this trip has already run over. */
 	hit: number;
+};
+
+/**
+ * The boss's attack, as far as it has got. Which tank it is, what it is doing and for how long;
+ * everything else about it — where it is, its HP, its jump — is that tank's own `TankState`.
+ */
+export type BossState = {
+	tank: number;
+	/** A `BossMove`. */
+	move: number;
+	/** Frames into the move. */
+	t: number;
+	/** The attack before this one: never made twice running. */
+	last: number;
+	/** Attacks since the last pillar of light. */
+	sincePillar: number;
+	/** Frames until the main gun may fire again. */
+	reload: number;
+	/** The headings fixed during a wind-up: each laser's, in the order they will fire. */
+	aims: number[];
+	/** Whether the charge under way has rammed the edge of the arena. */
+	rammed: boolean;
+};
+
+/**
+ * The crown of a score match. Whoever has more points than everyone else wears it; when its
+ * wearer is destroyed it lies in `cell` as an item until somebody takes it or `left` runs out,
+ * and meanwhile nobody wears it.
+ */
+export type CrownState = {
+	/** The seat wearing it, or −1. */
+	wearer: number;
+	/** The cell it lies in, or −1. */
+	cell: number;
+	/** Frames until a crown lying on the ground is gone. */
+	left: number;
 };
 
 export type TanksState = {
@@ -354,6 +437,10 @@ export type TanksState = {
 	tanks: TankState[];
 	bullets: Bullet[];
 	carts: Cart[];
+	/** One per boss, in seat order; empty in a match without one. */
+	bosses: BossState[];
+	/** Null outside a score match. */
+	crown: CrownState | null;
 	nextId: number;
 	/** The time limit's last stretch: the arena is collapsing ring by ring. */
 	shrinking: boolean;

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { Item, TIRES, Tire, WEAPONS, Weapon, weaponItem } from '../src/game/items';
+import { Item, TIRES, Tire, WEAPONS, Weapon, tireItem, weaponItem } from '../src/game/items';
 import { Tile } from '../src/game/types';
 import { EAST, FULL, RIGHT, arm, fit, health, human, place, run, startGame } from './helpers';
 
@@ -79,7 +79,7 @@ describe('the hover skirt goes on at the water', () => {
 		const game = startGame(river, [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
 		fit(t, Tire.hover);
-		t.tires |= 1 << Tire.treads;
+		t.tires |= 1 << Tire.spiked;
 		place(t, 4.5, 1.5, RIGHT);
 		run(game, 30, { mx: 4 });
 		expect(t.tire).toBe(Tire.hover);
@@ -100,9 +100,9 @@ describe('picking directly', () => {
 	it('puts on the tyre named by tirePick, but never one that sinks', () => {
 		const game = startGame(['1~..', '....', '3..4'], [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
-		t.tires |= (1 << Tire.treads) | (1 << Tire.hover);
-		run(game, 1, { tirePick: Tire.treads });
-		expect(t.tire).toBe(Tire.treads);
+		t.tires |= (1 << Tire.spiked) | (1 << Tire.hover);
+		run(game, 1, { tirePick: Tire.spiked });
+		expect(t.tire).toBe(Tire.spiked);
 		fit(t, Tire.hover);
 		place(t, 1.5, 0.5);
 		run(game, 1, { tirePick: Tire.wheels });
@@ -151,10 +151,10 @@ describe('the claw takes what lies one cell ahead', () => {
 		const game = startGame(['1~..', '....', '3..4'], [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
 		arm(t, Weapon.claw);
-		game.fullState.item[1] = weaponItem(Weapon.twin);
+		game.fullState.item[1] = weaponItem(Weapon.ricochet);
 		run(game, 1, fire);
 		expect(game.fullState.item[1]).toBe(Item.none);
-		expect(t.weapons & (1 << Weapon.twin)).not.toBe(0);
+		expect(t.weapons & (1 << Weapon.ricochet)).not.toBe(0);
 		expect(t.x).toBeCloseTo(0.5, 5);
 	});
 
@@ -183,5 +183,34 @@ describe('the claw takes what lies one cell ahead', () => {
 		block.fullState.item[1] = Item.gem;
 		run(block, 1, fire);
 		expect(block.fullState.item[1]).toBe(Item.gem);
+	});
+});
+
+describe('gear picked up', () => {
+	const rows = ['1....', '.....', '3...4'];
+	const lay = () => {
+		const game = startGame(rows, [human(0), human(1)]);
+		game.fullState.item[1] = weaponItem(Weapon.ricochet);
+		game.fullState.item[2] = tireItem(Tire.legs);
+		game.fullState.item[3] = weaponItem(Weapon.rail);
+		return { game, t: game.fullState.tanks[0]! };
+	};
+
+	it('is put on at once, unless the player set otherwise', () => {
+		const { game, t } = lay();
+		run(game, 60, EAST);
+		expect([t.weapon, t.tire, t.special]).toEqual([Weapon.ricochet, Tire.legs, Weapon.rail]);
+	});
+
+	it('is owned but left off with the keep setting, and a swap still reaches it', () => {
+		const { game, t } = lay();
+		run(game, 60, { ...EAST, keep: true });
+		expect([t.weapon, t.tire]).toEqual([Weapon.cannon, Tire.wheels]);
+		expect(t.weapons & (1 << Weapon.ricochet)).not.toBe(0);
+		expect(t.tires & (1 << Tire.legs)).not.toBe(0);
+		// A special weapon has one slot and nothing to change away from: it loads either way.
+		expect(t.special).toBe(Weapon.rail);
+		run(game, 1, { keep: true, swap: true, gear: true });
+		expect([t.weapon, t.tire]).toEqual([Weapon.ricochet, Tire.legs]);
 	});
 });
