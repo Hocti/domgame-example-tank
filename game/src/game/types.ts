@@ -25,7 +25,7 @@ export const Tile = {
 	gone: 19,
 } as const;
 
-/** Bits of `TanksConst.walls`: an indestructible wall along that edge of the cell. */
+/** Bits of `TanksState.walls`: a wall along that edge of the cell that only a boss or the super aurora cannon breaks. */
 export const Wall = { north: 1, west: 2 } as const;
 
 export const Phase = { ready: 0, play: 1, ended: 2, over: 3 } as const;
@@ -44,18 +44,34 @@ export type TankInput = {
 	fire: boolean;
 	/** The special weapon's trigger. */
 	special: boolean;
+	/** The bomb slot's button: drop a bomb, plant or set off C4, lob a mortar shell. */
+	bomb: boolean;
 	/** This player's auto-aim setting. */
 	auto: boolean;
 	/** This player's setting: a weapon or tyre picked up is owned, but what is in hand and on the hull stays. */
 	keep: boolean;
 	swap: boolean;
+	/** Step back through the weapons; held `BACK_HOLD_FRAMES`, back to the cannon (the boss: its main gun). */
+	swapBack: boolean;
 	dash: boolean;
 	gear: boolean;
+	/** Step back through the tyres; held `BACK_HOLD_FRAMES`, back on wheels. */
+	gearBack: boolean;
 	/** A weapon id to hold now, or −1. A touch screen picks by tapping its icon. */
 	weaponPick: number;
 	/** A tyre id to put on now, or −1. */
 	tirePick: number;
+	/** The developer panel's switches to set now (`Dev` bits, 0..`DEV_BITS`), or −1 to leave them. */
+	dev: number;
 };
+
+/**
+ * The developer panel's switches (pause, then F1; owner 2026-12-15), a bit each in `TankState.dev`:
+ * `armory` lets the tank's weapon, special weapon, bomb and tyre picks hand out anything, `hp` keeps
+ * its HP and armour from going down, `rounds` refills its special weapon when the last round is spent.
+ */
+export const Dev = { armory: 1, hp: 2, rounds: 4 } as const;
+export const DEV_BITS = 7;
 
 export const IDLE_INPUT: TankInput = {
 	mx: 0,
@@ -63,13 +79,17 @@ export const IDLE_INPUT: TankInput = {
 	aim: -1,
 	fire: false,
 	special: false,
+	bomb: false,
 	auto: false,
 	keep: false,
 	swap: false,
+	swapBack: false,
 	dash: false,
 	gear: false,
+	gearBack: false,
 	weaponPick: -1,
 	tirePick: -1,
+	dev: -1,
 };
 
 /**
@@ -82,6 +102,8 @@ export const SOLO_CONTROLLER = -2;
 export type PlayerSetup = {
 	/** A controlwrap controller index, `SOLO_CONTROLLER`, or −1 for a CPU. */
 	controllerIndex: number;
+	/** What the HUD calls a human: online "<machine>-<player>", on the couch a name the player chose. Absent: "Player n". */
+	name?: string;
 	/** 0 = a human; 1..3 = a CPU of that level. */
 	cpu: number;
 	team: number;
@@ -100,6 +122,17 @@ export type PlayerSetup = {
 	grade?: number;
 	/** Never drives or fires, and comes back at its corner whenever it is destroyed. */
 	sandbag?: boolean;
+	/**
+	 * How an enemy of a stage notices a player (`ai.ts`'s `spots`): along a line out of its hull,
+	 * or anywhere round it. Until it does, it roams and does not fire. Absent: it always knows.
+	 */
+	sight?: Sight;
+	/** Comes back at an enemy start (`E`) every time it is destroyed: a stage won on its `target`s alone. */
+	respawn?: boolean;
+	/** The stage is won once every enemy marked so is destroyed (`LevelRules.win` 'targets'). */
+	target?: boolean;
+	/** The enemy start (`TanksConst.foeSpawns`) it begins on; absent: the next one round. */
+	spawn?: number;
 	/** Coins at the start. */
 	money?: number;
 	/**
@@ -119,10 +152,32 @@ export type PlayerSetup = {
 };
 
 /**
- * The gear a player had on when the stage before was cleared (owner, 2026-12-13): the weapon in
- * hand, the special weapon and its rounds, the tyres. −1 for an empty special slot.
+ * What a tank starts with instead of the starting kit. A player's: what they had on when the stage
+ * before was cleared (owner, 2026-12-13) — the weapon in hand, the special weapon and its rounds,
+ * the bomb slot, every blow weapon owned (`melee`), the tyres — and what the shop after it added:
+ * the HP they had left (`hp`) and the upgrades (`ups`). An enemy's: the weapons its level file
+ * names. −1 for none.
  */
-export type Kit = { weapon: number; special: number; rounds: number; tire: number };
+export type Kit = {
+	weapon: number;
+	special: number;
+	rounds: number;
+	tire: number;
+	bomb?: number;
+	melee?: number[];
+	hp?: number;
+	ups?: Ups;
+};
+
+/**
+ * Upgrades carried from stage to stage. `hp`, `mp`, `regen` and `armor` are **permanent** levels,
+ * bought in the shop between stages, each worth `PERM_UP_SCALE` pick-ups, up to `PERM_UP_MAX`
+ * (owner, 2026-12-14) — those picked up on the field last only their stage. `atk` is attack
+ * upgrades picked up, `cannon` the charger (0 or 1).
+ */
+export type Ups = { hp: number; mp: number; regen: number; atk: number; armor: number; cannon: number };
+
+export type Sight = 'line' | 'circle';
 
 /** How a campaign stage or a drawn level is played (Settings › Difficulty): the enemies' strength and how well the CPUs play. */
 export type Difficulty = 'easy' | 'normal' | 'hard';
@@ -150,6 +205,8 @@ export type MatchConfig = {
 	solo?: boolean;
 	/** Tanks per seat; above 1 a destroyed tank comes back at its corner, with less HP each life. Default 1. */
 	lives?: number;
+	/** Won once every enemy marked `target` is destroyed, whatever else is left (`LevelRules.win`). */
+	targets?: boolean;
 	/** A weapon or tyre pick (`TankInput.weaponPick` / `.tirePick`) hands it out, owned or not: a drawn level's armory. */
 	armory?: boolean;
 	/** A versus match played for points (`score.ts`) rather than to the last tank: `lives` is not read, and there is no money. */
@@ -169,6 +226,11 @@ export type AiState = {
 	err: number;
 	/** The cell being opened up, or −1. */
 	dig: number;
+	/**
+	 * An enemy with a sight (`PlayerSetup.sight`): frames it keeps hunting before it gives up, or 0
+	 * while it has seen nobody and roams. Refilled whenever an enemy is in its grown sight.
+	 */
+	alert: number;
 };
 
 export type TankState = {
@@ -219,6 +281,10 @@ export type TankState = {
 	sy: number;
 	/** Frames spent on lava; at the ignition point the tank catches fire. */
 	heat: number;
+	/** Frames in a flame or a fire on the ground, cooling a frame at a time out of it: at `FLAME_IGNITE_FRAMES` the tank catches fire. */
+	scorch: number;
+	/** A flame or a fire reached the tank this frame (`stepFires` reads and clears it). */
+	singed: boolean;
 	/** Frames of burning left. */
 	burn: number;
 	riding: boolean;
@@ -240,14 +306,22 @@ export type TankState = {
 	salvoT: number;
 	/** The special weapon firing them: the slot may already be empty, or hold something else. */
 	salvoW: number;
+	/** The bomb slot's weapon (a `bomb`-slot weapon), or −1 for an empty slot. A new one replaces it. */
+	bomb: number;
+	bombCd: number;
 	/** The cannon upgrade is fitted: holding the trigger charges the cannon through every stage of `CHARGED_SHOTS`. */
 	charger: boolean;
-	/** Upgrades taken, each up to its item's `max`: hull, energy tank, generator, attack, armour plating. */
+	/** Upgrades picked up on the field, each up to its item's `max`: hull, energy tank, generator, attack, armour plating. */
 	hpLv: number;
 	mpLv: number;
 	regenLv: number;
 	atkLv: number;
 	armorLv: number;
+	/** Permanent levels bought between stages (`Ups`): never dropped by a wreck, carried to the next stage. */
+	hpPerm: number;
+	mpPerm: number;
+	regenPerm: number;
+	armorPerm: number;
 	/** Frames the trigger has been held with an upgraded cannon. */
 	charge: number;
 	tires: number;
@@ -257,11 +331,19 @@ export type TankState = {
 	cooldown: number;
 	burstLeft: number;
 	burstTimer: number;
-	carrying: boolean;
 	beamLen: number;
 	/** How far the aurora's pillar reaches this frame; 0 when it is not firing. */
 	pillar: number;
+	/**
+	 * Frames the super aurora cannon has gathered light for, up to `AURORA_WINDUP`; past it once the
+	 * pillar has poured out, which goes on until the rounds are spent. 0 when it has not been fired.
+	 */
+	auroraT: number;
+	/** The developer panel's switches on this tank (`Dev`), set by `TankInput.dev`. */
+	dev: number;
 	flaming: boolean;
+	/** How far the flame reaches this frame, in tiles; 0 when it is not firing. */
+	flameLen: number;
 	swing: number;
 	/** The weapon behind the current swing — a tool drawn for one blow on a block leaves `weapon` alone. */
 	swingWith: number;
@@ -281,18 +363,23 @@ export type TankState = {
 	ly: number;
 	prevFire: boolean;
 	prevSpecial: boolean;
+	prevBomb: boolean;
 	prevSwap: boolean;
 	prevDash: boolean;
 	prevGear: boolean;
+	prevSwapBack: boolean;
+	prevGearBack: boolean;
+	/** Frames the step-back buttons have been held: at `BACK_HOLD_FRAMES` the cannon / wheels go back on. */
+	swapHold: number;
+	gearHold: number;
 	cell: number;
 	ai: AiState;
 };
 
 export const BulletKind = {
 	shell: 0,
-	rock: 1,
 	bomb: 2,
-	/** A planted charge: it waits until its owner fires again. */
+	/** A planted charge: it waits until its owner presses the bomb button again. */
 	c4: 4,
 	mortar: 5,
 	/** A charged cannon shell. */
@@ -342,6 +429,10 @@ export type EvKind =
 	| 'clink'
 	| 'break'
 	| 'pickup'
+	/** Tank `x2` was paid `n` coins: picked up, or a wreck's reward. */
+	| 'earn'
+	/** Tank `x2` paid `n` coins: a stall, a cart fare. */
+	| 'pay'
 	| 'buy'
 	| 'deny'
 	| 'grab'
@@ -424,6 +515,10 @@ export type BossState = {
 	hits: number[];
 	/** The pillar's sweep: 0 until its first turn, then −1 or 1, the only way it turns from there. */
 	spin: number;
+	/** The robot: its chest is open — the weak point — through the eye beam and the stomp. */
+	core: boolean;
+	/** The robot: shells left in its eyes' gatling burst. */
+	salvo: number;
 };
 
 /** A fist the robot has launched: out along `dir` until `ROBOT_FIST_RANGE`, then home to its shoulder. */
@@ -467,6 +562,23 @@ export type TanksState = {
 	cd: number[];
 	/** Per cell: a turret's heading. */
 	aim: number[];
+	/** `Wall` bits per cell. Nothing breaks an edge wall but a boss driving through it. */
+	walls: number[];
+	/**
+	 * Per cell: frames a fire there has left (owner, 2026-12-14). On ground, what a flame passed over
+	 * burns a while and sets alight whoever drives through; a tree burns down, and catches the trees
+	 * beside it on the way.
+	 */
+	flames: number[];
+	/** Per cell: the team whose flame lit the ground there — its own tanks drive through unharmed. −1 for nobody's. */
+	flameTeam: number[];
+	/**
+	 * Per cell: frames the super aurora cannon has burnt into what stands there — any block, steel,
+	 * a turret, a stall. At `AURORA_BORE_FRAMES` it is gone. `wallBore` the same for the cell's edge
+	 * walls, two per cell: north, then west.
+	 */
+	bore: number[];
+	wallBore: number[];
 	tanks: TankState[];
 	bullets: Bullet[];
 	carts: Cart[];
@@ -493,12 +605,12 @@ export type TanksConst = {
 	lines: number[][];
 	/** Teleporter cells in reading order; cells 0↔1, 2↔3… are linked. */
 	teleports: number[];
-	/** `Wall` bits per cell. */
-	walls: number[];
 	/** Per cell: the frame offset of an electric strip's cycle, or −1. */
 	zap: number[];
 	/** Every cell that starts as a turret. */
 	turrets: number[];
 	/** The map's four spawn cells, `1`–`4` in order. */
 	corners: number[];
+	/** Where a stage's enemies start and come back (`E`), in reading order; empty: the corners the players leave. */
+	foeSpawns: number[];
 };

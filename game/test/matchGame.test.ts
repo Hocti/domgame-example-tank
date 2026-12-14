@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { tankInputCodec, tanksMatchGame, TanksSim } from '../src/game/matchGame';
 import { TIRE_COUNT, WEAPON_COUNT } from '../src/game/items';
-import { IDLE_INPUT, type MatchConfig, type TankInput } from '../src/game/types';
+import { DEV_BITS, IDLE_INPUT, type MatchConfig, type TankInput } from '../src/game/types';
 
 const CONFIG: MatchConfig = {
 	mapId: 'river',
@@ -38,6 +38,10 @@ describe('the tank input on the wire', () => {
 			},
 			{ ...IDLE_INPUT, weaponPick: 0, tirePick: 0 },
 			{ ...IDLE_INPUT, weaponPick: WEAPON_COUNT - 1, tirePick: TIRE_COUNT - 1 },
+			{ ...IDLE_INPUT, bomb: true },
+			{ ...IDLE_INPUT, weaponPick: WEAPON_COUNT - 1, bomb: true },
+			{ ...IDLE_INPUT, dev: 0 },
+			{ ...IDLE_INPUT, dev: DEV_BITS },
 		];
 		for (const input of edges) expect(roundTrip(input)).toEqual(input);
 	});
@@ -53,7 +57,9 @@ describe('the tank input on the wire', () => {
 		expect(bad(0, 9)).toBeUndefined();
 		expect(bad(0, 9 << 4)).toBeUndefined();
 		expect(bad(3, WEAPON_COUNT + 1)).toBeUndefined();
+		expect(bad(3, 64)).toBeUndefined();
 		expect(bad(4, TIRE_COUNT + 1)).toBeUndefined();
+		expect(bad(5, DEV_BITS + 2)).toBeUndefined();
 	});
 });
 

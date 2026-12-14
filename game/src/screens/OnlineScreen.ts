@@ -17,6 +17,7 @@ import {
 	connect,
 	disconnect,
 	encodeSetup,
+	NET_DEFAULTS,
 	lobby,
 	playerName,
 	readSetup,
@@ -154,6 +155,7 @@ export class OnlineScreen extends AnimScreen {
 					scoreHp: v.scoreHp,
 					cpus: Math.min(v.cpus, MAX_TANKS - 1),
 					cpuLevel: v.cpuLevel,
+					...NET_DEFAULTS,
 				}),
 			});
 			sfx('click');

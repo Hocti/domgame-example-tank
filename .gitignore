@@ -14,3 +14,7 @@ dist/
 tsconfig.base.json
 .prettierrc.json
 global.d.ts
+
+# LibreOffice's lock and FUSE's leftovers while a tuning CSV is open in an editor.
+.~lock.*#
+.fuse_hidden*

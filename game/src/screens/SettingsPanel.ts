@@ -115,6 +115,12 @@ export class SettingsPanel extends AnimPanel {
 					@callback=${() => nav.openControls()}
 					>${t('Controls')}</app-btn
 				>
+				<app-btn
+					name="player-names"
+					help=${t2('What your players are called. Online they show as your name, a dash, then theirs.')}
+					@callback=${() => nav.openPlayerNames()}
+					>${t('Player names')}</app-btn
+				>
 				<app-btn name="back" @callback=${this.done}>${t('Back')}</app-btn>
 			</app-list>
 		</div>`;

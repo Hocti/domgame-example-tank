@@ -5,14 +5,14 @@ import { sfx } from '../audio/sfx';
 import { t } from '../i18n';
 import { icon } from '../icons';
 import { nav } from '../app';
-import { STAGES } from '../game/maps';
+import { campaignStages } from '../game/stages';
 import { playAsBoss } from '../cheats';
 import { campaignConfig } from '../game/matchSetup';
 import { TIRES, WEAPONS } from '../game/items';
 import { seatCss } from '../game/palette';
 import type { MatchConfig, TanksState } from '../game/types';
 import { settings } from '../store/settings';
-import { recordClear, stageStart } from '../store/campaign';
+import { recordClear, recordLoss, stageStarts } from '../store/campaign';
 import { outcomeOf, seatLabel, strengthLabel } from './labels';
 import { PANEL_STYLE } from './panelStyle';
 import { AnimPanel } from './transitions';
@@ -31,11 +31,12 @@ export class ResultPanel extends AnimPanel {
 		// past that the rows scroll.
 		const stage = this.config.stage;
 		const beaten = stage !== undefined && this.won();
-		const buttons = this.online ? 1 : beaten && stage + 1 < STAGES.length ? 4 : 3;
+		const buttons = this.online ? 1 : beaten && stage + 1 < campaignStages().length ? 4 : 3;
 		const body = Math.max(this.config.players.length * 3.6, buttons * 3.9);
-		const lines = beaten && stage + 1 === STAGES.length ? 11 : 9;
+		const lines = beaten && stage + 1 === campaignStages().length ? 11 : 9;
 		this.style.cssText = `${PANEL_STYLE};padding:1.5rem;height:clamp(14rem,calc(100% - 3rem),${lines + body}rem);overflow:hidden`;
-		if (beaten) recordClear(stage, this.config.players[0]!.boss ? undefined : this.state.tanks[0]!);
+		if (beaten) recordClear(stage, this.config, this.state);
+		else if (stage !== undefined) recordLoss(stage);
 		sfx(outcomeOf(this.config, this.state).good ? 'win' : 'lose');
 		super.connectedCallback();
 	}
@@ -46,11 +47,24 @@ export class ResultPanel extends AnimPanel {
 
 	private again = () => nav.toGame({ ...this.config, seed: randomSeed() });
 
-	/** A stage cleared as a boss leads to the next one as a boss too. */
+	/**
+	 * The same players go on: through the shop to the next stage — or, cleared as bosses, straight
+	 * into it as bosses again.
+	 */
 	private next = () => {
 		const stage = this.config.stage! + 1;
-		const asBoss = playAsBoss() || this.config.players[0]!.boss === true;
-		nav.toGame(campaignConfig(stage, stageStart(stage), settings.get().difficulty, asBoss));
+		const humans = this.config.players.filter((p) => !p.cpu);
+		const seats = humans.map((p) => p.controllerIndex);
+		const asBoss = playAsBoss() || humans.some((p) => p.boss);
+		if (!asBoss) {
+			nav.toShop({ stage, seats });
+			return;
+		}
+		const config = campaignConfig(stage, seats, stageStarts(stage), settings.get().difficulty, true);
+		humans.forEach((p, k) => {
+			if (p.name && config.players[k]) config.players[k]!.name = p.name;
+		});
+		nav.toGame(config);
 	};
 
 	private backLabel(): string {
@@ -58,7 +72,7 @@ export class ResultPanel extends AnimPanel {
 		return from === 'versus' ? t('Change setup') : from === 'editor' ? t('Back to the editor') : t('Stage select');
 	}
 
-	/** The weapon in hand, the special weapon and the tyres a tank finished with; a reinforcement that never rolled out has none. */
+	/** The weapon in hand, the special weapon, the bomb and the tyres a tank finished with; a reinforcement that never rolled out has none. */
 	private gear(i: number) {
 		const tank = this.state.tanks[i]!;
 		// A boss is its own arsenal.
@@ -67,16 +81,20 @@ export class ResultPanel extends AnimPanel {
 		const weapon = WEAPONS[tank.weapon]!;
 		const tire = TIRES[tank.tire]!;
 		const special = tank.special >= 0 ? WEAPONS[tank.special]! : undefined;
+		const bomb = tank.bomb >= 0 ? WEAPONS[tank.bomb]! : undefined;
 		return html`<span class="text-[0.85rem] text-white/80"
-			>${icon(weapon.icon)} ${t(weapon.name)}${special ? html` · ${icon(special.icon)} ${t(special.name)}` : ''} ·
-			${icon(tire.icon)} ${t(tire.name)}</span
+			>${icon(weapon.icon)}
+			${t(weapon.name)}${special ? html` · ${icon(special.icon)} ${t(special.name)}` : ''}${
+				bomb ? html` · ${icon(bomb.icon)} ${t(bomb.name)}` : ''
+			}
+			· ${icon(tire.icon)} ${t(tire.name)}</span
 		>`;
 	}
 
 	render() {
 		const stage = this.config.stage;
-		const hasNext = stage !== undefined && this.won() && stage + 1 < STAGES.length;
-		const allClear = stage !== undefined && this.won() && stage + 1 === STAGES.length;
+		const hasNext = stage !== undefined && this.won() && stage + 1 < campaignStages().length;
+		const allClear = stage !== undefined && this.won() && stage + 1 === campaignStages().length;
 		const o = outcomeOf(this.config, this.state);
 		const best = Math.max(...this.state.tanks.map((k) => k.kills));
 		return html`<div class="flex h-full w-[58rem] max-w-[92vw] flex-col text-center">

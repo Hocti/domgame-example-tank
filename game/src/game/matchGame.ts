@@ -7,7 +7,7 @@ import { FPS } from './constants';
 import { TIRE_COUNT, WEAPON_COUNT } from './items';
 import { DIRS } from './tables';
 import { TanksGame } from './TanksGame';
-import { IDLE_INPUT, type MatchConfig, type TankInput, type TanksState } from './types';
+import { DEV_BITS, IDLE_INPUT, type MatchConfig, type TankInput, type TanksState } from './types';
 
 /** The stick's range each way, as `inputAdapter.ts` quantises it. */
 const AXIS_MAX = 4;
@@ -21,10 +21,19 @@ const DASH = 16;
 const GEAR = 32;
 const AUTO = 64;
 const KEEP = 128;
+/** In the tyre pick's byte, above the pick (at most `TIRE_COUNT` + 1). */
+const SWAP_BACK = 64;
+const GEAR_BACK = 128;
+const PICK_BITS = 63;
+/** In the weapon pick's byte, above the pick (at most `WEAPON_COUNT` + 1). */
+const BOMB = 128;
 
-/** `[stick][aim][flags][weapon pick + 1][tyre pick + 1]` — a pick of −1 travels as 0. */
+/**
+ * `[stick][aim][flags][weapon pick + 1, the bomb button][tyre pick + 1, the two step-back buttons][dev + 1]`
+ * — a pick of −1 travels as 0.
+ */
 export const tankInputCodec: FixedInputCodec<TankInput> = {
-	bytes: 5,
+	bytes: 6,
 	encode(input, output, offset) {
 		output[offset] = (input.mx + AXIS_MAX) | ((input.my + AXIS_MAX) << 4);
 		output[offset + 1] = input.aim < 0 ? 0 : input.aim;
@@ -37,30 +46,38 @@ export const tankInputCodec: FixedInputCodec<TankInput> = {
 			(input.gear ? GEAR : 0) |
 			(input.auto ? AUTO : 0) |
 			(input.keep ? KEEP : 0);
-		output[offset + 3] = input.weaponPick + 1;
-		output[offset + 4] = input.tirePick + 1;
+		output[offset + 3] = (input.weaponPick + 1) | (input.bomb ? BOMB : 0);
+		output[offset + 4] = (input.tirePick + 1) | (input.swapBack ? SWAP_BACK : 0) | (input.gearBack ? GEAR_BACK : 0);
+		output[offset + 5] = input.dev + 1;
 	},
 	decode(data, offset) {
 		const stick = data[offset]!;
 		const aim = data[offset + 1]!;
 		const flags = data[offset + 2]!;
-		const weapon = data[offset + 3]!;
-		const tire = data[offset + 4]!;
+		const weaponByte = data[offset + 3]!;
+		const weapon = weaponByte & PICK_BITS;
+		const tireByte = data[offset + 4]!;
+		const tire = tireByte & PICK_BITS;
+		const dev = data[offset + 5]!;
 		if ((stick & 15) > AXIS_SPAN || stick >> 4 > AXIS_SPAN || aim >= DIRS) return undefined;
-		if (weapon > WEAPON_COUNT || tire > TIRE_COUNT) return undefined;
+		if (weapon > WEAPON_COUNT || tire > TIRE_COUNT || weaponByte & 64 || dev > DEV_BITS + 1) return undefined;
 		return {
 			mx: (stick & 15) - AXIS_MAX,
 			my: (stick >> 4) - AXIS_MAX,
 			aim: flags & AIMING ? aim : -1,
 			fire: !!(flags & FIRE),
 			special: !!(flags & SPECIAL),
+			bomb: !!(weaponByte & BOMB),
 			auto: !!(flags & AUTO),
 			keep: !!(flags & KEEP),
 			swap: !!(flags & SWAP),
 			dash: !!(flags & DASH),
 			gear: !!(flags & GEAR),
+			swapBack: !!(tireByte & SWAP_BACK),
+			gearBack: !!(tireByte & GEAR_BACK),
 			weaponPick: weapon - 1,
 			tirePick: tire - 1,
+			dev: dev - 1,
 		};
 	},
 };
@@ -118,6 +135,7 @@ const matchConfigCodec: ValueCodec<MatchConfig> = {
 				!whole(p.cpu) ||
 				!whole(p.team) ||
 				!whole(p.color) ||
+				!optional(p.name, (v) => typeof v === 'string' && v.length <= 64) ||
 				!optional(p.hp, finite) ||
 				!optional(p.armor, finite) ||
 				!optional(p.power, finite) ||
@@ -145,7 +163,7 @@ export const tanksMatchGame: MatchGame<MatchConfig, TankInput> = {
 	configCodec: matchConfigCodec,
 	hashState,
 	describeInput: (i) =>
-		`${i.mx},${i.my}${i.aim >= 0 ? `@${i.aim}` : ''}${i.fire ? '+f' : ''}${i.special ? '+s' : ''}${i.dash ? '+d' : ''}`,
+		`${i.mx},${i.my}${i.aim >= 0 ? `@${i.aim}` : ''}${i.fire ? '+f' : ''}${i.special ? '+s' : ''}${i.bomb ? '+b' : ''}${i.dash ? '+d' : ''}`,
 };
 
 export type TanksMatchSession = MatchSession<MatchConfig, TankInput>;

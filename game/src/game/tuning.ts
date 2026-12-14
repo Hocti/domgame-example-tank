@@ -16,8 +16,11 @@ import {
 	WEAPONS,
 	WEAPON_KEYS,
 	type ChargedShot,
+	WEAPON_SLOTS,
 	type ItemStats,
 	type TireStats,
+	type WeaponKind,
+	type WeaponSlot,
 	type WeaponStats,
 } from './items';
 
@@ -25,8 +28,13 @@ export const TUNING_FILES = ['weapons', 'tires', 'items', 'objects'] as const;
 export type TuningFile = (typeof TUNING_FILES)[number];
 export type TuningText = Record<TuningFile, string>;
 
-/** Kinds of weapon `fireSpecial` knows how to fire from the special slot. */
-const SPECIAL_KINDS = new Set(['shell', 'rail', 'aurora']);
+/** The kinds of weapon each slot knows how to fire. */
+const SLOT_KINDS: Record<WeaponSlot, readonly WeaponKind[]> = {
+	attack: ['shell', 'beam', 'flame', 'money'],
+	special: ['shell', 'rail', 'aurora'],
+	melee: ['melee', 'drill'],
+	bomb: ['bomb', 'c4', 'mortar'],
+};
 
 export class TuningError extends Error {}
 
@@ -172,20 +180,21 @@ function readWeapons(text: string): { stats: WeaponStats[]; charged: ChargedShot
 	const tile = (r: number): [number, number, number] => [tab.num(r, 'tree'), tab.num(r, 'brick'), tab.num(r, 'rock')];
 	const stats = WEAPON_KEYS.map((key, w): WeaponStats => {
 		const r = at.get(key)!;
-		const slot = tab.str(r, 'slot');
-		if (slot !== 'attack' && slot !== 'special')
-			throw tab.error(tab.lineOf(r), `slot must be attack or special, not "${slot}"`);
+		const slot = tab.str(r, 'slot') as WeaponSlot;
+		if (!WEAPON_SLOTS.includes(slot))
+			throw tab.error(tab.lineOf(r), `slot must be ${WEAPON_SLOTS.join(', ')}, not "${slot}"`);
 		const special = slot === 'special';
 		const ammo = tab.num(r, 'ammo', 0);
-		if (special && !SPECIAL_KINDS.has(WEAPONS[w]!.kind))
+		const kind = WEAPONS[w]!.kind;
+		if (!SLOT_KINDS[slot].includes(kind))
 			throw tab.error(
 				tab.lineOf(r),
-				`a ${WEAPONS[w]!.kind} cannot be a special weapon (only a shell, a rail or an aurora)`
+				`a ${kind} cannot go in the ${slot} slot (it takes ${SLOT_KINDS[slot].join(', ')})`
 			);
-		if (special && w === 0) throw tab.error(tab.lineOf(r), 'the cannon every tank starts with cannot be special');
+		if (w === 0 && slot !== 'attack') throw tab.error(tab.lineOf(r), 'the cannon every tank starts with is attack');
 		if (special && ammo <= 0) throw tab.error(tab.lineOf(r), 'a special weapon needs ammo');
 		return {
-			special,
+			slot,
 			ammo: special ? ammo : 0,
 			cost: tab.num(r, 'cost', 0),
 			cooldown: tab.num(r, 'cooldown', 0),

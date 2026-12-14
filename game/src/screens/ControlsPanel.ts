@@ -1,7 +1,10 @@
 // Settings › Controls: the keys of every keyboard seat and gamepad, auto-aim, whether gear picked up is put on, the touch controls, and the camera.
+//
+// A phone has one player, so it starts with the first gamepad alone; the keyboard and every
+// other gamepad are folded away until asked for.
 import { register, html } from 'domgameui';
-import { NO, type Input } from 'controlwrap';
-import { isTouchDevice } from 'platform_env';
+import { ControlWrap, ControllerId, NO, type Input } from 'controlwrap';
+import { isMobileDevice, isTouchDevice } from 'platform_env';
 import { sfx } from '../audio/sfx';
 import { t, t2 } from '../i18n';
 import { settings, type GameSettings } from '../store/settings';
@@ -22,6 +25,9 @@ const ZOOMS = [50, 75, 100, 125, 150, 200];
 export class ControlsPanel extends AnimPanel {
 	static readonly tag = 'app-controls';
 	static suspendOnExit = false;
+	/** On a phone: the keyboard and the gamepads after the first are shown. */
+	private moreControllers = false;
+
 	connectedCallback(): void {
 		this.style.cssText = SCROLL_PANEL_STYLE;
 		super.connectedCallback();
@@ -72,6 +78,24 @@ export class ControlsPanel extends AnimPanel {
 		settings.set({ controls: { autoEquip: this.valueOf('auto-equip') === t('On') } });
 	};
 
+	private folded(): boolean {
+		return isMobileDevice() && !this.moreControllers;
+	}
+
+	/** Folded, the first gamepad's buttons straight away: there is no other to choose from. */
+	private openGamepad = () => {
+		const first = ControlWrap.getInstance()
+			.getIndexs()
+			.find((i) => ControllerId.isGamepad(i));
+		void GamepadPanel.open(this.folded() && first !== undefined ? first : -1);
+	};
+
+	private toggleMore = () => {
+		this.moreControllers = !this.moreControllers;
+		sfx('click');
+		this.requestUpdate();
+	};
+
 	private onZoom = () => {
 		settings.set({ view: { zoom: Number(this.valueOf('zoom').replace('%', '')) } });
 	};
@@ -86,18 +110,42 @@ export class ControlsPanel extends AnimPanel {
 				<app-scroll
 					><app-list class="block text-[1.1rem]">
 						<div class="text-[0.85rem] font-bold text-white/60">${t('Buttons')}</div>
-						<app-btn
-							name="keyboard"
-							help=${t2('How many players share the keyboard, and the keys of each: K1 to K4.')}
-							@callback=${() => void KeyboardPanel.open()}
-							>${t('Keyboard')}</app-btn
-						>
-						<app-btn
-							name="gamepad"
-							help=${t2('The buttons of each gamepad: G1 to G4.')}
-							@callback=${() => void GamepadPanel.open()}
-							>${t('Gamepad')}</app-btn
-						>
+						${
+							isMobileDevice()
+								? html`<app-btn
+											name="gamepad"
+											help=${this.folded() ? t2('The buttons of the gamepad.') : t2('The buttons of each gamepad: G1 to G4.')}
+											@callback=${this.openGamepad}
+											>${t('Gamepad')}</app-btn
+										>
+										<app-btn
+											name="more-controllers"
+											help=${t2('The keyboard, and gamepads after the first.')}
+											@callback=${this.toggleMore}
+											>${this.moreControllers ? t('Fewer controllers') : t('More controllers')}</app-btn
+										>`
+								: ''
+						}
+						${
+							this.folded()
+								? ''
+								: html`<app-btn
+										name="keyboard"
+										help=${t2('How many players share the keyboard, and the keys of each: K1 to K4.')}
+										@callback=${() => void KeyboardPanel.open()}
+										>${t('Keyboard')}</app-btn
+									>`
+						}
+						${
+							isMobileDevice()
+								? ''
+								: html`<app-btn
+										name="gamepad"
+										help=${t2('The buttons of each gamepad: G1 to G4.')}
+										@callback=${this.openGamepad}
+										>${t('Gamepad')}</app-btn
+									>`
+						}
 						<app-select
 							dense
 							name="auto-aim"

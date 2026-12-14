@@ -1,9 +1,11 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { BossMove } from '../src/game/boss';
+import { BossMove, begin as startMove, inside } from '../src/game/boss';
+import { cellCenter } from '../src/game/world';
 import { ROBOT_HALF, TUNE } from '../src/game/constants';
-import { STAGES } from '../src/game/maps';
+import { campaignStages, stageKind } from '../src/game/stages';
 import { campaignConfig } from '../src/game/matchSetup';
+import { WEAPONS, Weapon } from '../src/game/items';
 import { MARK, inOpening, waveAt } from '../src/game/robot';
 import { hurtTank } from '../src/game/rules';
 import { DIR_X, DIR_Y, wrapDir } from '../src/game/tables';
@@ -30,7 +32,7 @@ const ARENA = [
 	'3.......................4',
 ];
 const MID = [12.5, 10.5] as const;
-const ROBOT_STAGE = STAGES.findIndex((stage) => stage.robot);
+const ROBOT_STAGE = campaignStages().findIndex((stage) => stageKind(stage).robot);
 
 /** The player and a sandbag on the player's side against the robot, which faces right. */
 function fight() {
@@ -43,24 +45,27 @@ function fight() {
 
 /** The robot starts `move` now. */
 function begin(game: TanksGame, move: number): void {
-	const b = game.fullState.bosses[0]!;
-	b.move = move;
-	b.t = 0;
-	b.aims = [];
-	b.marks = [];
-	b.hits = [];
+	const s = game.fullState;
+	const b = s.bosses[0]!;
+	startMove(s, b, s.tanks[b.tank]!, move);
+}
+
+/** Tank `t` with `hp` HP, enough to live through several of the robot's blows. */
+function sturdy(t: { hp: number; maxHp: number; armor: number; maxArmor: number }, hp = 5000): void {
+	t.hp = t.maxHp = hp;
+	t.armor = t.maxArmor = 0;
 }
 
 describe('stage 10: the giant robot', () => {
-	it('is the last stage: the robot alone, ROBOT_HP, in the middle of the foundry, five cells across and flattening them', () => {
-		expect(ROBOT_STAGE).toBe(STAGES.length - 1);
+	it('is the last stage: the robot alone, ROBOT_HP, on the enemy start of the foundry, five cells across and flattening them', () => {
+		expect(ROBOT_STAGE).toBe(campaignStages().length - 1);
 		const game = new TanksGame({ ...campaignConfig(ROBOT_STAGE), seed: 'robot' });
 		const { fullState: s, fullConst: c } = game;
 		expect([c.w, c.h]).toEqual([25, 21]);
 		expect(s.bosses.map((b) => b.tank)).toEqual([1]);
 		const it = s.tanks[1]!;
 		expect([it.maxHp, it.maxArmor]).toEqual([TUNE.ROBOT_HP, 0]);
-		expect([it.x, it.y]).toEqual(MID);
+		expect([it.x, it.y]).toEqual(cellCenter(c, inside(c, c.foeSpawns[0]!)));
 		for (let y = Math.floor(it.y - ROBOT_HALF); y <= Math.floor(it.y + ROBOT_HALF); y++)
 			for (let x = Math.floor(it.x - ROBOT_HALF); x <= Math.floor(it.x + ROBOT_HALF); x++)
 				expect([Tile.tree, Tile.brick, Tile.rock]).not.toContain(s.tile[y * c.w + x]);
@@ -75,12 +80,44 @@ describe('stage 10: the giant robot', () => {
 		expect(JSON.stringify(games[1]!.fullState)).toBe(JSON.stringify(games[0]!.fullState));
 	});
 
-	it('takes a hit on its back BOSS_REAR_TAKEN times over, and one on its front as it is', () => {
-		const { s, c, it } = fight();
-		hurtTank(s, c, 1, 10, 0, false, [it.x + 4, it.y]);
-		expect(it.hp).toBe(it.maxHp - 10 * TUNE.BOSS_FRONT_TAKEN);
-		hurtTank(s, c, 1, 10, 0, false, [it.x - 4, it.y]);
-		expect(it.hp).toBe(it.maxHp - 10 * TUNE.BOSS_FRONT_TAKEN - 10 * TUNE.BOSS_REAR_TAKEN);
+	it('has no weak back: its chest takes ROBOT_CORE_TAKEN times over, and only while the eye beam or the stomp has it open', () => {
+		const { game, s, c, it } = fight();
+		const front: [number, number] = [it.x + 4, it.y];
+		const back: [number, number] = [it.x - 4, it.y];
+		const taken = (from: [number, number]): number => {
+			const before = it.hp;
+			hurtTank(s, c, 1, 10, 0, false, from);
+			return before - it.hp;
+		};
+		expect([taken(front), taken(back)]).toEqual([10 * TUNE.BOSS_FRONT_TAKEN, 10 * TUNE.BOSS_FRONT_TAKEN]);
+		for (const move of [BossMove.sweep, BossMove.stomp]) {
+			begin(game, move);
+			expect([taken(front), taken(back)]).toEqual([10 * TUNE.ROBOT_CORE_TAKEN, 10 * TUNE.BOSS_FRONT_TAKEN]);
+		}
+		for (const move of [BossMove.punch, BossMove.rain, BossMove.whirl, BossMove.idle]) {
+			begin(game, move);
+			expect(taken(front)).toBe(10 * TUNE.BOSS_FRONT_TAKEN);
+		}
+	});
+
+	it("fires gatling bursts from its eyes between attacks: ROBOT_GATLING_SHOTS of the gatling's shells", () => {
+		const { game, s, b, me } = fight();
+		place(me, MID[0] + 9, MID[1]);
+		sturdy(me);
+		b.t = -10_000;
+		b.reload = 0;
+		const def = WEAPONS[Weapon.gatling]!;
+		const shells = new Set<number>();
+		for (let f = 0; f < TUNE.ROBOT_GATLING_SHOTS * Math.max(1, def.cooldown) + 4; f++) {
+			run(game, 1);
+			for (const shot of s.bullets)
+				if (shot.owner === 1) {
+					expect(shot.weapon).toBe(Weapon.gatling);
+					shells.add(shot.id);
+				}
+		}
+		expect(shells.size).toBe(TUNE.ROBOT_GATLING_SHOTS);
+		expect(b.reload).toBeGreaterThan(TUNE.ROBOT_EYE_RELOAD - Math.max(1, def.cooldown) - 5);
 	});
 });
 
@@ -88,13 +125,14 @@ describe('its moves', () => {
 	it('punch: a fist flies down the lane on the target side, hits once on the way out, and comes home', () => {
 		const { game, b, me } = fight();
 		place(me, 22.5, MID[1] - 1.95);
+		sturdy(me);
 		begin(game, BossMove.punch);
 		run(game, TUNE.ROBOT_PUNCH_WINDUP + 1);
 		expect(b.fists).toHaveLength(1);
 		expect(b.fists[0]!.side).toBe(-1);
 		expect(b.aims[0]).toBe(RIGHT);
 		run(game, Math.ceil(10 / TUNE.ROBOT_FIST_SPEED));
-		expect(health(me)).toBe(FULL - TUNE.ROBOT_FIST_DAMAGE);
+		expect(me.hp).toBe(me.maxHp - TUNE.ROBOT_FIST_DAMAGE);
 		for (let f = 0; f < 200 && b.fists.length; f++) run(game, 1);
 		expect(b.fists).toHaveLength(0);
 		expect(b.move).toBe(BossMove.idle);
@@ -136,20 +174,38 @@ describe('its moves', () => {
 		expect(b.marks.length / MARK).toBe(TUNE.ROBOT_RAIN_COUNT);
 	});
 
-	it('swipe: the ground in front is swept, a tank and a wall there alike; behind it nothing is touched', () => {
-		const { game, s, c, b, me, ally } = fight();
-		place(me, MID[0] + 3.5, MID[1]);
-		place(ally, MID[0] - 3.5, MID[1]);
-		const wall = 9 * c.w + 16;
+	it('whirl: both arms out, ROBOT_WHIRL_TURNS whole turns, an arm hitting a tank in reach on any side and the blocks under its fists', () => {
+		const { game, s, c, b, it, me, ally } = fight();
+		place(me, MID[0] - 3.5, MID[1]);
+		place(ally, MID[0] + TUNE.ROBOT_WHIRL_REACH + 2.5, MID[1]);
+		sturdy(me);
+		const wall = Math.floor(MID[1] - TUNE.ROBOT_WHIRL_REACH) * c.w + Math.floor(MID[0]);
 		s.tile[wall] = Tile.brick;
 		s.hp[wall] = 99;
-		begin(game, BossMove.swipe);
-		run(game, TUNE.ROBOT_SWIPE_WINDUP + 1);
-		expect(health(me)).toBe(FULL - TUNE.ROBOT_SWIPE_DAMAGE);
-		expect(health(ally)).toBe(FULL);
+		begin(game, BossMove.whirl);
+		run(game, TUNE.ROBOT_WHIRL_WINDUP);
+		expect([me.hp, it.body]).toEqual([me.maxHp, RIGHT]);
+		run(game, Math.ceil(TUNE.ROBOT_WHIRL_FRAMES / TUNE.ROBOT_WHIRL_TURNS));
+		expect(me.hp).toBe(me.maxHp - TUNE.ROBOT_WHIRL_DAMAGE);
 		expect(s.tile[wall]).toBe(Tile.floor);
+		run(game, TUNE.ROBOT_WHIRL_FRAMES - Math.ceil(TUNE.ROBOT_WHIRL_FRAMES / TUNE.ROBOT_WHIRL_TURNS));
+		expect(it.body).toBe(RIGHT);
+		expect(health(ally)).toBe(FULL);
 		run(game, TUNE.ROBOT_RECOVER + 2);
 		expect(b.move).toBe(BossMove.idle);
+	});
+
+	it('sweep: the eye beam does ROBOT_SWEEP_DAMAGE a frame', () => {
+		const { game, s, me } = fight();
+		place(me, MID[0] + 6, MID[1]);
+		sturdy(me);
+		begin(game, BossMove.sweep);
+		let worst = 0;
+		for (let f = 0; f < TUNE.ROBOT_SWEEP_WINDUP + TUNE.ROBOT_SWEEP_FRAMES + 1; f++) {
+			run(game, 1);
+			for (const e of s.events) if (e.k === 'dmg' && e.x2 === 0) worst = Math.max(worst, e.n);
+		}
+		expect(worst).toBe(TUNE.ROBOT_SWEEP_DAMAGE);
 	});
 
 	it('sweep: the eye beam crosses its arc through the target; a tank behind it is never touched', () => {

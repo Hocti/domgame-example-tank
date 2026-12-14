@@ -18,7 +18,7 @@
 //
 // Cancel steps back one view (detail → picker → closed) by Escape, Backspace, the pad's cancel
 // button, or a right-click; start closes the panel outright from either view.
-import { register, html, UIMaster } from 'domgameui';
+import { register, html, renderKeyText, glyphCtxForPlayer, UIMaster } from 'domgameui';
 import { ControlWrap, ControllerId, GamepadMaster, GAMEPAD_INDEX_OFFSET, NO, PAUSE, type Input } from 'controlwrap';
 import { AnimPanel } from './transitions';
 import { forgetMapping } from '../input';
@@ -317,6 +317,9 @@ export class GamepadPanel extends AnimPanel {
 								@callback=${this.onRebound}
 							></app-keybtn>`
 					)}
+					<p class="px-2 py-1 text-left text-[0.95rem] text-white/75">
+						${renderKeyText(t('%dpad_right% %dpad_left% Next / previous weapon · %dpad_up% %dpad_down% Next / previous tyres. Hold the previous one for the cannon, or the wheels.'), glyphCtxForPlayer(this.editing))}
+					</p>
 					<app-btn help=${t2("Restore this controller's original mapping.")} @callback=${this.resetMapping}
 						>${t('Reset to default')}</app-btn
 					>

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { HIDDEN_ITEMS, ITEMS, Item, Tire, Weapon, itemKey, itemOfKey, tireItem, weaponItem } from '../src/game/items';
+import { ITEMS, Item, Tire, Weapon, itemKey, itemOfKey, tireItem, weaponItem } from '../src/game/items';
 import {
 	LEVEL_SIZES,
 	blankLevel,
@@ -21,10 +21,10 @@ import { run } from './helpers';
 const fresh = () => blankLevel('a', 'Test', LEVEL_SIZES[0]);
 
 describe('item keys', () => {
-	it('name every item, and read back to the same item — or to none, for one out of the game for now', () => {
+	it('name every item, and read back to the same item', () => {
 		for (let item = 1; item < ITEMS.length; item++) {
 			expect(itemKey(item)).not.toBe('');
-			expect(itemOfKey(itemKey(item))).toBe(HIDDEN_ITEMS.includes(item) ? Item.none : item);
+			expect(itemOfKey(itemKey(item))).toBe(item);
 		}
 		expect(new Set(ITEMS.map((_, item) => itemKey(item))).size).toBe(ITEMS.length);
 	});
@@ -70,9 +70,10 @@ describe('drawing a level', () => {
 		setWall(level, 14, 'right', true);
 		setWall(level, 14, 'bottom', true);
 		setWall(level, 0, 'top', true);
-		const c = new TanksGame(levelConfig(level)).fullConst;
-		expect(wallBetween(c, 14, 15)).toBe(true);
-		expect(wallBetween(c, 14, 14 + level.w)).toBe(true);
+		const game = new TanksGame(levelConfig(level));
+		const c = game.fullConst;
+		expect(wallBetween(game.fullState, c, 14, 15)).toBe(true);
+		expect(wallBetween(game.fullState, c, 14, 14 + level.w)).toBe(true);
 		expect(level.walls[0]).toBe(0);
 		setWall(level, 15, 'left', false);
 		expect(level.walls[15]! & Wall.west).toBe(0);

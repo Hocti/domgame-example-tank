@@ -6,12 +6,15 @@ import { sfx } from '../audio/sfx';
 import { t, t2 } from '../i18n';
 import { icon } from '../icons';
 import { nav } from '../app';
-import { STAGES, getRecipe } from '../game/maps';
+import { isMobileDevice } from 'platform_env';
 import { bossHold, playAsBoss } from '../cheats';
+import { levelRules } from '../game/levels';
 import { campaignConfig, levelConfig } from '../game/matchSetup';
+import { campaignStages, stageKind } from '../game/stages';
+import { SOLO_CONTROLLER } from '../game/types';
 import { myLevels } from '../store/levels';
 import { settings } from '../store/settings';
-import { stageCoins, stageStart } from '../store/campaign';
+import { stageCoins, stageStarts } from '../store/campaign';
 import { AnimScreen } from './transitions';
 import '../components';
 
@@ -53,19 +56,34 @@ export class CampaignScreen extends AnimScreen {
 		nav.toCampaign(next);
 	}
 
-	/** Stage `i`, as a boss when F1 is down or `asBoss` says so (the stage was held down). */
-	private play(i: number, asBoss: boolean): void {
+	/** Several players at this machine play the stages together. A phone has one seat (root AGENTS.md 26). */
+	private coop(): boolean {
+		return settings.get().campaign.coop && !isMobileDevice();
+	}
+
+	private toggleCoop = (): void => {
+		sfx('select');
+		settings.set({ campaign: { coop: !settings.get().campaign.coop } });
+		this.requestUpdate();
+	};
+
+	/** Stage `i`, as a boss when F1 is down or `held` says so (the stage was held down). Together, the players join first. */
+	private play(i: number, held: boolean): void {
 		if (this.started) return;
 		this.started = true;
-		nav.toGame(campaignConfig(i, stageStart(i), settings.get().difficulty, asBoss || playAsBoss()), {
-			kind: 'campaign',
-		});
+		const asBoss = held || playAsBoss();
+		if (this.coop()) nav.toCoopJoin({ stage: i, asBoss });
+		else
+			nav.toGame(campaignConfig(i, [SOLO_CONTROLLER], stageStarts(i), settings.get().difficulty, asBoss), {
+				kind: 'campaign',
+			});
 	}
 
 	private renderStages() {
 		const cleared = settings.get().campaign.cleared;
-		return STAGES.map((stage, i) => {
-			const map = getRecipe(stage.mapId);
+		return campaignStages().map((stage, i) => {
+			const kind = stageKind(stage);
+			const note = stage.meta?.note;
 			const hold = bossHold(() => {
 				if (i <= cleared) this.play(i, true);
 			});
@@ -75,21 +93,24 @@ export class CampaignScreen extends AnimScreen {
 				?lock=${i > cleared}
 				lockhelp=${t2('Beat the stage before it first.')}
 				help=${
-					stage.robot
+					kind.robot
 						? t2(
 								'The giant robot: five cells across. Its fists fly and come back, its eyes sweep, its stomps send out rings — stand in an opening. Its back is its weak point.'
 							)
-						: (stage.bosses ?? 0) > 1
+						: kind.bosses > 1
 							? t2(
 									'Three bosses at once, one from each corner. Do not let them pin you down between them.'
 								)
-							: stage.bosses
+							: kind.bosses
 								? t2(
 										'The boss, alone: three cells across and slow to turn. Its back is its weak point — get behind it.'
 									)
-								: t2(
-										'Destroy every enemy tank inside two minutes. The coins you finish with go with you to the next stage.'
-									)
+								: note ||
+									(levelRules(stage).win === 'targets'
+										? t2('Destroy the marked enemies. The others keep coming back.')
+										: t2(
+												'Destroy every enemy tank in time. What you finish with — coins, gear, HP — goes with you to the next stage.'
+											))
 				}
 				.onContext=${() => undefined}
 				@pointerdown=${hold.down}
@@ -104,9 +125,9 @@ export class CampaignScreen extends AnimScreen {
 				></span>
 				<span class="flex w-[38rem] items-center justify-between gap-6">
 					<span>${t('Stage {{n}}', { n: i + 1 })}</span>
-					<span class="flex-1 text-left opacity-80">${t(map.name)} · ${map.w}×${map.h}</span>
+					<span class="flex-1 text-left opacity-80">${t(stage.name)} · ${stage.w}×${stage.h}</span>
 					<span
-						>${stage.bosses ? html`${icon('ui-boss')}×${stage.bosses}` : html`${icon('ui-enemy')}×${stage.foes.length}`}</span
+						>${kind.bosses ? html`${icon('ui-boss')}×${kind.bosses}` : html`${icon('ui-enemy')}×${stage.foes.length}`}</span
 					>
 					<span class="w-16 text-right">${stageCoins(i) ? html`${icon('i-coin')}${stageCoins(i)}` : ''}</span>
 					<span class="w-8">${i < cleared ? icon('ui-check') : i > cleared ? icon('ui-lock') : ''}</span>
@@ -138,9 +159,11 @@ export class CampaignScreen extends AnimScreen {
 	}
 
 	render() {
-		const compact = this.tab === 0 ? STAGES.length > 7 : myLevels().length > 6;
-		return html`<div class="absolute inset-0 flex flex-col items-center justify-center gap-4 pb-20">
-			<h2 class="text-[2.4rem] font-black">${t('Stage select')}</h2>
+		const compact = this.tab === 0 ? campaignStages().length > 7 : myLevels().length > 6;
+		return html`<div
+			class="absolute inset-0 flex flex-col items-center justify-center ${compact ? 'gap-1 pb-28' : 'gap-4 pb-20'}"
+		>
+			<h2 class="${compact ? 'text-[2rem]' : 'text-[2.4rem]'} font-black">${t('Stage select')}</h2>
 			<app-list class="block w-[44rem] ${compact ? 'text-[1rem]' : 'text-[1.3rem]'}">
 				<app-hori class="block">
 					${TABS.map(
@@ -152,6 +175,18 @@ export class CampaignScreen extends AnimScreen {
 								>${t(name)}</app-btn
 							>`
 					)}
+					${
+						this.tab === 0 && !isMobileDevice()
+							? html`<app-btn
+									name="coop"
+									class="block flex-1"
+									help=${t2('Play the stages alone, or together at this machine: up to four players, each on their own controller.')}
+									@callback=${this.toggleCoop}
+									>${icon('o-tank')}
+									${this.coop() ? t('Players: together') : t('Players: alone')}</app-btn
+								>`
+							: ''
+					}
 				</app-hori>
 				${this.tab === 0 ? this.renderStages() : this.renderLevels()}
 				<app-btn name="back" @callback=${() => nav.toMenu()}>${t('Back')}</app-btn>

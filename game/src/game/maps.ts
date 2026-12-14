@@ -7,12 +7,14 @@
 //   I  ice              L  lava           %  mud             =  electric strip
 //   ^ > v <  conveyor   O  teleporter (pairs, in reading order)
 //   +  rail             X  station — a rail line is one unbroken run of `+` between two `X`
-//   1-4  spawn corners  and a lowercase letter is an item lying on the ground (ITEM_CHARS).
+//   1-4  spawn corners  E  where a stage's enemies start (a campaign stage, a drawn level)
+//   and a lowercase letter is an item lying on the ground (ITEM_CHARS).
 //
 // Edge walls sit on the line between two cells, not in a cell, and are listed separately.
 import { t2 } from '../i18n';
 import { TUNE } from './constants';
 import { Item } from './items';
+import type { Sight } from './types';
 
 export type MapDef = {
 	id: string;
@@ -188,21 +190,29 @@ export function getRecipe(id: string): Recipe {
 	return recipe;
 }
 
-/** One enemy of a campaign stage or of a drawn level. */
+/** One enemy of a campaign stage or of a drawn level. Everything after `after` may be left out. */
 export type Foe = {
 	/** 1 ordinary, 2 seasoned, 3 elite: how well it plays (the CPU level) and how hard it is (`foeGrade`). */
 	level: number;
+	/** Its HP. For a boss, 0 means the balance files' (`BOSS_HP`, `BOSS_GROUP_HP` beside others, `ROBOT_HP`). */
 	hp: number;
 	/** How many enemies must be destroyed before this one rolls out; 0 = there from the start. */
 	after: number;
+	/** How it notices a player (`PlayerSetup.sight`). Absent: it always knows where they are. */
+	sight?: Sight;
+	/** Back at an enemy start every time it is destroyed. */
+	respawn?: boolean;
+	/** With the level's `rules.win` 'targets': the stage is won once every target is destroyed. */
+	target?: boolean;
+	/** Which enemy start (`E`, counted in reading order from 0) it starts on; absent: the next one round. */
+	spawn?: number;
+	/** What it holds and carries from the start, by `WeaponKey` ('shotgun', 'missile'…). */
+	weapon?: string;
+	special?: string;
+	/** A boss three cells across (`boss.ts`); with `robot`, the giant robot (`robot.ts`). */
+	boss?: boolean;
+	robot?: boolean;
 };
-
-/**
- * `bosses`: the stage is that many bosses instead of a line-up of `foes` — one alone in the middle
- * of the arena, several in the corners the player does not start in. `robot`: the boss is the
- * giant robot (`robot.ts`).
- */
-export type Stage = { mapId: string; foes: readonly Foe[]; bosses?: number; robot?: boolean };
 
 const foe = (level: number, hp: number, after = 0): Foe => ({ level, hp, after });
 
@@ -214,30 +224,6 @@ export function foeGrade(level: number): { armor: number; power: number } {
 	const grade = Math.max(1, Math.min(3, level)) as 1 | 2 | 3;
 	return { armor: TUNE[`FOE${grade}_ARMOR`], power: TUNE[`FOE${grade}_POWER`] };
 }
-
-/**
- * The campaign: destroy every enemy on a map, inside `SOLO_TIME_LIMIT`, to unlock the next. A stage opens with a few
- * enemies that fall quickly; tougher ones roll out as they do. At most three start on the field,
- * and elites wait for the last two stages before the bosses. **tuning**
- */
-export const STAGES: readonly Stage[] = [
-	{ mapId: 'meadow', foes: [foe(1, 15), foe(1, 15), foe(1, 30, 1)] },
-	{ mapId: 'ruins', foes: [foe(1, 18), foe(1, 18), foe(1, 30, 1), foe(2, 40, 2)] },
-	{ mapId: 'river', foes: [foe(1, 15), foe(1, 15), foe(1, 15), foe(2, 35, 2), foe(2, 50, 3)] },
-	{ mapId: 'factory', foes: [foe(1, 18), foe(1, 18), foe(2, 18), foe(2, 40, 2), foe(2, 55, 3)] },
-	{ mapId: 'swamp', foes: [foe(1, 18), foe(2, 18), foe(2, 18), foe(2, 35, 1), foe(2, 60, 3)] },
-	{
-		mapId: 'fortress',
-		foes: [foe(2, 18), foe(2, 18), foe(2, 18), foe(2, 35, 2), foe(2, 50, 3), foe(3, 75, 4)],
-	},
-	{
-		mapId: 'inferno',
-		foes: [foe(2, 20), foe(2, 20), foe(2, 20), foe(3, 40, 1), foe(3, 55, 2), foe(3, 100, 4)],
-	},
-	{ mapId: 'arena', foes: [], bosses: 1 },
-	{ mapId: 'colosseum', foes: [], bosses: 3 },
-	{ mapId: 'foundry', foes: [], bosses: 1, robot: true },
-];
 
 /**
  * Ready-made enemy line-ups a drawn level picks from. The names are a selector's values, so they

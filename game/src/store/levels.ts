@@ -28,10 +28,20 @@ export function deleteLevel(id: string): void {
 	shelf.set({ levels: myLevels().filter((l) => l.id !== id) });
 }
 
+function freshId(): string {
+	return `${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
+}
+
 /** A fresh, saved, empty level. Ids sort in the order the levels were made. */
 export function newLevel(): LevelDef {
-	const id = `${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
-	const level = blankLevel(id, t('Level {{n}}', { n: myLevels().length + 1 }));
+	const level = blankLevel(freshId(), t('Level {{n}}', { n: myLevels().length + 1 }));
+	saveLevel(level);
+	return level;
+}
+
+/** A saved copy of a campaign stage to draw on: Export JSON then writes a stage file. */
+export function copyLevel(from: LevelDef): LevelDef {
+	const level = { ...structuredClone(from), id: freshId() };
 	saveLevel(level);
 	return level;
 }

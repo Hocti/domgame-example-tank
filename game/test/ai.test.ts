@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { TanksGame } from '../src/game/TanksGame';
-import { RECIPES, STAGES } from '../src/game/maps';
+import { RECIPES } from '../src/game/maps';
+import { campaignStages, stageKind } from '../src/game/stages';
 import { campaignConfig } from '../src/game/matchSetup';
 import { Phase } from '../src/game/types';
 import { DOWN, LEFT, cpu, human, place, run, startGame } from './helpers';
@@ -23,12 +24,19 @@ describe('CPU', () => {
 		expect(b.hp).toBeGreaterThan(30);
 	});
 
-	it.each(STAGES.map((_, i) => [i + 1, i] as const))('wins stage %i against a player who never moves', (_, stage) => {
-		const game = new TanksGame({ ...campaignConfig(stage), seed: 'idle' });
-		run(game, 60 * 150);
-		expect(game.fullState.tanks[0]!.alive).toBe(false);
-		expect(game.fullState.winner).toBe(1);
-	});
+	// Enemies with a sight roam until they find the player: one hidden where they never look is
+	// still undone by the clock, as the arena collapses under it.
+	it.each(campaignStages().map((_, i) => [i + 1, i] as const))(
+		'wins stage %i against a player who never moves',
+		(_, stage) => {
+			const config = { ...campaignConfig(stage), seed: 'idle' };
+			const game = new TanksGame(config);
+			for (let k = 0; k < (config.timeLimitSec || 150) + 10 && game.fullState.tanks[0]!.alive; k++) run(game, 60);
+			expect(game.fullState.tanks[0]!.alive).toBe(false);
+			run(game, 60 * 5);
+			expect(game.fullState.winner).toBe(1);
+		}
+	);
 
 	it.each(RECIPES.map((m) => m.id))('finishes a four-way free-for-all on %s', (mapId) => {
 		const game = new TanksGame({

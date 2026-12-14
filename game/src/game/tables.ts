@@ -35,3 +35,13 @@ export function dirOf(dx: number, dy: number): number {
 export function dirDelta(from: number, to: number): number {
 	return ((to - from + DIRS + DIRS / 2) % DIRS) - DIRS / 2;
 }
+
+/** Whole headings to turn this frame at `rate` headings a frame: a fractional rate turns its fraction on some frames only. */
+export function turns(tick: number, rate: number): number {
+	return Math.floor((tick + 1) * rate) - Math.floor(tick * rate);
+}
+
+/** `from` turned toward `to` by `most` headings at most. */
+export function toward(from: number, to: number, most: number): number {
+	return wrapDir(from + Math.max(-most, Math.min(most, dirDelta(from, to))));
+}

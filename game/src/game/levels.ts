@@ -1,6 +1,8 @@
 // A drawn level: what the editor saves and a match plays instead of a generated arena. It is
-// plain data, so it can sit in `MatchConfig` and travel with it.
+// plain data, so it can sit in `MatchConfig` and travel with it. A campaign stage is one too — a
+// file in `assets/stages/`, made once and then edited by hand or in the editor (Export JSON).
 import { Rng } from 'utils/rng';
+import { TUNE } from './constants';
 import { Item, itemKey, itemOfKey } from './items';
 import { loot } from './mapgen';
 import { FOE_PRESETS, type Foe, type MapDef } from './maps';
@@ -20,7 +22,46 @@ export type LevelDef = {
 	foes: Foe[];
 	/** How the level plays in single player. Absent in a level saved before there were any. */
 	options?: Partial<LevelOptions>;
+	/** How it is won and timed, and what the shop before it sells. Absent: the defaults (`levelRules`). */
+	rules?: Partial<LevelRules>;
+	/** For people reading the file: what it is, who made it, what it teaches. The game reads only `note`. */
+	meta?: LevelMeta;
 };
+
+/** How a level is won and timed, and — a campaign stage — what the shop before it sells. */
+export type LevelRules = {
+	/** 'all': every enemy that does not `respawn` must fall. 'targets': every enemy marked `target`. */
+	win: 'all' | 'targets';
+	/** Seconds; 0 = no limit. */
+	timeLimitSec: number;
+	/** The three items the shop after this stage is cleared sells, by `itemKey`. */
+	shop: string[];
+};
+
+export type LevelMeta = {
+	/** The file's shape: bump it when a field changes meaning. */
+	format: number;
+	game: string;
+	/** One line a player reads at stage select: what this stage is about. */
+	note?: string;
+	author?: string;
+	/** When it was exported, ISO. */
+	exported?: string;
+	/** The game build that exported it. */
+	version?: string;
+};
+
+export const LEVEL_FORMAT = 1;
+
+export function levelRules(level: LevelDef, solo = true): LevelRules {
+	const r = level.rules ?? {};
+	const time = typeof r.timeLimitSec === 'number' && r.timeLimitSec >= 0 ? Math.floor(r.timeLimitSec) : undefined;
+	return {
+		win: r.win === 'targets' && level.foes.some((f) => f.target) ? 'targets' : 'all',
+		timeLimitSec: time ?? (solo ? TUNE.SOLO_TIME_LIMIT : 0),
+		shop: Array.isArray(r.shop) ? r.shop.filter((k): k is string => typeof k === 'string') : [],
+	};
+}
 
 /** A drawn level's rules for single player — the editor's menu sets them. */
 export type LevelOptions = {
@@ -69,12 +110,15 @@ export const LEVEL_TILES = [
 	'@',
 	'O',
 	'$',
+	'E',
+	'+',
+	'X',
 ] as const;
 export const SPAWN_CHARS = ['1', '2', '3', '4'] as const;
 
 const TILE_SET = new Set<string>([...LEVEL_TILES, ...SPAWN_CHARS]);
 /** Terrain nothing can lie on or hide in. */
-const BARE = new Set(['#', 'O']);
+const BARE = new Set(['#', 'O', 'E', '+', 'X']);
 
 function isSpawn(ch: string): boolean {
 	return ch >= '1' && ch <= '4';
@@ -183,6 +227,36 @@ export function scatterLoot(level: LevelDef, seed: string): void {
 }
 
 /**
+ * Track that is not part of a whole line — one unbroken run of `+` from a station `X` to another,
+ * turning as it likes — becomes floor, so a half-drawn line never stops a match.
+ */
+function keepWholeLines(cells: string[], w: number): void {
+	const kept = new Set<number>();
+	const used = new Set<number>();
+	const track = (cell: number) => cells[cell] === '+' || cells[cell] === 'X';
+	for (let start = 0; start < cells.length; start++) {
+		if (cells[start] !== 'X' || used.has(start)) continue;
+		const line = [start];
+		used.add(start);
+		for (;;) {
+			const at = line[line.length - 1]!;
+			const x = at % w;
+			const next = [x < w - 1 ? at + 1 : -1, x > 0 ? at - 1 : -1, at + w, at - w].find(
+				(cell) => cell >= 0 && cell < cells.length && track(cell) && !used.has(cell)
+			);
+			if (next === undefined) break;
+			line.push(next);
+			used.add(next);
+			if (cells[next] === 'X') break;
+		}
+		if (line.length >= 2 && cells[line[line.length - 1]!] === 'X') for (const cell of line) kept.add(cell);
+	}
+	cells.forEach((ch, cell) => {
+		if ((ch === '+' || ch === 'X') && !kept.has(cell)) cells[cell] = '.';
+	});
+}
+
+/**
  * The level as a match reads it. A teleporter without a twin is left out, and so is anything
  * this build cannot read — a level drawn elsewhere must never stop a match from starting.
  */
@@ -190,6 +264,7 @@ export function levelMap(level: LevelDef): MapDef {
 	const cells = levelCells(level).map((ch) => (TILE_SET.has(ch) ? ch : '.'));
 	const pads = cells.flatMap((ch, cell) => (ch === 'O' ? [cell] : []));
 	if (pads.length % 2) cells[pads[pads.length - 1]!] = '.';
+	keepWholeLines(cells, level.w);
 	const items = cells.map((ch, cell) => (isSpawn(ch) ? Item.none : itemOfKey(level.items[cell] ?? '')));
 	return {
 		id: `level:${level.id}`,
@@ -201,4 +276,67 @@ export function levelMap(level: LevelDef): MapDef {
 		walls: level.walls,
 		items,
 	};
+}
+
+/**
+ * A level read from a file — a campaign stage, or one a player imports — checked for the shape
+ * every other function here relies on. Throws, naming `where`, on anything else; what a cell holds
+ * is `levelMap`'s business.
+ */
+export function parseLevel(v: unknown, where: string): LevelDef {
+	const fail = (what: string): never => {
+		throw new Error(`${where}: ${what}`);
+	};
+	if (typeof v !== 'object' || v === null || Array.isArray(v)) fail('not a level');
+	const o = v as Record<string, unknown>;
+	const whole = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x);
+	if (typeof o.id !== 'string' || typeof o.name !== 'string') fail('"id" and "name" must be text');
+	if (!whole(o.w) || !whole(o.h) || o.w < 3 || o.h < 3 || o.w * o.h > 4096) fail('"w" and "h" must be sizes');
+	const w = o.w as number;
+	const h = o.h as number;
+	const rows = o.rows;
+	if (!Array.isArray(rows) || rows.length !== h || rows.some((r) => typeof r !== 'string' || r.length !== w))
+		fail(`"rows" must be ${h} lines of ${w} characters`);
+	const items = o.items;
+	if (!Array.isArray(items) || items.length !== w * h || items.some((k) => typeof k !== 'string'))
+		fail(`"items" must be ${w * h} item keys ('' for none)`);
+	const walls = o.walls;
+	if (!Array.isArray(walls) || walls.length !== w * h || !walls.every(whole))
+		fail(`"walls" must be ${w * h} numbers`);
+	if (!Array.isArray(o.foes)) fail('"foes" must be a list');
+	(o.foes as unknown[]).forEach((f, k) => {
+		const foe = f as Record<string, unknown>;
+		if (typeof f !== 'object' || f === null || !whole(foe.level) || typeof foe.hp !== 'number' || !whole(foe.after))
+			fail(`foe ${k + 1} needs "level", "hp" and "after"`);
+	});
+	for (const ch of SPAWN_CHARS) if (!(rows as string[]).some((r) => r.includes(ch))) fail(`no start "${ch}"`);
+	return v as LevelDef;
+}
+
+/**
+ * A level as a file: the shape `parseLevel` reads, laid out a map row to a line — `rows`, and
+ * `items` and `walls` cell by cell under them — so it can be edited by hand. `meta` says what it
+ * is and which build wrote it.
+ */
+export function levelJson(level: LevelDef, version: string, exported: string): string {
+	const meta: LevelMeta = { ...level.meta, format: LEVEL_FORMAT, game: 'tanks', exported, version };
+	const file: LevelDef = { ...level, meta };
+	const grid = (cells: readonly unknown[]): string =>
+		`[\n${Array.from(
+			{ length: level.h },
+			(_, y) =>
+				`\t\t${cells
+					.slice(y * level.w, (y + 1) * level.w)
+					.map((v) => JSON.stringify(v))
+					.join(', ')}`
+		).join(',\n')}\n\t]`;
+	const list = (values: readonly unknown[]): string =>
+		`[\n${values.map((v) => `\t\t${JSON.stringify(v)}`).join(',\n')}\n\t]`;
+	const lines = Object.entries(file).map(([key, value]) => {
+		if (key === 'items' || key === 'walls') return `\t"${key}": ${grid(value as unknown[])}`;
+		if (key === 'rows' || key === 'foes')
+			return `\t"${key}": ${(value as unknown[]).length ? list(value as unknown[]) : '[]'}`;
+		return `\t"${key}": ${JSON.stringify(value)}`;
+	});
+	return `{\n${lines.join(',\n')}\n}\n`;
 }

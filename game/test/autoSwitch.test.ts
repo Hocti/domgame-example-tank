@@ -146,46 +146,6 @@ describe('a blow weapon is drawn against an enemy within reach', () => {
 	});
 });
 
-describe('the claw takes what lies one cell ahead', () => {
-	it('lifts an item off the next cell, across water', () => {
-		const game = startGame(['1~..', '....', '3..4'], [human(0), human(1)]);
-		const t = game.fullState.tanks[0]!;
-		arm(t, Weapon.claw);
-		game.fullState.item[1] = weaponItem(Weapon.ricochet);
-		run(game, 1, fire);
-		expect(game.fullState.item[1]).toBe(Item.none);
-		expect(t.weapons & (1 << Weapon.ricochet)).not.toBe(0);
-		expect(t.x).toBeCloseTo(0.5, 5);
-	});
-
-	it('still lifts a rock first', () => {
-		const game = startGame(['1R..', '....', '3..4'], [human(0), human(1)]);
-		const t = game.fullState.tanks[0]!;
-		arm(t, Weapon.claw);
-		run(game, 1, fire);
-		expect(t.carrying).toBe(true);
-	});
-
-	it('reaches neither through an edge wall nor into a block', () => {
-		const walled = startGame(
-			['1...', '....', '3..4'],
-			[human(0), human(1)],
-			{},
-			[],
-			[0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-		);
-		arm(walled.fullState.tanks[0]!, Weapon.claw);
-		walled.fullState.item[1] = Item.gem;
-		run(walled, 1, fire);
-		expect(walled.fullState.item[1]).toBe(Item.gem);
-		const block = startGame(['1T..', '....', '3..4'], [human(0), human(1)]);
-		arm(block.fullState.tanks[0]!, Weapon.claw);
-		block.fullState.item[1] = Item.gem;
-		run(block, 1, fire);
-		expect(block.fullState.item[1]).toBe(Item.gem);
-	});
-});
-
 describe('gear picked up', () => {
 	const rows = ['1....', '.....', '3...4'];
 	const lay = () => {

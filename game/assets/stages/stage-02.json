@@ -1,0 +1,53 @@
+{
+	"id": "stage-02",
+	"name": "Toolshed",
+	"w": 17,
+	"h": 11,
+	"rows": [
+		".....TT....B.....",
+		".....TT....B...E.",
+		".....TT....B.TT..",
+		".....TT====B.TT..",
+		".12..TT....B.....",
+		".34..TT.%%.B....E",
+		".....TT....B.....",
+		".....TT====B.BB..",
+		".....TT....B.BB..",
+		".....TT....B...E.",
+		".....TT....B....."
+	],
+	"items": [
+		"heart", "coin", "coin", "battery", "coin", "coin", "coin", "heart", "cash", "", "", "hpUp", "coin", "", "cash", "cash", "",
+		"heart", "coin", "", "", "coin", "coin", "coin", "bag", "", "w.hammer", "coin", "bag", "", "bag", "coin", "", "coin",
+		"cash", "coin", "battery", "w.axe", "cash", "coin", "coin", "coin", "heart", "coin", "hpUp", "heart", "coin", "battery", "coin", "", "coin",
+		"cash", "", "", "coin", "battery", "bag", "bag", "heart", "cash", "coin", "", "cash", "coin", "bag", "coin", "", "coin",
+		"cash", "", "", "bag", "coin", "hpUp", "hpUp", "", "", "", "", "cash", "cash", "cash", "coin", "battery", "",
+		"coin", "", "", "heart", "bag", "heart", "bag", "coin", "coin", "coin", "cash", "battery", "heart", "heart", "cash", "", "",
+		"battery", "hpUp", "", "", "coin", "coin", "cash", "coin", "", "coin", "heart", "coin", "twinShot", "coin", "hpUp", "coin", "battery",
+		"cash", "cash", "coin", "coin", "bag", "coin", "battery", "", "twinShot", "", "twinShot", "cash", "twinShot", "battery", "heart", "", "heart",
+		"bag", "coin", "cash", "cash", "twinShot", "bag", "cash", "cash", "", "coin", "cash", "coin", "coin", "heart", "twinShot", "heart", "coin",
+		"battery", "", "bag", "", "hpUp", "coin", "bag", "", "heart", "coin", "", "coin", "coin", "coin", "", "", "coin",
+		"twinShot", "twinShot", "coin", "battery", "cash", "coin", "coin", "coin", "coin", "", "twinShot", "bag", "coin", "heart", "cash", "coin", "cash"
+	],
+	"walls": [
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	],
+	"foes": [
+		{"level":1,"hp":18,"after":0,"sight":"line"},
+		{"level":1,"hp":18,"after":0,"sight":"circle"},
+		{"level":1,"hp":25,"after":1,"sight":"line"},
+		{"level":2,"hp":35,"after":2,"sight":"circle"}
+	],
+	"rules": {"win":"all","timeLimitSec":120,"shop":["w.flame","w.missile","t.legs"]},
+	"meta": {"format":1,"game":"tanks","note":"A wall of trees, then a wall of bricks. The axe fells a tree in one blow, the hammer a brick wall. Mind the live strips.","author":"generated 2026-12-14, edit freely"}
+}

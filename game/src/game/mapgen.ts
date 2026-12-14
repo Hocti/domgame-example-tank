@@ -8,7 +8,6 @@
 // reach, holds premium gear.
 import { Rng } from 'utils/rng';
 import {
-	HIDDEN_WEAPONS,
 	Item,
 	MADE_WEAPONS,
 	PREMIUM_WEAPONS,
@@ -28,7 +27,7 @@ const GROUND = new Set(['.', '~', 'I', 'L', '%', '=', '^', '>', 'v', '<']);
 const BELTS = ['^', '>', 'v', '<'];
 
 const COMMON_WEAPONS: readonly number[] = Array.from({ length: WEAPON_COUNT }, (_, w) => w).filter(
-	(w) => w !== Weapon.cannon && ![...PREMIUM_WEAPONS, ...MADE_WEAPONS, ...SHOP_ONLY, ...HIDDEN_WEAPONS].includes(w)
+	(w) => w !== Weapon.cannon && ![...PREMIUM_WEAPONS, ...MADE_WEAPONS, ...SHOP_ONLY].includes(w)
 );
 const SHOP_STOCK: readonly number[] = [
 	...PREMIUM_WEAPONS.map(weaponItem),

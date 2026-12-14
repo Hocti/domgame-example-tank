@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { MAX_SHELL_SPEED } from '../src/game/constants';
 import { STARTING_SPECIAL, WEAPONS, Weapon, isHeld } from '../src/game/items';
-import { aimMark } from '../src/game/weapons';
+import { aimMark, mortarMark } from '../src/game/weapons';
 import { RIGHT, arm, human, place, run, startGame } from './helpers';
 
 const wide = ['1..............2', '................', '................', '3..............4'];
@@ -88,7 +88,23 @@ describe('the aiming line', () => {
 		const block = aimMark(s, c, 0)!;
 		expect(block.on).toBe('block');
 		expect(Math.floor(block.x)).toBe(7);
-		arm(a!, Weapon.bomb);
-		expect(aimMark(s, c, 0)).toBeNull();
+	});
+
+	it('marks where a mortar in the bomb slot comes down, and nothing for a bomb or C4', () => {
+		const game = startGame(['1..............2', '................', '3..............4'], [human(0), human(1)]);
+		const [a, b] = game.fullState.tanks;
+		const s = game.fullState;
+		const c = game.fullConst;
+		place(a!, 1.5, 0.5, RIGHT);
+		place(b!, 5.5, 0.5);
+		expect(mortarMark(s, c, 0)).toBeNull();
+		a!.bomb = Weapon.mortar;
+		const mark = mortarMark(s, c, 0)!;
+		expect(mark.on).toBe('tank');
+		expect(mark.x).toBeCloseTo(5.5, 5);
+		for (const w of [Weapon.bomb, Weapon.c4]) {
+			a!.bomb = w;
+			expect(mortarMark(s, c, 0)).toBeNull();
+		}
 	});
 });

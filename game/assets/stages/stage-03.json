@@ -1,0 +1,60 @@
+{
+	"id": "stage-03",
+	"name": "Market Town",
+	"w": 17,
+	"h": 13,
+	"rows": [
+		".....BBBBBBB.....",
+		".E....$.$.$......",
+		"...............E.",
+		".................",
+		"....T.....TTT....",
+		"....B.....T.T..TT",
+		"TT..B.........ETT",
+		"T..BBB.........T.",
+		".....B...........",
+		".....BB......===.",
+		".12...........TT.",
+		".34..........TT..",
+		"....T........T..."
+	],
+	"items": [
+		"coin", "", "cash", "w.burst", "cash", "coin", "bag", "hpUp", "bag", "heart", "hpUp", "cash", "", "w.burst", "coin", "twinShot", "",
+		"cash", "", "", "", "w.burst", "coin", "w.shotgun", "bag", "hpUp", "", "t.legs", "coin", "cash", "", "cash", "coin", "w.burst",
+		"bag", "hpUp", "coin", "cash", "cash", "battery", "cash", "coin", "cash", "coin", "bag", "bag", "bag", "battery", "coin", "", "bag",
+		"coin", "coin", "cash", "cash", "bag", "", "heart", "cash", "cash", "cash", "", "cash", "heart", "w.burst", "coin", "coin", "cash",
+		"cash", "cash", "coin", "coin", "coin", "cash", "", "cash", "", "", "coin", "battery", "bag", "bag", "bag", "", "coin",
+		"", "cash", "cash", "w.shotgun", "w.burst", "bag", "", "coin", "coin", "cash", "coin", "battery", "coin", "", "coin", "coin", "cash",
+		"w.burst", "coin", "", "w.axe", "bag", "coin", "w.shotgun", "coin", "heart", "bag", "bag", "bag", "bag", "", "", "coin", "heart",
+		"twinShot", "coin", "coin", "w.burst", "coin", "coin", "coin", "cash", "coin", "cash", "cash", "cash", "cash", "coin", "", "cash", "coin",
+		"bag", "", "coin", "heart", "bag", "w.burst", "coin", "cash", "cash", "coin", "coin", "hpUp", "cash", "coin", "coin", "cash", "hpUp",
+		"cash", "coin", "coin", "hpUp", "", "coin", "heart", "bag", "cash", "", "cash", "coin", "coin", "heart", "coin", "", "twinShot",
+		"bag", "", "", "bag", "coin", "", "hpUp", "coin", "cash", "hpUp", "coin", "", "bag", "", "heart", "coin", "cash",
+		"coin", "", "", "cash", "w.shotgun", "coin", "bag", "", "bag", "bag", "coin", "w.burst", "coin", "coin", "bag", "bag", "cash",
+		"cash", "battery", "bag", "bag", "w.burst", "", "coin", "hpUp", "coin", "cash", "coin", "cash", "coin", "twinShot", "coin", "coin", "bag"
+	],
+	"walls": [
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 3, 2, 3, 2, 3, 2, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	],
+	"foes": [
+		{"level":1,"hp":18,"after":0,"sight":"line"},
+		{"level":1,"hp":18,"after":0,"sight":"circle"},
+		{"level":2,"hp":30,"after":0,"sight":"line","weapon":"shotgun"},
+		{"level":1,"hp":25,"after":2,"sight":"circle"},
+		{"level":2,"hp":40,"after":3,"sight":"line"}
+	],
+	"rules": {"win":"all","timeLimitSec":150,"shop":["w.ricochet","w.mortar","t.hover"]},
+	"meta": {"format":1,"game":"tanks","note":"A market: drive into a stall to buy what it sells. Its door stays shut until you can pay.","author":"generated 2026-12-14, edit freely"}
+}

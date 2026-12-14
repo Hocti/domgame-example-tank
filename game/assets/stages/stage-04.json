@@ -1,0 +1,60 @@
+{
+	"id": "stage-04",
+	"name": "River Crossing",
+	"w": 19,
+	"h": 13,
+	"rows": [
+		".$......~~~........",
+		"......T..........E.",
+		".....TT.~~~........",
+		".....TT.~~~....T...",
+		".....B..~~~..TTT...",
+		".....BB%~~~%.......",
+		".....T.%~~~%.....E.",
+		".....TT%~~~%BBB....",
+		"........~~~........",
+		".12.....~~~......TT",
+		".34.....~~~......TT",
+		"......T.~~~.....E..",
+		"........~~~........"
+	],
+	"items": [
+		"", "t.hover", "coin", "heart", "heart", "hpUp", "coin", "coin", "twinShot", "battery", "bag", "", "", "", "heart", "", "", "coin", "cash",
+		"hpUp", "bag", "coin", "", "coin", "bag", "twinShot", "coin", "w.burst", "coin", "hpUp", "", "", "", "", "bag", "", "", "coin",
+		"bag", "coin", "coin", "coin", "cash", "cash", "coin", "heart", "coin", "heart", "coin", "", "coin", "heart", "coin", "w.burst", "coin", "cash", "coin",
+		"coin", "coin", "", "heart", "", "hpUp", "cash", "bag", "cash", "battery", "coin", "heart", "coin", "bag", "w.shotgun", "heart", "", "", "",
+		"", "coin", "cash", "cash", "cash", "coin", "coin", "bag", "", "bag", "cash", "coin", "coin", "twinShot", "coin", "coin", "", "cash", "w.shotgun",
+		"heart", "battery", "coin", "coin", "coin", "heart", "coin", "cash", "", "", "coin", "", "coin", "cash", "coin", "heart", "w.shotgun", "bag", "cash",
+		"", "hpUp", "", "cash", "heart", "coin", "bag", "coin", "coin", "", "twinShot", "heart", "twinShot", "coin", "", "coin", "hpUp", "", "coin",
+		"cash", "coin", "coin", "coin", "coin", "bag", "coin", "", "twinShot", "w.burst", "heart", "bag", "hpUp", "heart", "coin", "coin", "cash", "w.burst", "bag",
+		"bag", "cash", "cash", "twinShot", "hpUp", "coin", "", "coin", "hpUp", "", "", "coin", "bag", "coin", "coin", "coin", "", "coin", "",
+		"coin", "", "", "battery", "", "coin", "coin", "coin", "coin", "coin", "battery", "coin", "cash", "coin", "w.shotgun", "heart", "w.burst", "hpUp", "cash",
+		"twinShot", "", "", "bag", "t.hover", "coin", "coin", "heart", "heart", "coin", "coin", "cash", "cash", "w.burst", "", "cash", "coin", "hpUp", "coin",
+		"battery", "cash", "heart", "", "", "", "coin", "coin", "", "cash", "hpUp", "coin", "coin", "", "", "coin", "", "coin", "heart",
+		"coin", "coin", "coin", "coin", "", "cash", "", "bag", "bag", "coin", "", "cash", "heart", "coin", "bag", "", "", "battery", "coin"
+	],
+	"walls": [
+		0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	],
+	"foes": [
+		{"level":1,"hp":18,"after":0,"sight":"circle"},
+		{"level":2,"hp":25,"after":0,"sight":"line","weapon":"burst"},
+		{"level":1,"hp":18,"after":0,"sight":"line"},
+		{"level":2,"hp":35,"after":2,"sight":"circle"},
+		{"level":2,"hp":45,"after":3,"sight":"line","weapon":"shotgun"}
+	],
+	"rules": {"win":"all","timeLimitSec":150,"shop":["w.beam","w.gatling","cannonUp"]},
+	"meta": {"format":1,"game":"tanks","note":"A river. Only the hover skirt crosses water — the bridge at the top is the long way round. Water puts out a fire.","author":"generated 2026-12-14, edit freely"}
+}

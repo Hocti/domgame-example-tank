@@ -1,7 +1,7 @@
 import { ControlWrap, ControllerId } from 'controlwrap';
 import { t, t2 } from '../i18n';
 import { seatCss } from '../game/palette';
-import type { MatchConfig, PlayerSetup, TanksState } from '../game/types';
+import { SOLO_CONTROLLER, type MatchConfig, type PlayerSetup, type TanksState } from '../game/types';
 import { settings } from '../store/settings';
 
 /** The CPU levels by name, level 1 first. Untranslated. */
@@ -12,7 +12,21 @@ export function seatLabel(config: MatchConfig, i: number): string {
 	const p = config.players[i]!;
 	if (p.boss && p.cpu) return t('Boss');
 	if (p.cpu) return t('CPU {{n}}', { n: i + 1 });
+	if (p.name) return p.name;
 	return config.solo ? t('You') : t('Player {{n}}', { n: i + 1 });
+}
+
+/** The longest name a player may give themselves. */
+export const MAX_PLAYER_NAME = 12;
+
+/** The name this machine's `index`-th player chose (0 = whoever joined first), or ''. */
+export function ownName(index: number): string {
+	return (settings.get().playerNames[index] ?? '').trim().slice(0, MAX_PLAYER_NAME);
+}
+
+/** What this machine's `index`-th player is called: their own name, or P1, P2… by join order. */
+export function localName(index: number): string {
+	return ownName(index) || `P${index + 1}`;
 }
 
 /** How hard a CPU is, in a word: a stage enemy's grade, or a versus CPU's level. '' for a player, and for the boss: its name says it. */
@@ -24,10 +38,11 @@ export function strengthLabel(p: PlayerSetup): string {
 
 /**
  * What a controller is called wherever one is named: keyboard seats are K1–K4, gamepads G1–G4
- * in the order they are connected. A controller is not a player: who is P1 is decided by who
- * joins a match first.
+ * in the order they are connected; a phone's one seat, every controller at once, is "You". A
+ * controller is not a player: who is P1 is decided by who joins a match first.
  */
 export function seatName(controllerIndex: number): string {
+	if (controllerIndex === SOLO_CONTROLLER) return t('You');
 	if (ControllerId.isVirtual(controllerIndex)) return t('Touch');
 	if (ControllerId.isKeyboard(controllerIndex)) return t('K{{n}}', { n: controllerIndex + 1 });
 	const pads = ControlWrap.getInstance()
@@ -36,10 +51,17 @@ export function seatName(controllerIndex: number): string {
 	return t('G{{n}}', { n: pads.indexOf(controllerIndex) + 1 });
 }
 
-/** The short tag drawn over a tank on the field: which player it is, or that nobody is driving it. */
+/**
+ * The short tag drawn over a tank on the field: which player it is; against a stage's enemies,
+ * BOSS over a boss and TARGET over every enemy the stage is won by destroying, nothing over the
+ * rest (owner, 2026-12-14); in versus, CPU.
+ */
 export function seatTag(config: MatchConfig, i: number): string {
 	const p = config.players[i]!;
-	return p.boss && p.cpu ? t('BOSS') : p.cpu ? t('CPU') : t('P{{n}}', { n: i + 1 });
+	if (!p.cpu) return t('P{{n}}', { n: i + 1 });
+	if (p.boss) return t('BOSS');
+	if (!config.solo) return t('CPU');
+	return (config.targets ? p.target : !p.respawn) ? t('TARGET') : '';
 }
 
 /** `icon` names a picture of `assets/icons/`. */

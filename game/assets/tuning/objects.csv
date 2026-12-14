@@ -8,13 +8,12 @@ ARMOR_REGEN,0.1,Armour regained per frame once the tank has gone unhurt for ARMO
 ARMOR_REGEN_WAIT,150,Frames after a hit before armour grows back
 BASE_MP,100,Energy
 BASE_REGEN,0.2,Energy regained per frame
-CARRY_SLOWDOWN,0.75,Speed share while carrying a rock
 LANE_ASSIST,0.04,How far a tank slides sideways per frame to line up with a lane
 TANK_PUSH_SLOW,0.4,Speed share while driving through another tank
 TANK_SEPARATE,0.012,How far two overlapping tanks are eased apart per frame
 RECOIL_DECAY,0.8,Share of a recoil push still left after each frame (and of a knock after a hit stop)
 HIT_STOP_FRAMES,4,Frames a hit tank is frozen and shakes before the knock throws it back
-HIT_STOP_MIN,4,Smallest hit (HP + armour) that freezes the tank; beams, flames and gatling rounds stay under it
+HIT_STOP_MIN,4,"Smallest hit (HP + armour) that freezes the tank; beams, flames and gatling rounds stay under it"
 KNOCK_PER_DAMAGE,0.025,Tiles a hit throws the tank back per point of damage
 KNOCK_MAX,0.9,The farthest one hit throws a tank back
 DRIFT_KEEP,0.93,Share of top speed a drifting tyre (grip in tires.csv) holds while it slides sideways
@@ -38,21 +37,31 @@ SHRINK_FRAMES,1800,The last frames of a time limit: the arena collapses ring by 
 SHRINK_WARN,90,Frames the ring about to go flashes fast
 RESPAWN_FRAMES,150,Frames a destroyed tank with lives left (or a sandbag) is gone
 RESPAWN_SHIELD,120,Frames a respawned tank cannot be hurt
+BACK_HOLD_FRAMES,30,Frames a step-back button (previous weapon / previous tyres) is held before the cannon / wheels go back on
+# the campaign between stages
+POD_STAGE_BONUS,3,Rounds the rocket pod gains at the start of a stage when it is carried from the stage before (they pile up)
+SHOP_REPAIR_PRICE,0.5,Coins per HP the shop between stages charges to repair
+SHOP_SELL_SHARE,0.5,Share of its price the shop between stages pays for gear sold
+PERM_UP_SCALE,3,A permanent upgrade bought between stages gives this many pick-ups of the item (items.csv amount) for this many times its price
+PERM_UP_MAX,5,"Most permanent levels of each: hull, energy tank, generator, armour plating; one of each per shop visit"
 # auto-aim (Settings › Controls): firing with nothing aiming turns the turret to the weakest enemy in a clear straight line
 AUTO_AIM_RANGE,9,Farthest enemy auto-aim turns to
-# melee and thrown rock
+# melee
 MELEE_REACH,1.04,How far in front of the tank a blow lands
 MELEE_RADIUS,0.81,How far round that point a blow reaches an enemy
-ROCK_SPEED,0.17,
-ROCK_RANGE_FRAMES,36,
-ROCK_DAMAGE,45,
+MELEE_GAP,1,"Tiles between two hulls a blow still reaches across, within MELEE_ARC of the turret"
+MELEE_ARC,48,Headings either side of the turret a blow reaches an enemy MELEE_GAP away (64 = a quarter turn)
 # terrain
 BELT_SPEED,0.03,Conveyor push per frame
 ICE_GRIP,0.004,How much the stick changes momentum per frame on ice
 ICE_MIN_SPEED,0.03,A tank on ice never goes slower than this
 LAVA_IGNITE_FRAMES,50,Frames on lava before the tank catches fire
+FLAME_IGNITE_FRAMES,30,Frames a tank must stay in a flame (or a fire on the ground) before it catches fire; it cools a frame at a time out of it
 BURN_FRAMES,150,
 BURN_DAMAGE,0.15,Per frame
+GROUND_FIRE_FRAMES,150,Frames ground a flame passed over keeps burning: a tank that stays in it FLAME_IGNITE_FRAMES catches fire (not one of the team that lit it)
+TREE_BURN_FRAMES,240,Frames a tree the flame set alight burns before it falls
+TREE_SPREAD_FRAMES,90,Frames into its burning a tree catches the trees next to it
 ZAP_PERIOD,240,An electric strip's whole cycle
 ZAP_LIVE,50,Frames of each cycle it is live
 ZAP_WARN,45,Frames it flickers before going live
@@ -72,10 +81,16 @@ CART_REACH,0.8,
 # fused and lobbed things
 BOMB_FUSE_FRAMES,90,
 BOMBS_PER_TANK,4,Most bombs of one tank ticking at once
-C4_PER_TANK,1,Charges one tank can have down; with this many down, fire sets them all off
+C4_PER_TANK,1,"Charges one tank can have down; with this many down, the bomb button sets them all off"
 MORTAR_FLIGHT,40,
 MORTAR_MIN_RANGE,3,Nearest tiles a mortar lands; it lands on the enemy (else the block) its line crosses between this and its reach (weapons.csv life)
 AURORA_DRAIN,0.5,Aurora rounds spent per frame the trigger is held
+AURORA_WINDUP,40,Frames the super aurora cannon gathers light (the trigger held) before the pillar pours out
+AURORA_TURN,1.42,Headings a frame the turret may turn while the pillar pours out (256 = full turn; 1.42 = 2 degrees)
+AURORA_BORE_FRAMES,5,"Frames of the pillar that burn through one obstacle: any block, steel, a turret, a stall, an edge wall"
+AURORA_THICK_2,50,"Rounds left at or under which the pillar is twice as wide (once fired it pours until it is spent)"
+AURORA_THICK_4,25,Rounds left at or under which it is four times as wide
+AURORA_THICK_8,10,Rounds left at or under which it is eight times as wide
 MONEY_SHOT_COST,5,Coins one shot of the money cannon costs
 MONEY_DAMAGE_DIV,5,The money cannon hits for the coins carried (before paying) divided by this
 # dashes
@@ -102,8 +117,17 @@ FOE2_REWARD,25,
 FOE3_ARMOR,30,
 FOE3_POWER,1,
 FOE3_REWARD,50,
+# enemy sight in campaign stages and drawn levels: an enemy roams without firing until a player is in its sight — a line straight out of its hull (stopped by what stops a shell) or a circle round it. Tiles, by grade
+SIGHT_LINE_1,5,
+SIGHT_LINE_2,6.5,
+SIGHT_LINE_3,8,
+SIGHT_CIRCLE_1,2.5,
+SIGHT_CIRCLE_2,3.2,
+SIGHT_CIRCLE_3,4,
+SIGHT_GROW,1.2,Its sight once it has seen someone (a line sight then turns to follow: a circle of that reach)
+SIGHT_LOSE_FRAMES,180,Frames nobody has been in its grown sight before it gives up and roams again
 # difficulty (Settings): a campaign stage and a drawn level. Normal is the numbers of this file as they are
-EASY_POWER,0.7,Easy: share of the usual damage, HP and armour every enemy has (the boss too)
+EASY_POWER,0.7,"Easy: share of the usual damage, HP and armour every enemy has (the boss too)"
 HARD_POWER,1.25,Hard: the same share
 EASY_AIM_SLOP,14,Easy: headings of aim error a CPU enemy adds either way
 NORMAL_AIM_SLOP,6,Normal: the same
@@ -117,9 +141,8 @@ SCORE_RESTOCK_SHARE,0.25,No power-up appears while this share of the open ground
 # the boss of the last stage: three cells across, alone against the player. Its weapons are rows of weapons.csv: burst (broadsides), missile, rail (lasers), bomb, aurora (pillar of light), cannon (main gun)
 BOSS_HP,2000,
 BOSS_GROUP_HP,1000,HP of each boss when several come at once (the last stage)
-BOSS_POWER,0.84,Share of the usual damage every hit of the boss does — its weapons, its slam, its charge, its hull
+BOSS_POWER,0.84,"Share of the usual damage every hit of the boss does — its weapons, its slam, its charge, its hull"
 BOSS_REWARD,160,Coins its wreck leaves (a wreck turns into DROP_COINS coin items at most: four gems)
-BOSS_TIME_LIMIT,0,Seconds the boss stage lasts; 0 = no limit
 BOSS_FRONT_TAKEN,1,Share of a hit that gets through its plating (1 = all of it)
 BOSS_REAR_TAKEN,5,Share of a hit on its back — the weak point
 BOSS_REAR_ARC,40,Headings either side of straight behind the hull that count as its back (64 = a quarter turn)
@@ -134,6 +157,8 @@ BOSS_GUN_RELOAD,70,Frames between two shells of the main gun (fired between atta
 BOSS_BROADSIDE_WINDUP,45,Frames the side guns glow before the five volleys
 BOSS_ROCKET_WINDUP,30,
 BOSS_ROCKET_GAP,24,Frames between two of the three homing rockets
+BOSS_PODS_WINDUP,40,Frames the rocket pods on the far left and right of the hull glow before they fire straight ahead
+BOSS_PODS_VOLLEYS,6,Rockets each pod fires (burst_gap of the rocket pod apart)
 BOSS_LASER_LOCK_GAP,22,Frames between two of the three laser lines appearing
 BOSS_LASER_WINDUP,45,Frames from the last line appearing to the first laser
 BOSS_LASER_GAP,12,Frames between two lasers
@@ -156,7 +181,7 @@ BOSS_PILLAR_HALF,0.8,Half the pillar's width in tiles
 BOSS_PILLAR_TURN,0.36,Headings per frame the turret sweeps while the pillar is firing
 BOSS_RECOVER,45,Frames it stands still after an attack
 # the player as the boss (hold F1 while starting a campaign stage, or hold the stage 5 s on a touch screen). Its plating and weak point are the BOSS_ rows
-HERO_HP,500,
+HERO_HP,1000,
 HERO_ARMOR,100,Armour on top of HP; grows back like a tank's (ARMOR_REGEN after ARMOR_REGEN_WAIT)
 HERO_SPEED,0.045,Tiles per frame
 HERO_HULL_TURN,1.6,Headings per frame the hull turns toward the stick
@@ -168,26 +193,27 @@ HERO_CHARGE_WINDUP,15,Frames its spikes come out before the charge (dash); the C
 HERO_CHARGE_COOLDOWN,300,Frames between two charges
 HERO_RECOVER,12,Frames it stands after an attack (the CPU boss waits BOSS_RECOVER)
 # the giant robot of stage 10: five cells across, alone against the player, the BOSS_ rows for its plating, weak point (its back), damage share, bulk and rage. Its eye shells are cannon shells
-ROBOT_HP,3000,
+ROBOT_HP,5000,
 ROBOT_SPEED,0.022,Tiles per frame it walks
 ROBOT_TURN,0.55,Headings per frame its body turns
 ROBOT_HEAD_TURN,1.2,Headings per frame its head turns
 ROBOT_IDLE_FRAMES,80,Frames between two attacks (halved under BOSS_RAGE_HP)
-ROBOT_EYE_RELOAD,50,Frames between two pairs of eye shells (between attacks when the head is lined up)
-ROBOT_EYE_DAMAGE,14,Per eye shell
+ROBOT_EYE_RELOAD,50,Frames between two gatling bursts from its eyes (between attacks when the head is lined up)
+ROBOT_GATLING_SHOTS,16,"Shells of one burst, the gatling's (weapons.csv) speed, damage, jitter and cooldown, from each eye in turn"
 ROBOT_PUNCH_WINDUP,40,Frames an arm draws back before its fist flies; under rage both fists fly
 ROBOT_FIST_SPEED,0.32,
 ROBOT_FIST_RANGE,13,Tiles a fist flies before it comes back
-ROBOT_FIST_DAMAGE,60,Per tank a fist passes through (once out and once back)
+ROBOT_FIST_DAMAGE,120,Per tank a fist passes through (once out and once back)
 ROBOT_FIST_GAP,30,Frames between the two fists under rage
 ROBOT_SWEEP_WINDUP,55,Frames its eyes glow before the sweep
 ROBOT_SWEEP_FRAMES,70,Frames the eye beam takes from one end of its arc to the other
 ROBOT_SWEEP_ARC,48,Headings either side of the target the eye beam sweeps
 ROBOT_SWEEP_HALF,0.45,Half the eye beam's width in tiles
+ROBOT_SWEEP_DAMAGE,10,Per frame to a tank in the eye beam
 ROBOT_STOMP_WINDUP,45,Frames a foot is raised before the stomp
 ROBOT_WAVES,3,Shock rings a stomp sends out
-ROBOT_WAVE_GAP,32,Frames between two rings
-ROBOT_WAVE_SPEED,0.13,Tiles per frame a ring grows
+ROBOT_WAVE_GAP,64,Frames between two rings
+ROBOT_WAVE_SPEED,0.065,Tiles per frame a ring grows
 ROBOT_WAVE_REACH,11,Tiles from its middle a ring dies out
 ROBOT_WAVE_DAMAGE,35,To a tank on the ground a ring passes under
 ROBOT_WAVE_OPENING,14,Headings either side of each of a ring's three openings: stand in one and the ring passes you by
@@ -198,8 +224,11 @@ ROBOT_RAIN_DELAY,70,Frames from a mark appearing to its missile landing
 ROBOT_RAIN_RADIUS,1.3,
 ROBOT_RAIN_DAMAGE,40,
 ROBOT_RAIN_SCATTER,3.5,Tiles round the target the marks after the first may land
-ROBOT_SWIPE_WINDUP,26,Frames an arm is raised before it sweeps the ground in front; only for a tank close in front
-ROBOT_SWIPE_REACH,4.8,
-ROBOT_SWIPE_ARC,56,Headings either side of straight ahead the swipe covers
-ROBOT_SWIPE_DAMAGE,70,
+ROBOT_WHIRL_WINDUP,40,"Frames it stretches both arms out before the whirl; only for a tank near it, on any side"
+ROBOT_WHIRL_FRAMES,150,Frames the whirl takes
+ROBOT_WHIRL_TURNS,3,Whole turns it makes in that time
+ROBOT_WHIRL_REACH,4.8,Tiles from its middle to a stretched-out fist
+ROBOT_WHIRL_DAMAGE,70,"To a tank an arm passes over, once a turn"
+ROBOT_CORE_TAKEN,10,"Share of a hit on its chest — the weak point, open only during the eye beam and the stomp"
+ROBOT_CORE_ARC,40,Headings either side of straight ahead of its body that count as its chest
 ROBOT_RECOVER,40,Frames it stands after an attack

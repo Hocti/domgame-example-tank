@@ -2,8 +2,8 @@
 //
 // The move stick (or keys) says which way to drive, whatever the tyre. Aiming is separate and
 // never fires: a pad's right stick, keyboard 1's arrow keys, or — keyboard 1 only — the mouse
-// (`mouseAim.ts`), whose left button is `fire` and right button `special`. A seat with nothing
-// to aim with shoots the way its hull faces. `dash` is the tyre's own move.
+// (`mouseAim.ts`), whose left button is `fire`, right button `special` and middle button `bomb`.
+// A seat with nothing to aim with shoots the way its hull faces. `dash` is the tyre's own move.
 //
 // Controllers are K1–K4 (people sharing the keyboard, two unless the Controls panel says
 // otherwise) and G1–G4 (gamepads). Each has its own mapping, changed in the Controls panel and
@@ -16,9 +16,11 @@ import padOverrides from 'gamepad_standardizer/local_override.txt?raw';
 import { GAME_ID } from './identity';
 import { MAX_KEYBOARD_PLAYERS, settings } from './store/settings';
 
-export const PLAY_BUTTONS = ['fire', 'special', 'dash', 'swap', 'gear'] as const;
+export const PLAY_BUTTONS = ['fire', 'special', 'bomb', 'dash', 'swap', 'gear'] as const;
 /** Keyboard 1's second direction cluster. A pad aims with its right stick and leaves these unbound. */
 export const AIM_BUTTONS = ['aimUp', 'aimDown', 'aimLeft', 'aimRight'] as const;
+/** The step back through weapons and tyres. A pad has them on its d-pad (`inputAdapter.ts`), so it leaves these unbound. */
+export const BACK_BUTTONS = ['swapBack', 'gearBack'] as const;
 
 /**
  * Up to four players share the keyboard, each on a cluster of their own: K1 WASD, K2 the arrow
@@ -34,9 +36,12 @@ export const KEYBOARD_CLUSTERS: mappingGroup[] = [
 		right: 'KeyD',
 		fire: 'Space',
 		special: 'KeyE',
+		bomb: 'KeyX',
 		dash: 'ShiftLeft',
 		swap: 'KeyR',
+		swapBack: 'KeyQ',
 		gear: 'KeyF',
+		gearBack: 'KeyC',
 		aimUp: 'ArrowUp',
 		aimDown: 'ArrowDown',
 		aimLeft: 'ArrowLeft',
@@ -50,9 +55,12 @@ export const KEYBOARD_CLUSTERS: mappingGroup[] = [
 		right: 'ArrowRight',
 		fire: 'Slash',
 		special: 'Period',
+		bomb: 'Backslash',
 		dash: 'ControlRight',
 		swap: 'ShiftRight',
+		swapBack: 'Comma',
 		gear: 'Quote',
+		gearBack: 'Semicolon',
 		nextTab: 'Tab',
 	},
 	{
@@ -62,9 +70,12 @@ export const KEYBOARD_CLUSTERS: mappingGroup[] = [
 		right: 'KeyL',
 		fire: 'KeyH',
 		special: 'KeyO',
+		bomb: 'KeyM',
 		dash: 'KeyN',
 		swap: 'KeyU',
+		swapBack: 'KeyY',
 		gear: 'KeyP',
+		gearBack: 'BracketLeft',
 		nextTab: 'Tab',
 	},
 	{
@@ -74,19 +85,28 @@ export const KEYBOARD_CLUSTERS: mappingGroup[] = [
 		right: 'Numpad6',
 		fire: 'Numpad0',
 		special: 'NumpadDecimal',
+		bomb: 'Numpad9',
 		dash: 'NumpadEnter',
 		swap: 'NumpadAdd',
+		swapBack: 'NumpadMultiply',
 		gear: 'NumpadSubtract',
+		gearBack: 'NumpadDivide',
 		nextTab: 'Tab',
 	},
 ];
 
+/**
+ * RT fires, RB the special weapon, LT dashes, LB the bomb slot (owner, 2026-12-14). The d-pad steps through tyres
+ * (up, down back) and weapons (right, left back) — read in `inputAdapter.ts`, as controlwrap does
+ * not bind the d-pad; Y and X do the forward steps too, for a player who rebinds them.
+ */
 export const GAMEPAD_MAPPING: mappingGroup = {
-	fire: 'lefttrigger',
-	dash: 'righttrigger',
-	gear: 'leftshoulder',
-	swap: 'rightshoulder',
-	special: 'rightstick',
+	fire: 'righttrigger',
+	special: 'rightshoulder',
+	bomb: 'leftshoulder',
+	dash: 'lefttrigger',
+	gear: 'y',
+	swap: 'x',
 };
 
 export function initInput(): void {
@@ -100,7 +120,7 @@ export function initInput(): void {
 		requirement: {
 			direction: { dpad: true, analog: 2 },
 			button: [...PLAY_BUTTONS],
-			optional: [...AIM_BUTTONS],
+			optional: [...AIM_BUTTONS, ...BACK_BUTTONS],
 			ui_optional: ['prevTab', 'nextTab'],
 			ui_pair: { confirm: 'fire', cancel: 'swap' },
 		},
@@ -165,6 +185,27 @@ export function forgetMapping(controllerIndex: number): void {
 	settings.set({ controls: { mappings: settings.get().controls.mappings.filter((m) => m.key !== key) } });
 }
 
+/** The shipped mapping of a controller: its keyboard cluster, or the gamepad's. */
+function defaultMapping(controllerIndex: number): mappingGroup | undefined {
+	if (ControllerId.isGamepad(controllerIndex)) return GAMEPAD_MAPPING;
+	return ControllerId.isKeyboard(controllerIndex)
+		? KEYBOARD_CLUSTERS[controllerIndex - ControllerId.KEYBOARD_1]
+		: undefined;
+}
+
+/**
+ * A saved mapping with every action added since it was saved (the bomb button, owner 2026-12-14)
+ * on its shipped key — unless the player has put that key to another use.
+ */
+export function withNewActions(saved: mappingGroup, shipped: mappingGroup | undefined): mappingGroup {
+	if (!shipped) return saved;
+	const used = new Set(Object.values(saved).flat());
+	const added = Object.entries(shipped).filter(
+		([action, keys]) => !(action in saved) && [keys].flat().every((key) => !used.has(key))
+	);
+	return { ...saved, ...Object.fromEntries(added) };
+}
+
 /**
  * Put every saved mapping back on its controller. A stored mapping naming a key controlwrap now
  * refuses makes `setAllMapping` throw; that controller then keeps its defaults.
@@ -176,7 +217,7 @@ function applySavedMappings(): void {
 		const entry = saved.find((m) => m.key === mappingKey(index));
 		if (!entry) continue;
 		try {
-			cw.setAllMapping(index, entry.mapping);
+			cw.setAllMapping(index, withNewActions(entry.mapping, defaultMapping(index)));
 		} catch (e) {
 			console.warn(`[${GAME_ID}] a saved mapping no longer fits its controller; keeping the defaults`, e);
 		}

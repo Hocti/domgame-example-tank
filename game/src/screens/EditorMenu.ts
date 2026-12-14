@@ -12,6 +12,7 @@ import { LEVEL_SIZES, STARTING_COINS, levelOptions, resizeLevel, scatterLoot, ty
 import { FOE_PRESETS } from '../game/maps';
 import { levelConfig } from '../game/matchSetup';
 import { deleteLevel } from '../store/levels';
+import { exportLevel, importLevel } from '../levelFile';
 import type { EditorScreen } from './EditorScreen';
 import { SCROLL_PANEL_STYLE } from './panelStyle';
 import { AnimPanel } from './transitions';
@@ -91,6 +92,33 @@ export class EditorMenu extends AnimPanel {
 		sfx('pickup');
 	};
 
+	/** A file of this level, in the shape a campaign stage file has: hand-edit it, or ship it as a stage. */
+	private exportFile = (): void => {
+		const name = exportLevel(this.editor.level);
+		sfx('pickup');
+		void AlertPanel.alert(html`${t('Saved as {{name}}. The same text is on the clipboard.', { name })}`).catch(
+			() => {}
+		);
+	};
+
+	/** A level file replaces what is drawn here; the level keeps its place on the shelf. */
+	private importFile = (): void => {
+		importLevel().then(
+			(read) => {
+				if (!read) return;
+				const level = this.editor.level;
+				Object.assign(level, structuredClone({ ...read, id: level.id }));
+				this.editor.changed();
+				this.requestUpdate();
+				sfx('pickup');
+			},
+			(e: unknown) =>
+				void AlertPanel.alert(html`${t('That file is not a level.')}<br />${(e as Error).message}`).catch(
+					() => {}
+				)
+		);
+	};
+
 	private removeLevel = (): void => {
 		AlertPanel.confirm(html`${t('Delete this level for good?')}`).then(
 			(ok) => {
@@ -166,6 +194,18 @@ export class EditorMenu extends AnimPanel {
 						help=${t2('Puts coins and power-ups in every cell that holds nothing, the way a generated arena has them.')}
 						@callback=${this.scatter}
 						>${t('Fill the empty cells with loot')}</app-btn
+					>
+					<app-btn
+						name="export"
+						help=${t2('Save the level as a JSON file, the same shape as a campaign stage: edit it by hand, or put it in assets/stages.')}
+						@callback=${this.exportFile}
+						>${t('Export JSON')}</app-btn
+					>
+					<app-btn
+						name="import"
+						help=${t2('Replace this level with one from a JSON file.')}
+						@callback=${this.importFile}
+						>${t('Import JSON')}</app-btn
 					>
 					<app-btn name="delete" @callback=${this.removeLevel}
 						>${icon('ui-trash')} ${t('Delete this level')}</app-btn

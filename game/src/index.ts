@@ -8,6 +8,7 @@ import { startFrameLoop } from './clock';
 import { boot } from './app';
 import { listenForCheats } from './cheats';
 import { listenForTuningReload, loadTuning } from './tuning';
+import { loadStages } from './stages';
 import './components';
 import './screens';
 
@@ -16,6 +17,7 @@ export async function mountGame(container: HTMLDivElement): Promise<void> {
 	// Root AGENTS.md #21: the asset index is complete before anything is on screen.
 	await loadAssets();
 	await loadTuning();
+	await loadStages();
 	listenForTuningReload();
 	listenForCheats();
 	initInput();

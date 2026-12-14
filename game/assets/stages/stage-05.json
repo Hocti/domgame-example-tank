@@ -1,0 +1,59 @@
+{
+	"id": "stage-05",
+	"name": "Boulder Pass",
+	"w": 19,
+	"h": 13,
+	"rows": [
+		"......R..........E.",
+		".R..RRR..E.........",
+		".RR.R.R.....RRRRR..",
+		"..BBB.R.....R...R..",
+		"....BRT...BBR...R..",
+		".....RR..TTBR...R..",
+		"......R..TT.B.E.R..",
+		"T.....RTTT..R...R..",
+		"......RT....R...R..",
+		".12...R.....R...R..",
+		".34...R.....RRRRR..",
+		"......R..E.........",
+		"......R............"
+	],
+	"items": [
+		"", "coin", "w.flame", "armorUp", "coin", "", "w.flame", "coin", "", "coin", "", "", "cash", "", "cash", "cash", "t.racing", "", "",
+		"cash", "t.racing", "", "", "w.burst", "mpUp", "gem", "coin", "cash", "", "cash", "", "coin", "mpUp", "coin", "cash", "coin", "w.shotgun", "coin",
+		"cash", "power", "w.hammer", "coin", "tripleShot", "hpUp", "hpUp", "", "cash", "bag", "", "coin", "mpUp", "bag", "gem", "tripleShot", "bag", "", "bag",
+		"cash", "cash", "coin", "coin", "cash", "", "w.ricochet", "coin", "cash", "coin", "t.legs", "tripleShot", "battery", "cash", "bag", "coin", "bag", "", "haste",
+		"cash", "coin", "cash", "bag", "armorUp", "hpUp", "coin", "bag", "hpUp", "coin", "heart", "t.legs", "gem", "cash", "coin", "battery", "armorUp", "coin", "",
+		"", "t.racing", "haste", "coin", "haste", "bag", "power", "cash", "coin", "coin", "coin", "mpUp", "w.burst", "cash", "coin", "", "bag", "", "",
+		"coin", "w.ricochet", "", "w.drillAxe", "coin", "cash", "tripleShot", "", "cash", "coin", "coin", "cash", "cash", "coin", "", "", "gem", "bag", "coin",
+		"w.bomb", "coin", "coin", "coin", "bag", "bag", "mpUp", "t.racing", "bag", "coin", "cash", "coin", "gem", "", "w.flame", "coin", "bag", "", "coin",
+		"bag", "battery", "coin", "", "coin", "coin", "w.bomb", "cash", "coin", "coin", "cash", "bag", "bag", "coin", "coin", "coin", "gem", "coin", "coin",
+		"w.bomb", "", "", "cash", "cash", "hpUp", "gem", "bag", "", "w.flame", "coin", "coin", "gem", "barrier", "coin", "battery", "gem", "bag", "bag",
+		"coin", "", "", "", "", "barrier", "bag", "", "cash", "bag", "bag", "coin", "bag", "w.flame", "t.racing", "gem", "gem", "coin", "coin",
+		"t.legs", "cash", "hpUp", "battery", "coin", "cash", "bag", "cash", "twinShot", "", "cash", "t.racing", "cash", "cash", "tripleShot", "coin", "hpUp", "bag", "t.legs",
+		"", "", "", "", "cash", "mpUp", "bag", "coin", "bag", "t.racing", "bag", "coin", "coin", "coin", "w.burst", "cash", "coin", "w.burst", ""
+	],
+	"walls": [
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	],
+	"foes": [
+		{"level":2,"hp":90,"after":0,"sight":"circle","target":true,"weapon":"flame","spawn":2},
+		{"level":1,"hp":18,"after":0,"sight":"line","respawn":true},
+		{"level":1,"hp":18,"after":0,"sight":"circle","respawn":true},
+		{"level":2,"hp":25,"after":0,"sight":"line","respawn":true}
+	],
+	"rules": {"win":"targets","timeLimitSec":180,"shop":["w.c4","w.rail","t.spiked"]},
+	"meta": {"format":1,"game":"tanks","note":"Boulders: shells cannot touch rock, the drill axe can. Destroy the commander in the stone ring — its one brick gate, or drill your own. The others keep coming back.","author":"generated 2026-12-14, edit freely"}
+}

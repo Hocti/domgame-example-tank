@@ -56,6 +56,7 @@ export class TouchLayoutPanel extends AnimPanel {
 			aim: t('Aim stick'),
 			fire: t('Fire'),
 			special: t('Special weapon'),
+			bomb: t('Bomb'),
 			dash: t('Dash'),
 		};
 		return labels[part];

@@ -1,9 +1,11 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { BossMove, HERO_ARMS } from '../src/game/boss';
+import { BossMove, HERO_ARMS, inside } from '../src/game/boss';
+import { cellCenter } from '../src/game/world';
 import { BOSS_HALF, TUNE } from '../src/game/constants';
-import { Item } from '../src/game/items';
-import { STAGES } from '../src/game/maps';
+import { ITEMS, Item } from '../src/game/items';
+import { campaignStages, stageKind } from '../src/game/stages';
+import { SOLO_CONTROLLER } from '../src/game/types';
 import { campaignConfig } from '../src/game/matchSetup';
 import { hurtTank } from '../src/game/rules';
 import { dirDelta } from '../src/game/tables';
@@ -40,27 +42,34 @@ function press(game: TanksGame, input: Partial<TankInput>): void {
 
 describe('F1: the player as a boss', () => {
 	it('is the player seat of any stage, against the stage as it is; the stage of three bosses has them too', () => {
-		const first = campaignConfig(0, { money: 50 }, 'normal', true);
+		const first = campaignConfig(0, [SOLO_CONTROLLER], [{ money: 50 }], 'normal', true);
 		expect(first.players[0]).toMatchObject({ cpu: 0, boss: true, hp: TUNE.HERO_HP, armor: TUNE.HERO_ARMOR });
 		expect(first.players[0]!.money).toBeUndefined();
 		expect(first.players.slice(1)).toEqual(campaignConfig(0).players.slice(1));
 
-		const three = STAGES.findIndex((stage) => stage.bosses === 3);
-		const last = new TanksGame({ ...campaignConfig(three, { money: 0 }, 'normal', true), seed: 'f1' });
+		const three = campaignStages().findIndex((stage) => stageKind(stage).bosses === 3);
+		const last = new TanksGame({
+			...campaignConfig(three, [SOLO_CONTROLLER], [{ money: 0 }], 'normal', true),
+			seed: 'f1',
+		});
 		const s = last.fullState;
+		const c = last.fullConst;
 		expect(s.bosses.map((b) => b.tank)).toEqual([0, 1, 2, 3]);
-		expect([s.tanks[0]!.x, s.tanks[0]!.y]).toEqual([1.5, 1.5]);
+		expect([s.tanks[0]!.x, s.tanks[0]!.y]).toEqual(cellCenter(c, inside(c, c.corners[0]!)));
 		for (const k of [1, 2, 3]) expect(s.tanks[k]!.maxHp).toBe(TUNE.BOSS_GROUP_HP);
 	});
 
 	it('starts in its own corner, a cell in; the enemies keep theirs', () => {
-		const game = new TanksGame({ ...campaignConfig(0, { money: 0 }, 'normal', true), seed: 'corner' });
+		const game = new TanksGame({
+			...campaignConfig(0, [SOLO_CONTROLLER], [{ money: 0 }], 'normal', true),
+			seed: 'corner',
+		});
 		const [me, ...foes] = game.fullState.tanks;
 		for (const foe of foes.filter((t) => t.alive))
 			expect(Math.max(Math.abs(foe.x - me!.x), Math.abs(foe.y - me!.y))).toBeGreaterThan(BOSS_HALF + 1);
 	});
 
-	it('turns toward the stick, then drives; flattens the blocks it meets and picks nothing up', () => {
+	it('turns toward the stick, then drives; flattens the blocks it meets and picks up the money it drives over', () => {
 		const rows = [...ARENA];
 		rows[1] = '.......BBB.....';
 		const { game, s, c, me } = asBoss(rows);
@@ -73,8 +82,8 @@ describe('F1: the player as a boss', () => {
 		place(me, 4.5, 5.5, RIGHT);
 		run(game, Math.ceil(6 / TUNE.HERO_SPEED), EAST);
 		expect(me.x).toBeGreaterThan(9.5);
-		expect(s.item[coin]).toBe(Item.coin);
-		expect(me.money).toBe(0);
+		expect(s.item[coin]).toBe(Item.none);
+		expect(me.money).toBe(ITEMS[Item.coin]!.money);
 		place(me, 8.5, 3.5, UP);
 		run(game, 10, { my: -4 });
 		expect(s.tile[1 * c.w + 8]).toBe(Tile.floor);
@@ -148,7 +157,7 @@ describe('F1: the player as a boss', () => {
 	});
 
 	it('has HERO_HP and HERO_ARMOR; the armour takes hits first and grows back', () => {
-		const seat = campaignConfig(0, { money: 0 }, 'normal', true).players[0]!;
+		const seat = campaignConfig(0, [SOLO_CONTROLLER], [{ money: 0 }], 'normal', true).players[0]!;
 		const game = startGame(ARENA, [seat, { ...cpu(1), sandbag: true }]);
 		const s = game.fullState;
 		const me = s.tanks[0]!;

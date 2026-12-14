@@ -3,12 +3,12 @@ import { SettingsStore } from 'settings_store';
 import type { mappingGroup } from 'controlwrap';
 import type { Lang } from 'i18n';
 import { storageKey } from '../identity';
-import type { Difficulty } from '../game/types';
+import type { Difficulty, Ups } from '../game/types';
 
 /** Keyboard seats the game ships a key cluster for (`input.ts`). */
 export const MAX_KEYBOARD_PLAYERS = 4;
 /** The on-screen sticks and buttons a player can move and resize (Settings › Controls › Touch layout). */
-export const TOUCH_PARTS = ['move', 'aim', 'fire', 'special', 'dash'] as const;
+export const TOUCH_PARTS = ['move', 'aim', 'fire', 'special', 'dash', 'bomb'] as const;
 export type TouchPart = (typeof TOUCH_PARTS)[number];
 /** Where one on-screen control sits: its centre in percent of the screen, and its size in percent. */
 export type TouchSpot = { x: number; y: number; size: number };
@@ -19,13 +19,28 @@ export const DEFAULT_TOUCH_LAYOUT: Record<TouchPart, TouchSpot> = {
 	fire: { x: 70, y: 84, size: 100 },
 	dash: { x: 70, y: 61, size: 100 },
 	special: { x: 70, y: 41, size: 100 },
+	bomb: { x: 86, y: 32, size: 100 },
 };
 
 /**
  * A `Kit` as it is kept: weapons and tyres by their keys (`WeaponKey`, `TireKey`), because their
- * numbers move whenever gear is added or taken out. '' for an empty special slot.
+ * numbers move whenever gear is added or taken out. '' for an empty special or bomb slot. `bomb`
+ * and `melee` (the blow weapons owned) are absent in a save from before they were carried.
  */
-export type SavedKit = { weapon: string; special: string; rounds: number; tire: string };
+export type SavedKit = {
+	weapon: string;
+	special: string;
+	rounds: number;
+	tire: string;
+	bomb?: string;
+	melee?: string[];
+};
+
+/**
+ * What one player starts a campaign stage with (`store/campaign.ts`). `shopped`: the permanent
+ * upgrades already bought in the shop since the last clear — one of each per visit.
+ */
+export type SavedSeat = { money: number; kit: SavedKit; hp: number; ups: Ups; shopped?: (keyof Ups)[] };
 
 /** One controller's mapping as the player left it, keyed by `input.ts`'s `mappingKey`. */
 export type SavedMapping = { key: string; mapping: mappingGroup };
@@ -35,12 +50,12 @@ export type GameSettings = {
 	/** '' = never chosen; resolved from the system locale at init. */
 	language: Lang | '';
 	audio: { se: number };
-	/** How many campaign stages have been beaten; stage `cleared` is the next one to play. */
 	/**
-	 * `carry[i]` is the most coins stage `i` was cleared with: what stage `i + 1` starts with.
-	 * `kits[i]` is the gear it was last cleared with, by name (`SavedKit`): what stage `i + 1` starts with on.
+	 * `cleared`: how many campaign stages have been beaten; stage `cleared` is the next one to play.
+	 * `runs[i]`: what each player starts stage `i` with — the last clear of the stage before, and
+	 * what the shop after it sold. `coop`: the stages are played by several players at this machine.
 	 */
-	campaign: { cleared: number; carry: number[]; kits: (SavedKit | null)[] };
+	campaign: { cleared: number; runs: (SavedSeat[] | null)[]; coop: boolean };
 	/** How a campaign stage or a drawn level plays: the enemies' strength and how well the CPUs play. */
 	difficulty: Difficulty;
 	/** `cpus` CPU tanks of level `cpuLevel` fill the corners the players who joined leave free. */
@@ -76,6 +91,8 @@ export type GameSettings = {
 	};
 	/** Camera zoom, percent of the default cell size. */
 	view: { zoom: number };
+	/** This machine's players' own names, by the order they join: `[0]` is P1's. '' or absent = "P1". */
+	playerNames: string[];
 	online: {
 		/** '' = never chosen: a name is made up for the session. */
 		name: string;
@@ -90,7 +107,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
 	version: 1,
 	language: '',
 	audio: { se: 75 },
-	campaign: { cleared: 0, carry: [], kits: [] },
+	campaign: { cleared: 0, runs: [], coop: false },
 	difficulty: 'normal',
 	versus: {
 		mapId: 'river',
@@ -105,6 +122,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
 	controls: { keyboardPlayers: 2, mappings: [], autoAim: false, autoEquip: true },
 	touch: { mode: 'auto', size: 100, opacity: 70, layout: DEFAULT_TOUCH_LAYOUT },
 	view: { zoom: 100 },
+	playerNames: [],
 	online: { name: '', clientKey: '', server: '' },
 };
 

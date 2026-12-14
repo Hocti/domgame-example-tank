@@ -76,7 +76,7 @@ describe('pickups and the shop', () => {
 		const game = startGame(['1T..', '....', '3..4'], [human(0), human(1)]);
 		game.fullState.item[1] = Item.gem;
 		const t = game.fullState.tanks[0]!;
-		arm(t, Weapon.axe);
+		t.weapons |= 1 << Weapon.axe;
 		place(t, 0.5, 0.5);
 		run(game, 1, { aim: RIGHT, fire: true });
 		expect(game.fullState.item[1]).toBe(Item.gem);

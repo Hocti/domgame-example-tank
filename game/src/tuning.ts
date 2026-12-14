@@ -1,5 +1,5 @@
 // The balance files on this machine: read once before the game starts, and again on F5 so the
-// owner can edit a CSV and feel the change without restarting. What the files mean and how they
+// owner can edit a CSV — or a stage file of `assets/stages/` — and feel the change without restarting. What the files mean and how they
 // are checked is `game/tuning.ts`.
 //
 // A networked match must not change its numbers half-way, so F5 does nothing while this machine
@@ -7,6 +7,8 @@
 import { assetUrl } from 'platform_env';
 import { applyTuning, TUNING_FILES, TuningError, type TuningText } from './game/tuning';
 import { lobby } from './net/online';
+import { applyStages } from './game/stages';
+import { readStages } from './stages';
 
 async function readFiles(): Promise<TuningText> {
 	const texts = await Promise.all(
@@ -34,10 +36,17 @@ export function listenForTuningReload(): void {
 			note('Balance files are not reloaded while online: every machine must play the same numbers.', false);
 			return;
 		}
-		readFiles()
-			.then(applyTuning)
+		Promise.all([readFiles(), readStages()])
+			.then(([tuning, stages]) => {
+				applyTuning(tuning);
+				applyStages(stages);
+			})
 			.then(
-				() => note('Balance files reloaded. Tank HP and block HP change from the next match.', true),
+				() =>
+					note(
+						'Balance and stage files reloaded. Tank HP, block HP and stages change from the next match.',
+						true
+					),
 				(err: unknown) => note(`Balance files not reloaded — ${(err as Error).message}`, false)
 			);
 	});

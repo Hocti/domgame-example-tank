@@ -1,9 +1,10 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { BossMove, bossHome, lasersFired, windupOf } from '../src/game/boss';
+import { cellCenter } from '../src/game/world';
+import { BossMove, bossHome, inside, lasersFired, windupOf } from '../src/game/boss';
 import { BOSS_HALF, BOSS_HIT_R, TUNE } from '../src/game/constants';
 import { ITEMS, Item, WEAPONS, Weapon } from '../src/game/items';
-import { STAGES } from '../src/game/maps';
+import { campaignStages, stageKind } from '../src/game/stages';
 import { campaignConfig } from '../src/game/matchSetup';
 import { hurtTank } from '../src/game/rules';
 import { DIRS, dirDelta } from '../src/game/tables';
@@ -16,7 +17,7 @@ const boss: PlayerSetup = { controllerIndex: -1, cpu: 3, team: 1, color: 1, hp: 
 /** 15 × 11, open: the boss stands on (7.5, 5.5). */
 const ARENA = ['1.............2', ...Array.from({ length: 9 }, () => '.'.repeat(15)), '3.............4'];
 const MID = [7.5, 5.5] as const;
-const ONE_BOSS = STAGES.findIndex((stage) => stage.bosses === 1);
+const ONE_BOSS = campaignStages().findIndex((stage) => stageKind(stage).bosses === 1);
 
 function fight(rows = ARENA) {
 	const game = startGame(rows, [human(0), boss]);
@@ -40,21 +41,18 @@ function play(game: TanksGame, move: number, frames: number): Ev[] {
 }
 
 describe('the stage of three bosses', () => {
-	const last = STAGES.findIndex((stage) => stage.bosses === 3);
+	const last = campaignStages().findIndex((stage) => stageKind(stage).bosses === 3);
 
-	it('is three bosses of BOSS_GROUP_HP on a 25 × 25 arena, one in each corner the player does not start in', () => {
+	it('is three bosses of BOSS_GROUP_HP on a 25 × 25 arena, one on each enemy start of the file', () => {
 		const game = new TanksGame({ ...campaignConfig(last), seed: 'three' });
 		const { fullState: s, fullConst: c } = game;
 		expect([c.w, c.h]).toEqual([25, 25]);
 		expect(s.bosses.map((b) => b.tank)).toEqual([1, 2, 3]);
 		const me = s.tanks[0]!;
-		expect([me.x, me.y]).toEqual([0.5, 0.5]);
+		expect([me.x, me.y]).toEqual(cellCenter(c, c.corners[0]!));
 		const spots = s.bosses.map((b) => [s.tanks[b.tank]!.x, s.tanks[b.tank]!.y]);
-		expect(spots.sort()).toEqual([
-			[1.5, 23.5],
-			[23.5, 1.5],
-			[23.5, 23.5],
-		]);
+		expect(c.foeSpawns).toHaveLength(3);
+		expect(spots).toEqual(c.foeSpawns.map((cell) => cellCenter(c, inside(c, cell))));
 		for (const b of s.bosses) expect(s.tanks[b.tank]!.maxHp).toBe(TUNE.BOSS_GROUP_HP);
 	});
 
@@ -95,7 +93,7 @@ describe('the boss stage', () => {
 			dirDelta(it.body, Math.round((Math.atan2(me.y - it.y, me.x - it.x) / (Math.PI * 2)) * DIRS))
 		);
 		expect(toMe).toBeLessThanOrEqual(DIRS / 16);
-		expect(c.config.timeLimitSec).toBe(TUNE.BOSS_TIME_LIMIT);
+		expect(c.config.timeLimitSec).toBe(0);
 	});
 
 	it('has no boss anywhere else', () => {

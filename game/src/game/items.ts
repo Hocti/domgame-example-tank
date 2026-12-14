@@ -4,7 +4,7 @@
 // never into a copy of your own.
 //
 // Weapons are sidegrades of each other, except the cannon every tank starts with, which is the
-// weakest. The very strong ones are **special weapons** (`WeaponDef.special`): one sits in a
+// weakest. The very strong ones are **special weapons** (`slot` special): one sits in a
 // tank's special slot, has its own trigger, costs no energy, and is gone when its rounds are spent.
 import { t2 } from '../i18n';
 
@@ -25,17 +25,25 @@ export const Weapon = {
 	axe: 13,
 	hammer: 14,
 	drillAxe: 15,
-	claw: 16,
-	nuke: 17,
-	aurora: 18,
-	laserSword: 19,
-	money: 20,
+	nuke: 16,
+	aurora: 17,
+	laserSword: 18,
+	money: 19,
 } as const;
 
 export type WeaponKey = keyof typeof Weapon;
 
 export type WeaponKind =
-	'shell' | 'beam' | 'flame' | 'rail' | 'melee' | 'drill' | 'claw' | 'bomb' | 'c4' | 'mortar' | 'aurora' | 'money';
+	'shell' | 'beam' | 'flame' | 'rail' | 'melee' | 'drill' | 'bomb' | 'c4' | 'mortar' | 'aurora' | 'money';
+
+/**
+ * Where a weapon goes (`weapons.csv`'s `slot`). `attack`: among the weapons in hand, fired with
+ * fire for energy. `special`: the special slot — its own trigger, rounds instead of energy.
+ * `melee`: a blow weapon, never held, swung by itself up close (`weapons.ts`'s `toolFor`).
+ * `bomb`: the bomb slot — its own button, one at a time (a new one replaces it), paid in energy.
+ */
+export type WeaponSlot = 'attack' | 'special' | 'melee' | 'bomb';
+export const WEAPON_SLOTS: readonly WeaponSlot[] = ['attack', 'special', 'melee', 'bomb'];
 
 /** What a weapon is. How it performs is `WeaponStats`. */
 type WeaponLook = {
@@ -46,8 +54,7 @@ type WeaponLook = {
 
 /** One row of `weapons.csv` — the file's header comment says what each column means. */
 export type WeaponStats = {
-	/** Goes in the special slot rather than among the weapons; a shell, a rail or an aurora. */
-	special: boolean;
+	slot: WeaponSlot;
 	/** The rounds a special weapon comes with; the slot is empty again once they are spent. */
 	ammo: number;
 	/** Energy per shot, or per frame for the held weapons (beam, flame, drill). */
@@ -151,18 +158,20 @@ const WEAPON_LOOKS: Record<WeaponKey, WeaponLook> = {
 	},
 	mortar: {
 		name: t2('Mortar'),
-		help: t2('Lobs a shell over anything. It lands a fixed distance away, never closer.'),
+		help: t2(
+			'Bomb button: lobs a shell over anything. It lands a fixed distance away, never closer. Costs energy.'
+		),
 		kind: 'mortar',
 	},
 	c4: {
 		name: t2('C4'),
-		help: t2('Fire once to plant the charge, fire again to set it off — wherever you are by then.'),
+		help: t2('Bomb button once to plant the charge, again to set it off — wherever you are by then. Costs energy.'),
 		kind: 'c4',
 	},
 	bomb: {
 		name: t2('Bomb'),
 		help: t2(
-			'Drop it and get clear: it blows up everything around it. Up to four at once. A shot that hits it sets it off.'
+			'Bomb button: drop it and get clear — it blows up everything around it. Up to four at once; a shot sets it off. Costs energy.'
 		),
 		kind: 'bomb',
 	},
@@ -183,11 +192,6 @@ const WEAPON_LOOKS: Record<WeaponKey, WeaponLook> = {
 		help: t2('Drills by itself while you fire at a block or an enemy right in front: rock included.'),
 		kind: 'drill',
 	},
-	claw: {
-		name: t2('Claw'),
-		help: t2('Picks up a rock — fire again to throw it — or takes the item one cell ahead, even across water.'),
-		kind: 'claw',
-	},
 	nuke: {
 		name: t2('Nuke shell'),
 		help: t2(
@@ -198,7 +202,7 @@ const WEAPON_LOOKS: Record<WeaponKey, WeaponLook> = {
 	aurora: {
 		name: t2('Super aurora cannon'),
 		help: t2(
-			'Special weapon, 100 rounds, gone in seconds. Hold to pour out a pillar of light across the whole arena, through every block.'
+			'Special weapon, 100 rounds, gone in seconds. Hold to gather light, then a pillar pours out and burns through one block after another; it grows thicker once half is spent.'
 		),
 		kind: 'aurora',
 	},
@@ -223,7 +227,7 @@ export const WEAPON_KEYS = Object.keys(Weapon) as WeaponKey[];
 /** Placeholder numbers until `tuning.ts` has read `weapons.csv`. */
 function unset(): WeaponStats {
 	return {
-		special: false,
+		slot: 'attack',
 		ammo: 0,
 		cost: 0,
 		cooldown: 0,
@@ -256,21 +260,25 @@ export const WEAPONS: readonly WeaponDef[] = WEAPON_KEYS.map((k) => ({
 export const WEAPON_COUNT = WEAPONS.length;
 
 export function isSpecial(w: number): boolean {
-	return WEAPONS[w]!.special;
+	return WEAPONS[w]!.slot === 'special';
 }
 
 /**
- * A blow weapon — the axe, the hammer, the drill axe, the laser sword. Never held: the tank
- * swings the best one it owns by itself, up against a block or an enemy (`weapons.ts`'s `toolFor`).
+ * A blow weapon (`melee` slot) — the axe, the hammer, the drill axe, the laser sword. Never held:
+ * the tank swings the best one it owns by itself, up against a block or an enemy (`weapons.ts`'s `toolFor`).
  */
 export function isTool(w: number): boolean {
-	const kind = WEAPONS[w]!.kind;
-	return kind === 'melee' || kind === 'drill';
+	return WEAPONS[w]!.slot === 'melee';
 }
 
-/** A weapon the player can hold, cycle to and tap: anything but a tool or a special weapon. */
+/** A weapon of the bomb slot — the bomb, C4, the mortar: its own button, one at a time. */
+export function isBomb(w: number): boolean {
+	return WEAPONS[w]!.slot === 'bomb';
+}
+
+/** A weapon the player can hold, cycle to and tap: the `attack` slot. */
 export function isHeld(w: number): boolean {
-	return !isTool(w) && !isSpecial(w);
+	return WEAPONS[w]!.slot === 'attack';
 }
 
 /** What the special slot holds at the start of every life. */
@@ -278,6 +286,8 @@ export const STARTING_SPECIAL = Weapon.rockets;
 
 /** The picture of an empty special slot, on the HUD and on the touch button. */
 export const NO_SPECIAL = 'ui-noSpecial';
+/** The picture of an empty bomb slot. */
+export const NO_BOMB = 'ui-noBomb';
 
 /** Weapons that only come from a shop, a turret or the middle of a mud pit. */
 export const PREMIUM_WEAPONS: readonly number[] = [
@@ -290,12 +300,6 @@ export const PREMIUM_WEAPONS: readonly number[] = [
 
 /** Weapons only a shop sells: never lying anywhere, never in a wreck, and never picked up (`pickups.ts`'s `takes`). */
 export const SHOP_ONLY: readonly number[] = [Weapon.money];
-
-/**
- * Weapons out of the game for now (owner, 2026-12-13: the claw is no longer a weapon): never
- * generated, sold, painted or listed, and dropped from a drawn level that names one.
- */
-export const HIDDEN_WEAPONS: readonly number[] = [Weapon.claw];
 
 /** The three tools that, owned together, become the laser sword. */
 export const SWORD_PARTS: readonly number[] = [Weapon.axe, Weapon.hammer, Weapon.drillAxe];
@@ -468,9 +472,9 @@ const BASIC_LOOKS: readonly ItemLook[] = [
 	{ name: t2('Gem'), help: t2('40 coins.') },
 	{ name: t2('Repair kit'), help: t2('Restores HP.') },
 	{ name: t2('Battery'), help: t2('Refills energy.') },
-	{ name: t2('Generator'), help: t2('Energy recovers faster, permanently.') },
-	{ name: t2('Energy tank'), help: t2('More maximum energy, permanently.') },
-	{ name: t2('Reinforced hull'), help: t2('More maximum HP, permanently.') },
+	{ name: t2('Generator'), help: t2('Energy recovers faster for the rest of the stage.') },
+	{ name: t2('Energy tank'), help: t2('More maximum energy for the rest of the stage.') },
+	{ name: t2('Reinforced hull'), help: t2('More maximum HP for the rest of the stage.') },
 	{
 		name: t2('Cannon upgrade'),
 		help: t2(
@@ -481,7 +485,7 @@ const BASIC_LOOKS: readonly ItemLook[] = [
 	{ name: t2('Turbo'), help: t2('Half as fast again for 10 seconds.') },
 	{ name: t2('Barrier'), help: t2('Nothing can hurt you for 6 seconds.') },
 	{ name: t2('Attack upgrade'), help: t2('Every hit you land does more damage, permanently.') },
-	{ name: t2('Armour plating'), help: t2('More maximum armour, permanently.') },
+	{ name: t2('Armour plating'), help: t2('More maximum armour for the rest of the stage.') },
 	{
 		name: t2('Crown'),
 		help: t2('Falls where the leader of a score match is destroyed. Picking it up is worth points.'),
@@ -528,12 +532,12 @@ const ITEM_KEYS: readonly string[] = [
 export const MADE_ITEMS: readonly number[] = [Item.crown];
 
 /** What kind of lasting gear an item is — the colour of its frame on the field. '' for coins, repairs and timed boosts. */
-export type GearKind = 'weapon' | 'special' | 'tire' | 'upgrade' | '';
+export type GearKind = 'weapon' | 'special' | 'bomb' | 'tire' | 'upgrade' | '';
 const UPGRADES: readonly number[] = [Item.regenUp, Item.mpUp, Item.hpUp, Item.cannonUp, Item.atkUp, Item.armorUp];
 export function gearKind(item: number): GearKind {
 	const def = ITEMS[item];
 	if (!def) return '';
-	if (def.weapon !== undefined) return isSpecial(def.weapon) ? 'special' : 'weapon';
+	if (def.weapon !== undefined) return isSpecial(def.weapon) ? 'special' : isBomb(def.weapon) ? 'bomb' : 'weapon';
 	if (def.tire !== undefined) return 'tire';
 	return UPGRADES.includes(item) ? 'upgrade' : '';
 }
@@ -542,11 +546,7 @@ export function itemKey(item: number): string {
 	return item > Item.none ? (ITEM_KEYS[item] ?? '') : '';
 }
 
-/** Items of the weapons out of the game for now (`HIDDEN_WEAPONS`): never painted, never read from a level. */
-export const HIDDEN_ITEMS: readonly number[] = HIDDEN_WEAPONS.map(weaponItem);
-
-/** `Item.none` for a key this build does not know, or for one out of the game for now. */
+/** `Item.none` for a key this build does not know. */
 export function itemOfKey(key: string): number {
-	const item = Math.max(Item.none, ITEM_KEYS.indexOf(key));
-	return HIDDEN_ITEMS.includes(item) ? Item.none : item;
+	return Math.max(Item.none, ITEM_KEYS.indexOf(key));
 }

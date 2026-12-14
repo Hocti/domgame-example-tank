@@ -6,7 +6,8 @@ import { createHud } from './components/Hud';
 import { controlHints } from './components/ControlHintBar';
 import type { TanksMatchSession } from './game/matchGame';
 import type { MatchConfig } from './game/types';
-import type { VersusSetup } from './screens/JoinScreen';
+import type { CoopSetup, VersusSetup } from './screens/JoinScreen';
+import type { ShopVisit } from './screens/ShopScreen';
 
 /** Where a match was set up — and so where "back" leads once it is over. */
 export type MatchOrigin =
@@ -86,11 +87,29 @@ export const nav = {
 		controlHints.hide();
 		setMain('app-join', { setup }, true);
 	},
+	/** A campaign stage played together: every controller presses fire to join, as for versus. */
+	toCoopJoin(coop: CoopSetup): void {
+		uiMode(UIInputMode.multi);
+		controlHints.hide();
+		setMain('app-join', { coop }, true);
+	},
+	/** The shop between two campaign stages. */
+	toShop(visit: ShopVisit): void {
+		uiMode(UIInputMode.single);
+		controlHints.show();
+		setMain('app-shop', { visit }, true);
+	},
 	/** The rooms other players have opened, and the way to open one. */
 	toOnline(): void {
 		uiMode(UIInputMode.single);
 		controlHints.show();
 		setMain('app-online', {}, true);
+	},
+	/** The online room says who plays: every machine seats its own people, as on the couch. */
+	toRoomJoin(): void {
+		uiMode(UIInputMode.multi);
+		controlHints.hide();
+		setMain('app-join', {}, true);
 	},
 	/** The room this machine is in. */
 	toRoom(): void {
@@ -134,6 +153,9 @@ export const nav = {
 	},
 	openControls(): void {
 		showPanel('app-controls');
+	},
+	openPlayerNames(): void {
+		showPanel('app-player-names');
 	},
 	/** `controllerIndex` picks whose keys the controls chart names. */
 	openHowTo(controllerIndex: number = ControlWrap.getInstance().mainControllerIndex): void {

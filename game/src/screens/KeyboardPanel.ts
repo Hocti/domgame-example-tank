@@ -8,7 +8,7 @@
 import { ControlWrap, ControllerId, NO, type Input } from 'controlwrap';
 import { register, html, UIMaster } from 'domgameui';
 import { AnimPanel } from './transitions';
-import { AIM_BUTTONS, forgetMapping, setKeyboardPlayers } from '../input';
+import { AIM_BUTTONS, BACK_BUTTONS, forgetMapping, setKeyboardPlayers } from '../input';
 import { settings, MAX_KEYBOARD_PLAYERS } from '../store/settings';
 import { actionLabel, shortActionLabel } from './actionLabels';
 import { renderKeyboardMap, type KeyUsage } from './keyboardMap';
@@ -108,7 +108,8 @@ export class KeyboardPanel extends AnimPanel {
 	/** The rows of the grid: the play buttons, then keyboard 1's aim keys — the one seat that has them. */
 	private actions(seats: number[]): string[] {
 		const keys = ControlWrap.getInstance().getMappableKeys(seats[0]!);
-		return [...keys.buttons, ...keys.optional.filter((b) => (AIM_BUTTONS as readonly string[]).includes(b))];
+		const extra: readonly string[] = [...BACK_BUTTONS, ...AIM_BUTTONS];
+		return [...keys.buttons, ...keys.optional.filter((b) => extra.includes(b))];
 	}
 
 	//render=======================================================

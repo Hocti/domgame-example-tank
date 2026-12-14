@@ -1,24 +1,60 @@
-// Versus, step two: who plays. Nobody is P1 in advance — every controller on the machine (K1–K4,
-// G1–G4, the touch screen) is offered, and the first to press fire is P1, the next P2. Fire
-// again says "ready", cancel takes a step back, and the match starts a moment after everyone
-// who joined is ready. CPUs fill the corners that are left.
+// Who plays — on the couch (versus, step two) and in an online room alike. Nobody is P1 in
+// advance: every controller on the machine (K1–K4, G1–G4, the touch screen) is offered, and the
+// first to press fire is P1, the next P2. Fire again says "ready", cancel takes a step back, and
+// the match starts a moment after everyone who joined is ready. CPUs fill the corners that are left.
+//
+// Online, every machine seats its own people the same way, as many as it has controllers, and
+// the room's P1 is whoever pressed first on any machine (`net/online.ts`, `roomSeats`). The host
+// starts the countdown once every machine has seated somebody and everyone seated is ready.
+//
+// A phone or tablet has one player: its only controller is the solo seat (touch and every pad
+// together), offered on the same screen.
 //
 // It holds no `domgameui` controls: each controller acts for itself, on its own buttons, so the
 // screen is read per controller (`UIInputMode.multi`) rather than through a cursor. A mouse or a
-// finger presses a controller's chip to press fire for it.
-import { register, html, renderKeyText, glyphCtxForPlayer } from 'domgameui';
+// finger presses a controller's chip to join, a seat to say ready, and its × to leave.
+import { AlertPanel, register, html, renderKeyText, glyphCtxForPlayer } from 'domgameui';
 import { ControlWrap, ControllerId, GamepadMaster, NO, PAUSE, type Input, type InputGroup } from 'controlwrap';
+import { isMobileDevice } from 'platform_env';
 import { sfx } from '../audio/sfx';
 import { hiddenNow } from '../clock';
 import { t } from '../i18n';
 import { icon } from '../icons';
 import { nav } from '../app';
 import type { LevelDef } from '../game/levels';
-import { MAX_TANKS, scoreRules, versusConfig, versusProblem, versusSeats, type VersusRules } from '../game/matchSetup';
+import {
+	MAX_TANKS,
+	campaignConfig,
+	scoreRules,
+	versusConfig,
+	versusProblem,
+	versusSeats,
+	type VersusRules,
+} from '../game/matchSetup';
+import { stageStarts } from '../store/campaign';
+import { settings } from '../store/settings';
 import { seatCss } from '../game/palette';
+import { SOLO_CONTROLLER } from '../game/types';
 import { touchControlsOn } from '../components/TouchControls';
+import {
+	announceStart,
+	closeJoin,
+	countdownRunning,
+	cpusThatFit,
+	joinProblem,
+	lobby,
+	readPhase,
+	readSetup,
+	roomSeats,
+	seatsLeftHere,
+	setCountdown,
+	syncOrder,
+	takeStart,
+	writeMySeats,
+	type RoomSetup,
+} from '../net/online';
 import { JoinRoster } from './joinRoster';
-import { CPU_NAMES, seatName } from './labels';
+import { CPU_NAMES, localName, ownName, seatName } from './labels';
 import { AnimScreen } from './transitions';
 import '../components';
 
@@ -32,8 +68,17 @@ export type VersusSetup = VersusRules & {
 	cpuLevel: number;
 };
 
+/** A campaign stage played by several players at this machine (`settings.campaign.coop`). */
+export type CoopSetup = { stage: number; asBoss: boolean };
+
 /** Seconds between "everyone is ready" and the match, so a late player can still press fire. **tuning** */
 const START_SECONDS = 3;
+
+/** What one of the four corners shows. `controllerIndex` is −1 for a player on another machine. */
+type Slot =
+	| { kind: 'empty' }
+	| { kind: 'cpu'; level: number }
+	| { kind: 'player'; controllerIndex: number; name: string; ready: boolean };
 
 /** Whether `button` went down this frame on this controller. */
 function struck(ip: Input, button: string): boolean {
@@ -41,16 +86,26 @@ function struck(ip: Input, button: string): boolean {
 	return !!b && ((b.press && b.just) || b.tap);
 }
 
+/** Played with the fingers: there are no buttons to name, so the seat says to tap. */
+function tapped(controllerIndex: number): boolean {
+	return controllerIndex === SOLO_CONTROLLER || ControllerId.isVirtual(controllerIndex);
+}
+
 export class JoinScreen extends AnimScreen {
 	static readonly tag = 'app-join';
 	static suspendOnExit = false;
 
-	setup!: VersusSetup;
+	/** The couch's rules. Unset online: the room's data holds them. */
+	setup?: VersusSetup;
+	/** Set instead of `setup` for a campaign stage played together: no CPUs, and the stage after. */
+	coop?: CoopSetup;
 	private roster = new JoinRoster(MAX_TANKS);
 	/** When the match starts, in `performance.now()` time; 0 while somebody is not ready. */
 	private startAt = 0;
 	private shownSecond = -1;
+	private announced = false;
 	private left = false;
+	private offs: (() => void)[] = [];
 	private onPads = () => {
 		for (const index of [...this.roster.joined]) if (!this.controllers().includes(index)) this.roster.drop(index);
 		this.changed();
@@ -61,12 +116,29 @@ export class JoinScreen extends AnimScreen {
 		pads.addListener('add', this.onPads);
 		pads.addListener('remove', this.onPads);
 		super.connectedCallback();
+		if (!this.online()) return;
+		const l = lobby();
+		if (!l?.room) {
+			nav.toOnline();
+			return;
+		}
+		const changed = (): void => this.roomChanged();
+		this.offs.push(
+			l.on('memberJoin', changed),
+			l.on('memberLeave', changed),
+			l.on('memberDataChanged', changed),
+			l.on('roomDataChanged', changed),
+			l.on('roomClosed', ({ reason }) => this.closed(reason === 'kicked'))
+		);
+		writeMySeats([]);
+		this.roomChanged();
 	}
 
 	disconnectedCallback(): void {
 		const pads = GamepadMaster.getInstance();
 		pads.removeListener('add', this.onPads);
 		pads.removeListener('remove', this.onPads);
+		for (const off of this.offs.splice(0)) off();
 		super.disconnectedCallback();
 	}
 
@@ -78,18 +150,33 @@ export class JoinScreen extends AnimScreen {
 		return true;
 	}
 
-	/** Every controller that could join, in the order they are listed: keyboards, gamepads, the touch screen. */
+	private online(): boolean {
+		return !this.setup && !this.coop;
+	}
+
+	private roomSetup(): RoomSetup | null {
+		const room = lobby()?.room;
+		return room ? readSetup(room) : null;
+	}
+
+	/** Every controller that could join, in the order they are listed: keyboards, gamepads, the touch screen. A phone has the solo seat alone. */
 	private controllers(): number[] {
+		if (isMobileDevice()) return [SOLO_CONTROLLER];
 		const all = ControlWrap.getInstance()
 			.getIndexs()
 			.filter((i) => ControllerId.isKeyboard(i) || ControllerId.isGamepad(i));
 		return touchControlsOn() ? [...all, ControllerId.VIRTUAL] : all;
 	}
 
+	/** The seat a controller's press is for: its own, or on a phone the solo seat every controller drives. */
+	private seatOf(index: number): number {
+		return isMobileDevice() ? SOLO_CONTROLLER : index;
+	}
+
 	captureAllInput(ips: InputGroup): boolean {
 		if (PAUSE(ips.system)) this.back();
 		for (const [key, ip] of Object.entries(ips.player)) {
-			const index = Number(key);
+			const index = this.seatOf(Number(key));
 			if (struck(ip, 'fire')) this.press(index);
 			else if (struck(ip, 'swap')) this.cancel(index);
 		}
@@ -104,11 +191,15 @@ export class JoinScreen extends AnimScreen {
 	}
 
 	private press(index: number): void {
-		sfx(this.roster.press(index) ? 'click' : 'deny');
+		if (this.left || !this.controllers().includes(index)) return;
+		// Online the room decides how many more fit here; the roster only knows this machine.
+		const full = this.online() && !this.roster.joined.includes(index) && seatsLeftHere() <= 0;
+		sfx(!full && this.roster.press(index) ? 'click' : 'deny');
 		this.changed();
 	}
 
 	private cancel(index: number): void {
+		if (this.left) return;
 		if (this.roster.cancel(index) === 'back') this.back();
 		else sfx('back');
 		this.changed();
@@ -116,37 +207,139 @@ export class JoinScreen extends AnimScreen {
 
 	private back = (): void => {
 		if (this.left) return;
-		this.left = true;
-		sfx('back');
-		nav.toVersus();
+		if (!this.online()) {
+			this.left = true;
+			sfx('back');
+			if (this.coop) nav.toCampaign();
+			else nav.toVersus();
+			return;
+		}
+		const l = lobby();
+		if (l?.room?.hostId === l?.self?.id) {
+			// The host takes everybody back to the room's settings.
+			this.left = true;
+			sfx('back');
+			void closeJoin()
+				.catch(() => {})
+				.then(() => nav.toRoom());
+			return;
+		}
+		AlertPanel.confirm(html`${t('Leave the room?')}`).then(
+			(ok) => {
+				if (!ok || this.left) return;
+				this.left = true;
+				sfx('back');
+				void lobby()
+					?.leaveRoom()
+					.catch(() => {})
+					.then(() => nav.toOnline());
+			},
+			() => {}
+		);
 	};
 
-	private seats() {
-		return versusSeats(this.roster.joined, this.setup.cpus, this.setup.cpuLevel);
+	private closed(kicked: boolean): void {
+		if (this.left) return;
+		this.left = true;
+		void AlertPanel.alert(html`${kicked ? t('You were removed from the room.') : t('The host closed the room.')}`)
+			.catch(() => {})
+			.then(() => nav.toOnline());
 	}
 
-	/** Why the match cannot start although everyone is ready, or ''. Untranslated. */
+	/** Online: someone joined, left, sat down or got ready — or the host started, or went back. */
+	private roomChanged(): void {
+		if (this.left) return;
+		const room = lobby()?.room;
+		const setup = this.roomSetup();
+		if (!room || !setup) return;
+		const match = takeStart();
+		if (match) {
+			this.left = true;
+			sfx('go');
+			nav.toGame(match.config, { kind: 'online' }, match.session);
+			return;
+		}
+		if (readPhase(room) !== 'join') {
+			this.left = true;
+			nav.toRoom();
+			return;
+		}
+		syncOrder();
+		setCountdown(!joinProblem(setup));
+		this.timeCountdown(countdownRunning());
+		this.requestUpdate();
+	}
+
+	private seats(): Slot[] {
+		if (this.coop)
+			return this.roster.joined.map((c, k): Slot => {
+				const own = ownName(k);
+				return {
+					kind: 'player',
+					controllerIndex: c,
+					name: own ? `${own} · ${seatName(c)}` : seatName(c),
+					ready: this.roster.isReady(c),
+				};
+			});
+		if (this.setup) {
+			const s = this.setup;
+			return versusSeats(this.roster.joined, s.cpus, s.cpuLevel).map((seat): Slot => {
+				if (seat.kind === 'cpu') return seat;
+				if (seat.kind !== 'pad') return { kind: 'empty' };
+				const c = seat.controllerIndex;
+				const own = ownName(this.roster.joined.indexOf(c));
+				const name = own ? `${own} · ${seatName(c)}` : seatName(c);
+				return { kind: 'player', controllerIndex: c, name, ready: this.roster.isReady(c) };
+			});
+		}
+		const setup = this.roomSetup();
+		const players = roomSeats()
+			.slice(0, MAX_TANKS)
+			.map((s): Slot => ({
+				kind: 'player',
+				controllerIndex: s.local ? s.controllerIndex : -1,
+				name: s.local ? `${s.name} · ${seatName(s.controllerIndex)}` : s.name,
+				ready: s.local ? this.roster.isReady(s.controllerIndex) : s.ready,
+			}));
+		const cpus = setup ? cpusThatFit(setup, players.length) : 0;
+		return [...players, ...Array.from({ length: cpus }, (): Slot => ({ kind: 'cpu', level: setup!.cpuLevel }))];
+	}
+
+	/** Why the match cannot start, or ''. Translated. */
 	private problem(): string {
-		return this.roster.allReady() ? versusProblem(this.seats()) : '';
+		if (this.coop) return '';
+		if (this.setup) {
+			const s = this.setup;
+			const problem = this.roster.allReady()
+				? versusProblem(versusSeats(this.roster.joined, s.cpus, s.cpuLevel))
+				: '';
+			return problem && t(problem);
+		}
+		const setup = this.roomSetup();
+		return setup ? joinProblem(setup) : '';
 	}
 
 	private changed(): void {
-		const go = this.roster.allReady() && !this.problem();
-		this.startAt = go ? this.startAt || performance.now() + START_SECONDS * 1000 : 0;
-		this.shownSecond = -1;
+		if (this.online()) {
+			// The room hears about it, and its answer comes back through `roomChanged`.
+			writeMySeats(this.roster.joined.map((c, k) => ({ c, r: this.roster.isReady(c), n: localName(k) })));
+		} else this.timeCountdown(this.roster.allReady() && !this.problem());
 		this.requestUpdate();
+	}
+
+	private timeCountdown(go: boolean): void {
+		const next = go ? this.startAt || performance.now() + START_SECONDS * 1000 : 0;
+		if (next === this.startAt) return;
+		this.startAt = next;
+		this.shownSecond = -1;
 	}
 
 	private tick(): void {
 		if (!this.startAt || this.left) return;
 		const ms = this.startAt - performance.now();
 		if (ms <= 0) {
-			this.left = true;
-			sfx('go');
-			const s = this.setup;
-			nav.toGame(versusConfig(s.mapId, s.timeLimitSec, this.seats(), s.lives, s.level, scoreRules(s)), {
-				kind: 'versus',
-			});
+			if (this.online()) this.go();
+			else this.startCouch();
 			return;
 		}
 		const second = Math.ceil(ms / 1000);
@@ -156,53 +349,127 @@ export class JoinScreen extends AnimScreen {
 		if (!hiddenNow()) this.requestUpdate();
 	}
 
-	private renderSlot(k: number) {
-		const seat = this.seats()[k];
+	private startCouch(): void {
+		this.left = true;
+		sfx('go');
+		if (this.coop) {
+			this.startCoop(this.coop);
+			return;
+		}
+		const s = this.setup!;
+		const seats = versusSeats(this.roster.joined, s.cpus, s.cpuLevel);
+		const config = versusConfig(s.mapId, s.timeLimitSec, seats, s.lives, s.level, scoreRules(s));
+		// A player who chose a name is called by it; the rest stay "Player n".
+		this.roster.joined.forEach((_, k) => {
+			const own = ownName(k);
+			if (own && config.players[k]) config.players[k]!.name = own;
+		});
+		nav.toGame(config, { kind: 'versus' });
+	}
+
+	/** Together: the stage starts at once, every player on their own controller. */
+	private startCoop({ stage, asBoss }: CoopSetup): void {
+		const seats = [...this.roster.joined];
+		const config = campaignConfig(stage, seats, stageStarts(stage), settings.get().difficulty, asBoss);
+		this.roster.joined.forEach((_, k) => {
+			const own = ownName(k);
+			if (own && config.players[k]) config.players[k]!.name = own;
+		});
+		nav.toGame(config, { kind: 'campaign' });
+	}
+
+	/** Online, the countdown is over: the host says so to the room; everyone else waits to hear it. */
+	private go(): void {
+		const l = lobby();
+		const setup = this.roomSetup();
+		if (this.announced || l?.room?.hostId !== l?.self?.id || !setup || joinProblem(setup)) return;
+		this.announced = true;
+		void announceStart().catch(() => (this.announced = false));
+	}
+
+	private renderSlot(slot: Slot | undefined, k: number) {
 		const color = seatCss(k);
 		const frame = (body: unknown, dim = false) =>
 			html`<div
-				class="flex h-[13rem] w-[15rem] flex-col items-center justify-center gap-2 rounded-xl border-4 bg-black/50 text-center ${dim ? 'opacity-45' : ''}"
+				class="relative flex h-[13rem] w-[15rem] flex-col items-center justify-center gap-2 rounded-xl border-4 bg-black/50 text-center ${dim ? 'opacity-45' : ''}"
 				style="border-color:${color}"
 			>
 				${body}
 			</div>`;
-		if (!seat) return frame(html`<div class="text-[1.3rem] font-bold text-white/60">${t('Empty')}</div>`, true);
-		if (seat.kind === 'cpu') {
+		if (!slot || slot.kind === 'empty')
+			return frame(html`<div class="text-[1.3rem] font-bold text-white/60">${t('Empty')}</div>`, true);
+		if (slot.kind === 'cpu') {
 			return frame(
 				html`<div class="text-[3rem] leading-none">${icon('ui-enemy')}</div>
-					<div class="text-[1.2rem] font-bold">${t(CPU_NAMES[seat.level - 1] ?? '')}</div>`,
+					<div class="text-[1.2rem] font-bold">${t(CPU_NAMES[slot.level - 1] ?? '')}</div>`,
 				true
 			);
 		}
-		if (seat.kind !== 'pad') return frame('');
-		const index = seat.controllerIndex;
-		const ready = this.roster.isReady(index);
+		const index = slot.controllerIndex;
+		const name = slot.name;
+		const head = html`<div class="text-[3.2rem] font-black leading-none" style="color:${color}">
+				${t('P{{n}}', { n: k + 1 })}
+			</div>
+			<div class="max-w-[13rem] truncate text-[1.2rem] font-bold text-white/80">${name}</div>`;
+		if (index === -1)
+			return frame(
+				html`${head}
+					<div class="text-[1.3rem] font-black ${slot.ready ? 'text-emerald-300' : 'text-white/60'}">
+						${slot.ready ? t('Ready!') : t('Getting ready…')}
+					</div>`
+			);
+		const ready = slot.ready;
 		const ctx = glyphCtxForPlayer(index);
-		return frame(
-			html`<div class="text-[3.2rem] font-black leading-none" style="color:${color}">
-					${t('P{{n}}', { n: k + 1 })}
-				</div>
-				<div class="text-[1.2rem] font-bold text-white/80">${seatName(index)}</div>
-				<div class="text-[1.3rem] font-black ${ready ? 'text-emerald-300' : 'animate-pulse text-white/70'}">
-					${ready ? t('Ready!') : renderKeyText(t('%fire% Ready'), ctx)}
-				</div>
-				<div class="text-[0.9rem] text-white/60">
-					${renderKeyText(ready ? t('%swap% Not ready') : t('%swap% Leave'), ctx)}
-				</div>`
-		);
+		const touch = tapped(index);
+		return html`<div
+			class="cursor-pointer"
+			title=${ready ? t('Not ready') : t('Ready')}
+			@click=${() => this.press(index)}
+		>
+			${frame(
+				html`${head}
+					<div class="text-[1.3rem] font-black ${ready ? 'text-emerald-300' : 'animate-pulse text-white/70'}">
+						${ready ? t('Ready!') : touch ? t('Tap when ready') : renderKeyText(t('%fire% Ready'), ctx)}
+					</div>
+					${
+						touch
+							? ''
+							: html`<div class="text-[0.9rem] text-white/60">
+									${renderKeyText(ready ? t('%swap% Not ready') : t('%swap% Leave'), ctx)}
+								</div>`
+					}
+					<button
+						type="button"
+						class="absolute right-1 top-1 flex h-[2.2rem] w-[2.2rem] cursor-pointer items-center justify-center rounded-full text-[1.4rem] font-black text-white/70 hover:bg-white/15"
+						title=${t('Leave')}
+						@click=${(e: Event) => {
+							e.stopPropagation();
+							this.cancel(index);
+						}}
+					>
+						×
+					</button>`
+			)}
+		</div>`;
 	}
 
 	render() {
+		const seats = this.seats();
 		const waiting = this.controllers().filter((index) => !this.roster.joined.includes(index));
-		const full = this.roster.joined.length >= MAX_TANKS;
+		const full = this.online() ? seatsLeftHere() <= 0 : this.roster.joined.length >= MAX_TANKS;
 		const problem = this.problem();
 		const second = this.startAt ? Math.ceil((this.startAt - performance.now()) / 1000) : 0;
+		const room = this.online() ? lobby()?.room : undefined;
 		return html`<div class="absolute inset-0 flex flex-col items-center justify-center gap-6 pb-10">
-			<h2 class="text-[2.2rem] font-black">${t('Who is playing?')}</h2>
+			<h2 class="text-[2.2rem] font-black">${room ? room.name : t('Who is playing?')}</h2>
 			<p class="text-[1.2rem] text-white/75">
-				${t('Press fire to join. The first to press is P1, the next is P2.')}
+				${
+					isMobileDevice()
+						? t('Tap to join.')
+						: t('Press fire to join. The first to press is P1, the next is P2.')
+				}
 			</p>
-			<div class="flex gap-4">${[0, 1, 2, 3].map((k) => this.renderSlot(k))}</div>
+			<div class="flex gap-4">${[0, 1, 2, 3].map((k) => this.renderSlot(seats[k], k))}</div>
 			<div class="flex min-h-[3.4rem] flex-wrap items-center justify-center gap-3">
 				${
 					full
@@ -217,7 +484,7 @@ export class JoinScreen extends AnimScreen {
 									>
 										<span>${seatName(index)}</span>
 										${
-											ControllerId.isVirtual(index)
+											tapped(index)
 												? html`<span>${icon('ui-tap')}</span>`
 												: html`<span
 														>${renderKeyText('%fire%', glyphCtxForPlayer(index))}</span
@@ -234,7 +501,7 @@ export class JoinScreen extends AnimScreen {
 								>${t('Starting in {{n}}', { n: Math.min(START_SECONDS, second) })}</span
 							>`
 						: problem
-							? html`<span class="text-amber-300">${t(problem)}</span>`
+							? html`<span class="text-amber-300">${problem}</span>`
 							: ''
 				}
 			</div>
@@ -243,7 +510,7 @@ export class JoinScreen extends AnimScreen {
 				class="cursor-pointer rounded-lg border-2 border-white/25 bg-black/50 px-5 py-1.5 text-[1.1rem] font-bold hover:bg-white/15"
 				@click=${this.back}
 			>
-				${t('Back')}
+				${room && room.hostId !== lobby()?.self?.id ? t('Leave the room') : t('Back')}
 			</button>
 		</div>`;
 	}

@@ -6,8 +6,14 @@ const AXIS_MAX = 4;
 /** How far the aim stick must be pushed before it points the turret. **tuning** */
 const AIM_DEADZONE = 0.4;
 
-/** What the mouse asks of the seat it drives: where the turret points, and its two buttons. */
-export type MouseAim = { aim: number; fire: boolean; special: boolean };
+/** What the mouse asks of the seat it drives: where the turret points, its three buttons, and a step of the wheel or a side button. */
+export type MouseAim = {
+	aim: number;
+	fire: boolean;
+	special: boolean;
+	bomb: boolean;
+	press?: 'swap' | 'swapBack' | 'gear' | 'gearBack';
+};
 
 /**
  * controlwrap's per-seat input → one `TankInput` per seat. Quantisation happens here and only
@@ -35,12 +41,15 @@ export function adaptInputs(
 		const seat = adaptSeat(ips, p, touch, sharedKeyboard);
 		const inp = (auto || keep) && !p.cpu ? { ...seat, auto, keep } : seat;
 		if (i !== pointed) return inp;
-		return {
+		const out = {
 			...inp,
 			aim: inp.aim >= 0 ? inp.aim : mouse!.aim,
 			fire: inp.fire || mouse!.fire,
 			special: inp.special || mouse!.special,
+			bomb: inp.bomb || mouse!.bomb,
 		};
+		if (mouse!.press) out[mouse!.press] = true;
+		return out;
 	});
 }
 
@@ -48,17 +57,27 @@ function adaptSeat(ips: InputGroup, p: PlayerSetup, touch: TankInput, sharedKeyb
 	if (p.cpu) return IDLE_INPUT;
 	if (p.controllerIndex === ControllerId.VIRTUAL) return touch;
 	if (p.controllerIndex === SOLO_CONTROLLER)
-		return merge([touch, ...soloControllers(ips).map((ip) => adaptOne(ip, true))]);
+		return merge([touch, ...Object.entries(soloControllerMap(ips)).map(([k, ip]) => adaptOne(ip, true, isPad(k)))]);
 	const ip = ips.player[p.controllerIndex];
 	if (!ip) return IDLE_INPUT;
-	return adaptOne(ip, !(sharedKeyboard && p.controllerIndex === ControllerId.KEYBOARD_1));
+	return adaptOne(
+		ip,
+		!(sharedKeyboard && p.controllerIndex === ControllerId.KEYBOARD_1),
+		ControllerId.isGamepad(p.controllerIndex)
+	);
 }
 
-/** Keyboard 1 and every gamepad: the controllers of the solo seat. */
-function soloControllers(ips: InputGroup): Input[] {
-	return Object.entries(ips.player).flatMap(([index, ip]) =>
-		Number(index) === ControllerId.KEYBOARD_1 || ControllerId.isGamepad(Number(index)) ? [ip] : []
+const isPad = (index: string): boolean => ControllerId.isGamepad(Number(index));
+
+/** Keyboard 1 and every gamepad, by controller index: the controllers of the solo seat. */
+function soloControllerMap(ips: InputGroup): Record<string, Input> {
+	return Object.fromEntries(
+		Object.entries(ips.player).filter(([index]) => Number(index) === ControllerId.KEYBOARD_1 || isPad(index))
 	);
+}
+
+function soloControllers(ips: InputGroup): Input[] {
+	return Object.values(soloControllerMap(ips));
 }
 
 /** The seat the mouse aims for: keyboard 1's, or the solo seat. −1 when there is none. */
@@ -72,8 +91,8 @@ export function mouseSeat(players: readonly PlayerSetup[]): number {
 export function padInUse(ips: InputGroup): boolean {
 	return Object.entries(ips.player).some(([index, ip]) => {
 		if (!ControllerId.isGamepad(Number(index))) return false;
-		const inp = adaptOne(ip, false);
-		return inp.mx !== 0 || inp.my !== 0 || inp.aim >= 0 || inp.fire || inp.special || inp.dash;
+		const inp = adaptOne(ip, false, true);
+		return inp.mx !== 0 || inp.my !== 0 || inp.aim >= 0 || inp.fire || inp.special || inp.bomb || inp.dash;
 	});
 }
 
@@ -85,7 +104,12 @@ export function seatControllers(ips: InputGroup, p: PlayerSetup): Input[] {
 	return ip ? [ip] : [];
 }
 
-function adaptOne(ip: Input, arrowAim: boolean): TankInput {
+/**
+ * A gamepad's d-pad does not drive: up and down step through the tyres, right and left through the
+ * weapons, down and left being the step back (owner, 2026-12-14). controlwrap will not bind the
+ * d-pad to an action, so it is read here.
+ */
+function adaptOne(ip: Input, arrowAim: boolean, pad = false): TankInput {
 	const pressed = (name: string): number => (ip.button?.[name]?.press ? 1 : 0);
 	let aim = -1;
 	const stick = ip.analog_right;
@@ -95,19 +119,24 @@ function adaptOne(ip: Input, arrowAim: boolean): TankInput {
 		const ay = pressed('aimDown') - pressed('aimUp');
 		if (ax !== 0 || ay !== 0) aim = headingOf(ax, ay);
 	}
+	const dpad = pad ? ip.dpad : undefined;
 	return {
-		mx: quantizeAxis(ip.mixedDpad?.x ?? 0, ip.analog?.x ?? 0),
-		my: quantizeAxis(ip.mixedDpad?.y ?? 0, ip.analog?.y ?? 0),
+		mx: quantizeAxis(pad ? 0 : (ip.mixedDpad?.x ?? 0), ip.analog?.x ?? 0),
+		my: quantizeAxis(pad ? 0 : (ip.mixedDpad?.y ?? 0), ip.analog?.y ?? 0),
 		aim,
 		fire: pressed('fire') === 1,
 		special: pressed('special') === 1,
+		bomb: pressed('bomb') === 1,
 		auto: false,
 		keep: false,
-		swap: pressed('swap') === 1,
+		swap: pressed('swap') === 1 || !!dpad?.right,
+		swapBack: pressed('swapBack') === 1 || !!dpad?.left,
 		dash: pressed('dash') === 1,
-		gear: pressed('gear') === 1,
+		gear: pressed('gear') === 1 || !!dpad?.up,
+		gearBack: pressed('gearBack') === 1 || !!dpad?.down,
 		weaponPick: -1,
 		tirePick: -1,
+		dev: -1,
 	};
 }
 
@@ -125,9 +154,12 @@ function merge(all: readonly TankInput[]): TankInput {
 		if (out.aim < 0) out.aim = inp.aim;
 		out.fire ||= inp.fire;
 		out.special ||= inp.special;
+		out.bomb ||= inp.bomb;
 		out.swap ||= inp.swap;
+		out.swapBack ||= inp.swapBack;
 		out.dash ||= inp.dash;
 		out.gear ||= inp.gear;
+		out.gearBack ||= inp.gearBack;
 		if (out.weaponPick < 0) out.weaponPick = inp.weaponPick;
 		if (out.tirePick < 0) out.tirePick = inp.tirePick;
 	}

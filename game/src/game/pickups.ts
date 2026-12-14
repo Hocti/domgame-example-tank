@@ -1,6 +1,6 @@
 // What picking something up does, and who may pick what up.
 import { TUNE } from './constants';
-import { ITEMS, Item, SHOP_ONLY, SWORD_PARTS, TIRES, WEAPONS, Weapon, isHeld, isSpecial } from './items';
+import { ITEMS, Item, SHOP_ONLY, SWORD_PARTS, TIRES, WEAPONS, Weapon, isBomb, isHeld, isSpecial } from './items';
 import { ev, takeCrown } from './rules';
 import { Tile, type TankState, type TanksConst, type TanksState } from './types';
 import { cellAt, owns } from './world';
@@ -24,12 +24,13 @@ export function collect(s: TanksState, c: TanksConst, t: TankState, item: number
 	const def = ITEMS[item]!;
 	if (owns(t, item)) {
 		// A score match has no money: there, gear already owned is simply used up.
-		if (!c.config.score) t.money += TUNE.DUPLICATE_REFUND;
+		if (!c.config.score) earn(s, t, TUNE.DUPLICATE_REFUND);
 		return;
 	}
 	if (item === Item.crown) takeCrown(s, t);
-	else if (def.money) t.money += def.money;
+	else if (def.money) earn(s, t, def.money);
 	else if (def.weapon !== undefined && isSpecial(def.weapon)) loadSpecial(t, def.weapon);
+	else if (def.weapon !== undefined && isBomb(def.weapon)) loadBomb(t, def.weapon);
 	else if (def.weapon !== undefined) {
 		t.weapons |= 1 << def.weapon;
 		if (isHeld(def.weapon) && !t.keepGear) t.weapon = def.weapon;
@@ -47,23 +48,8 @@ export function collect(s: TanksState, c: TanksConst, t: TankState, item: number
 		}
 	} else if (item === Item.heart) t.hp = Math.min(t.maxHp, t.hp + def.amount);
 	else if (item === Item.battery) t.mp = t.maxMp;
-	else if (item === Item.regenUp) {
-		t.regenLv++;
-		t.regen += def.amount;
-	} else if (item === Item.mpUp) {
-		t.mpLv++;
-		t.maxMp += def.amount;
-		t.mp += def.amount;
-	} else if (item === Item.hpUp) {
-		t.hpLv++;
-		t.maxHp += def.amount;
-		t.hp += def.amount;
-	} else if (item === Item.atkUp) t.atkLv++;
-	else if (item === Item.armorUp) {
-		t.armorLv++;
-		t.maxArmor += def.amount;
-		t.armor += def.amount;
-	} else if (item === Item.power) t.boost = def.frames;
+	else if (upgrade(t, item)) return;
+	else if (item === Item.power) t.boost = def.frames;
 	else if (item === Item.haste) t.haste = def.frames;
 	else if (item === Item.barrier) t.shield = Math.max(t.shield, def.frames);
 	else if (item === Item.twinShot) t.twin = def.frames;
@@ -81,10 +67,77 @@ export function loadSpecial(t: TankState, weapon: number): void {
 	t.specialCd = 0;
 }
 
+/** A bomb-slot weapon goes in the one bomb slot, replacing whatever was there (owner, 2026-12-14). */
+export function loadBomb(t: TankState, weapon: number): void {
+	t.bomb = weapon;
+	t.bombCd = 0;
+}
+
 /** The axe, the hammer and the drill axe, all owned, become the laser sword. */
 function forgeSword(s: TanksState, t: TankState): void {
 	if (!SWORD_PARTS.every((w) => t.weapons & (1 << w))) return;
 	for (const w of SWORD_PARTS) t.weapons &= ~(1 << w);
 	t.weapons |= 1 << Weapon.laserSword;
 	ev(s, 'fuse', t.x, t.y, Weapon.laserSword);
+}
+
+/** Coins into tank `t`'s pocket, floated up from it on screen. */
+export function earn(s: TanksState, t: TankState, coins: number): void {
+	if (coins <= 0) return;
+	t.money += coins;
+	ev(s, 'earn', t.x, t.y, coins, s.tanks.indexOf(t));
+}
+
+/** Coins out of tank `t`'s pocket — a stall, a fare — floated up from it on screen as a winged note. */
+export function pay(s: TanksState, t: TankState, coins: number): void {
+	if (coins <= 0) return;
+	t.money -= coins;
+	ev(s, 'pay', t.x, t.y, coins, s.tanks.indexOf(t));
+}
+
+/**
+ * One level of an upgrade picked up on the field — hull, energy tank, generator, attack, armour
+ * plating — for the rest of the stage; false for any other item.
+ */
+export function upgrade(t: TankState, item: number): boolean {
+	if (item === Item.atkUp) {
+		t.atkLv++;
+		return true;
+	}
+	if (!raise(t, item, ITEMS[item]!.amount)) return false;
+	if (item === Item.regenUp) t.regenLv++;
+	else if (item === Item.mpUp) t.mpLv++;
+	else if (item === Item.hpUp) t.hpLv++;
+	else t.armorLv++;
+	return true;
+}
+
+/**
+ * `levels` permanent levels of an upgrade bought between stages (owner, 2026-12-14): each is
+ * `PERM_UP_SCALE` pick-ups' worth. False for an item that has none.
+ */
+export function permUpgrade(t: TankState, item: number, levels: number): boolean {
+	if (levels <= 0) return true;
+	if (!raise(t, item, ITEMS[item]!.amount * TUNE.PERM_UP_SCALE * levels)) return false;
+	if (item === Item.regenUp) t.regenPerm += levels;
+	else if (item === Item.mpUp) t.mpPerm += levels;
+	else if (item === Item.hpUp) t.hpPerm += levels;
+	else t.armorPerm += levels;
+	return true;
+}
+
+/** Hull, energy tank, generator, armour plating: their maximum (and what is there now) up by `amount`. */
+function raise(t: TankState, item: number, amount: number): boolean {
+	if (item === Item.regenUp) t.regen += amount;
+	else if (item === Item.mpUp) {
+		t.maxMp += amount;
+		t.mp += amount;
+	} else if (item === Item.hpUp) {
+		t.maxHp += amount;
+		t.hp += amount;
+	} else if (item === Item.armorUp) {
+		t.maxArmor += amount;
+		t.armor += amount;
+	} else return false;
+	return true;
 }

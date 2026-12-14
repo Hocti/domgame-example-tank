@@ -5,6 +5,227 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## 2026-12-15 (20) — aurora pours to the end, stage 10 robot rework, F1 developer panel
+
+**Done** (tests 718 → 723; rules in AGENTS.md › The rules in one table, › The giant robot, › The level editor):
+
+- **Aurora**: once it has poured it goes on until the rounds are spent, trigger or not (let go in the
+  wind-up and it is called off). Width ×2 at ≤ 50 rounds, ×4 at ≤ 25, ×8 at ≤ 10
+  (`AURORA_THICK_2/4/8`, `auroraWidth`; `AURORA_THICK_SHARE` removed).
+- **Giant robot** (`objects.csv` `ROBOT_*`): HP 5000; fist 60 → 120; eye beam now its own
+  `ROBOT_SWEEP_DAMAGE` 10 (the aurora's 5 doubled); rings 0.13 → 0.065 tiles a frame, 32 → 64 frames
+  apart.
+- **Weak point on the chest**, 10× (`ROBOT_CORE_TAKEN`, `ROBOT_CORE_ARC` 40), open only in the sweep
+  and the stomp (`BossState.core`); no weak back any more. Drawn as a hatch that opens on a glowing
+  core; the boss bar says so.
+- **Swipe removed → whirl**: both arms out, 3 whole turns in 150 frames, an arm hurts a tank once a
+  turn (`ROBOT_WHIRL_DAMAGE` 70) and smashes blocks under its fist; for a tank within 4.8 tiles on any
+  side. Red ring at the fists' reach as its sign.
+- **Eyes fire gatling bursts**: 16 gatling shells (`ROBOT_GATLING_SHOTS`), the gatling's own numbers.
+- **F1 in the pause menu, offline**: developer rows — weapon, special, bomb, tyres for the seat that
+  paused, Endless HP, Endless special. Carried by `TankInput.dev` (wire now 6 bytes) into
+  `TankState.dev` (`Dev.armory / hp / rounds`). The armory gained a Bomb row.
+- **Bug found and fixed on the way**: armory picks made in a pause during the 3-2-1 countdown (or
+  while the tank was down) were used up by frames that ignore input. Now a pick waits for play.
+
+**Verified:** typecheck, prettier, 723 tests. Production build in the app's browser pane, stage 10,
+screenshots in `docs/robot/2026-12-15/`: the whirl (staged and in play), the eye beam with the chest
+core open, the F1 panel, aurora still pouring after E was let go (×4, a 775 chest hit), the ×8 pillar.
+F1 panel from a fresh match: no developer rows before F1; after Resume the tank had dev 3, aurora 100.
+
+**Not verified:** a 10× chest hit with a plain cannon shell on screen (staging was overwritten by the
+running match; unit-tested); the gatling burst on screen (unit-tested); the turret / tile bug of (19)
+— still waiting on the owner's screenshot.
+
+**Decisions the owner did not spell out:**
+
+- "Laser ×2" read as the eye beam (sweep); the rain's missiles and the rings are unchanged.
+- Chest = within 40 headings of straight ahead of the body; the eye beam and the stomp from their
+  first frame (wind-up included) to the end of the move.
+- The whirl picks its way (left / right) from the seed; the robot stands still during it.
+- With Endless special on, the aurora pours only while held — otherwise it could never stop.
+- The developer panel is hidden online, and its picks go to the seat of whoever paused.
+
+**Watch:** a fresh tank has 100 HP + armour; one fist (120) now kills it outright. The aurora with the
+chest open took ~2800 of the robot's 5000 in one load in the test run.
+
+**Next:** the owner's view on those two numbers; the turret bug screenshot; `pnpm i18n:sync` for the
+new strings (owner's call); version bump and R2 publish (waiting for the owner).
+
+---
+
+## 2026-12-14 (19) — weapon slots melee / bomb, the bomb button, permanent upgrades, flame delay, aurora rework
+
+**Done** (tests 709 → 717 with the old ones rewritten; rules in AGENTS.md › The rules in one table, › Controls):
+
+- **`weapons.csv` slots**: `attack`, `special`, `melee`, `bomb` (`items.ts`'s `WeaponSlot`; `tuning.ts`'s
+  `SLOT_KINDS` refuses a kind in the wrong slot). `weapons.csv` itself was **not touched** — the owner
+  was editing it in LibreOffice; the code follows its numbers.
+- **Claw removed** (its row was gone from the CSV): code, icon, `HIDDEN_*`, `BulletKind.rock`, the
+  `ROCK_*` / `CARRY_SLOWDOWN` rows of `objects.csv`.
+- **Bomb slot + button**: LB, X (K2 `\`, K3 M, K4 Numpad 9), middle mouse button, a touch button.
+  Picked up replaces; no rounds, costs energy, own cooldown (`fireBomb`, `bombCd`). Wire byte 3 bit 128.
+  Old saved key mappings get the new key unless it is used (`withNewActions`).
+- **Carry / loss**: melee tools and the bomb carried to the next stage; a defeat removes them
+  (`recordLoss`). Carried HP is capped at the carried maximum.
+- **Permanent upgrades** in the shop: hull, energy, armour, generator (new) — ×3 amount, ×3 price,
+  one each per visit, 5 levels (`PERM_UP_SCALE`, `PERM_UP_MAX`). Field pick-ups last the stage only.
+- **Flame**: a tank catches fire after `FLAME_IGNITE_FRAMES` (30) in the flame or on burning ground.
+- **Aurora**: wind-up ring (`AURORA_WINDUP` 40), stops at the first obstacle and burns through it in
+  `AURORA_BORE_FRAMES` (5) — steel, stalls and edge walls too; turret turns 2° a frame while pouring;
+  twice as thick under half its rounds; splashes at the muzzle and the end.
+- **Turret HP bar.**
+- **Render fix found on the way**: steel and stalls were painted into the static ground, so a broken
+  one stayed on screen (the boss could already flatten stalls). Now a view each in `fixtureLayer`.
+- Stage 7's shop sold `regenUp`, now a permanent upgrade on every shop: replaced with `w.drillAxe`.
+
+**Verified:** typecheck, 717 tests. Production build in the app's browser pane, screenshots in
+`docs/slots/2026-12-14/`: gather ring → pillar burning a steel pillar away (and its picture gone) →
+thick beam; mortar from X (energy 100 → 83) clearing stage 6; the result lists the mortar; shop shows
+4 permanent upgrades 0/5 at 36 / 45, hull bought 80 → 44 coins, HP 70 → 100, then greyed; stage 7
+starts with HP 100 and the mortar; losing it leaves `bomb: ""`, `melee: []`, hull 1 kept; touch layout
+has the bomb button with the mortar icon (its sample sends `bomb`).
+
+**Not verified:** the turret / tile bug the owner reported — **not reproduced**: the sim keeps a
+turret in one cell and one view; destroyed in game, base, barrel and bar went together and its weapon
+dropped. Needs a screenshot or the stage / weapon from the owner. A real pad's LB, a real middle click
+and a real finger on the bomb button (the pane's synthetic events skip a frame-short press); the
+aurora turn limit on screen (unit-tested).
+
+**Decisions the owner did not spell out:**
+
+- Keys: bomb K1 X, K2 Backslash, K3 M, K4 Numpad 9.
+- Field attack and the cannon charger still carry (only hull / energy / armour / generator became
+  stage-only). Entry (18)'s "upgrades picked up carry" is replaced by this.
+- "One per visit" resets on the next clear; leaving and re-entering the shop is the same visit.
+- The CPU drops bombs and fires the mortar, never C4.
+- A stall the aurora burns leaves what it sold lying, free — like the boss.
+- `weapons.csv` header comments were not restored (the owner removed them while editing).
+
+**Next:** the owner's screenshot of the turret bug; `pnpm i18n:sync` for the new strings (owner's
+call); version bump and R2 publish (waiting for the owner).
+
+---
+
+## 2026-12-14 (18) — campaign rework: stage files, shop between stages, co-op, enemy sight; pad scheme; boss changes
+
+**Done** (tests 634 → 710; rules in AGENTS.md › The rules in one table, › The bosses, › Controls, › The campaign):
+
+- **Stages are files** — `game/assets/stages/stage-01.json` … `stage-10.json`, generated once and then
+  edited by hand (or in the editor: Copy that stage → Export JSON). Read at start and on F5.
+  - New fields: enemy starts `E`, `rules` (`win`: all / targets, `timeLimitSec`, `shop`), `meta`, and
+    per foe `sight`, `respawn`, `target`, `spawn`, `weapon`, `special`, `boss`, `robot`.
+  - Stages 1–7 redesigned, one new thing each: walls → strips + axe/hammer → shop → river → rock (won on a
+    commander, the rest respawn) → turrets → two carts on turning lines. No strong weapons early.
+  - Players 1–4 start side by side (co-op); `STAGES` and the boss-stage recipes' role are gone.
+- **Shop after a stage is cleared** (`ShopScreen`, `game/shop.ts`; only from the result's Next stage):
+  repair for coins, the cleared stage's three items, hull / energy / armour upgrades for good, sell gear
+  back. Fixed content, saved per sale.
+- **Carry**: per player coins, gear on, HP left, every upgrade (`settings.campaign.runs`). Rocket pod
+  rounds carried + `POD_STAGE_BONUS` (3) each stage, no ceiling.
+- **Co-op campaign**: Stage select › Players: together → `JoinScreen` (`CoopSetup`) → stage, a HUD
+  card each. Not on a phone.
+- **Enemy sight**: line or circle by grade; roam until a player is seen (or hits them), then +20% and
+  hunt. Drawn as a faint lane / ring, a red mark when hunting. Bosses always know.
+- **Pad**: RT fire, RB special, LT dash; d-pad ↑↓ tyres, →← weapons (↓ / ← back; held ½ s: wheels /
+  cannon). Keyboards got `swapBack` / `gearBack` (K1 Q / C). Wire byte 4 carries the two new bits.
+- **Boss**: wades water, breaks stalls and shop walls (`TanksState.walls`), new rocket pods from both
+  sides (dead ahead is safe). Player boss 1000 HP, picks up money, touch row shows its armaments (the fix
+  for "cannot switch on touch"). `BOSS_TIME_LIMIT` removed (the stage file says).
+- **Coins float**: "−n" with a winged banknote for a stall or fare, "+n" with a coin when picked up.
+- **Owner's mid-task round**: mouse wheel = weapons, side buttons = tyres (fixed; the wheel no longer
+  zooms); TARGET / BOSS tags, no CPU tag on stage enemies; the flame drawn as long as it reaches, ground
+  it passes keeps burning, burning trees fall and spread; a blow reaches an enemy a cell away; turrets
+  fire the shell weapon they hold (missile, shotgun, nuke…), its icon on the base.
+- **Mouse fix** (owner's report): one turn of the wheel now steps one weapon (it was several: one step
+  per 50 px, and a notch is 100+); the back button no longer takes the browser back a page, and the
+  side buttons work while fire is held (read from `mousedown`, stopped on `window`). Checked in Chrome:
+  one notch = one weapon, back / forward = one tyre each, the page stayed put.
+
+**Verified:** typecheck, 710 tests. Headless Chrome on a production build, screenshots in
+`docs/campaign/2026-12-14/`:
+- Stage select (Players: alone / together); stage 1 sight lanes and rings, the red hunting mark, "+3" coins.
+- A stall in stage 3: 200 → 188 coins, max HP 80. Shop after a clear: repair 35 HP for 18, hull upgrade, saved.
+- Stage select starts a stage directly (no shop). Stage 5: "Targets left ×1", the commander in its ring.
+- Stage 7: two carts on turning lines. Co-op: K1 + K2 joined, one team, two HUD cards.
+- Player boss on stage 8: 1000 HP, picks up coins, hold Q → main gun. Phone: tapping the third icon of the
+  touch row picked armament 2.
+- Flame reaches 4.6 tiles on screen; the ground keeps burning after release. TARGET tags, no CPU tag.
+  Stage 6 turrets show the missile / shotgun they fire.
+- Editor: Copy that stage → Export JSON ("Saved as First-Steps.json").
+
+**Not verified:** a real gamepad (d-pad scheme is unit-tested only); a real mouse (Chrome's synthetic wheel and side
+buttons only); a real phone; the balance of the new stages played by hand; co-op on four real
+controllers; the boss's rocket pods seen on screen (unit-tested; the screenshot caught a jump instead).
+
+**Decisions the owner did not spell out** — change them in the named place:
+
+- A hit from out of sight also wakes an enemy (`hurtTank`); roaming drifts a little toward the nearest
+  player (`ROAM_LEAN`) so an idle player is found — or the clock ends the stage.
+- "可以在三個 item 中選來買": each of the three can be bought (once each for gear in hand). Change
+  to "pick one" in `ShopScreen` if wanted. "買賣": selling back at `SHOP_SELL_SHARE` (half).
+- HP carried is at least 1. A player who was destroyed in co-op starts the next stage on 1 HP unless repaired.
+- Upgrades picked up during a stage carry too (they are "permanent").
+- Pad X / Y also step forward through weapons / tyres (controlwrap needs a binding for `swap` / `gear`).
+  A pad mapping saved before keeps its old buttons until Reset to default.
+- Stage files keep their loot fixed; Fill the empty cells in the editor still randomises.
+- The editor's Enemies select still offers only the presets; foe flags are edited in the JSON.
+
+**Next:** the owner plays stages 1–7 and edits the JSON; `pnpm i18n:sync` for the new strings (owner's
+call); bump the version and publish to R2 (not done — waiting for the owner).
+
+## 2026-12-14 (17) — online: Rollback / UDP / delay switches; names `<machine>-<player>`
+
+**Done** (tests 633 → 634; rules in AGENTS.md › Online, root AGENTS.md rules 26–27):
+
+- **Room settings Rollback (on), UDP (on), Input delay (Auto or 1–10 frames)**, host only.
+  - The guest sees them in the room summary.
+  - They are applied in `takeStart`: UDP off sets `unreliableOk: false`; a delay of 0 means auto.
+  - Input always goes reliably too (netplay `sendReliable`).
+- **Settings › Player names**: one row per player by join order (one on a phone), then Reset. Uses `TextPrompt`.
+  - Online every machine shows a player as `<machine>-<name>`, or `<machine>-P1` when the name is unset.
+  - It travels as seat `n` → `start.seats[].name` → `PlayerSetup.name` (in `matchConfigCodec`), and the HUD and result read it through `seatLabel`.
+  - On the couch, a name the player set replaces "Player n".
+- Wire is still v7 (not published yet), so no bump was needed.
+
+**Verified:** typecheck; 634 tests (pad reachability: room 11/12, settings 7, names 6).
+Two machines over real WebRTC in headless Chrome:
+- The host turned UDP off and set 4 frames, and the guest saw both.
+- The HUD on both read `PCB-P1`, `PCA-Peter`, `PCA-P2`, CPU 4.
+- Each session had delay 4, rollback 6 and UDP off.
+- Both machines had the same state at tick 336.
+
+Screenshots: `docs/online/2026-12-14-net-options/`.
+
+**Next:** `pnpm i18n:sync` for the new strings (owner's call), then publish to R2.
+
+## 2026-12-14 (16) — online: every person at a machine plays; phone has one seat
+
+**Done** (tests 629 → 633; rules in AGENTS.md › Online, root AGENTS.md rule 26):
+
+- **Online rooms seat every local player.** The host's Start now opens `JoinScreen` on every
+  machine — the couch's "who is playing" screen. Each controller presses fire to sit down; P1 is
+  whoever the host saw sit down first, on any machine. Seats are member data `seats`; the host
+  keeps the order in room data `order` and runs the countdown (`go`).
+- A machine may take only the corners left, less one per machine with nobody seated yet.
+- **Phone**: one seat (`SOLO_CONTROLLER`, "You"), couch and online, same screen.
+- **Phone, Settings › Controls**: Keyboard and gamepads after G1 folded under "More controllers".
+- A local seat can be readied by clicking/tapping it, and left with its ×. Before this, a touch
+  seat on the join screen could never say ready.
+- `ONLINE_GAME_ID` → v7 (the `start` record changed).
+
+**Verified**: typecheck, 633 tests. Headless Chrome, production build, real WebRTC over a local
+`netsignal`, screenshots in `docs/online/2026-12-14-local-seats/`:
+
+- Desktop host (K1 + K2) and desktop guest (K1). The guest pressed first and became P1. The match
+  started, and both machines held the same state at frame 280.
+- Desktop host and phone guest. The phone had one chip. The host's Back sent both machines to the
+  room. A second Start played, in step.
+- Couch versus on desktop (K1, K2) and on a phone ("You" + 3 CPUs).
+
+**Not done**: `pnpm i18n:sync` for the new strings (zh-Hant falls back to English for them); no
+version bump and no R2 publish yet — waiting for the owner.
+
 ## 2026-12-13 (15) — boss rebalance, player boss reworked, long-press boss on touch, stage 10 giant robot; R2
 
 **Done** (tests 585 → 629; rules in AGENTS.md › The bosses, › The giant robot, › The player as a boss):

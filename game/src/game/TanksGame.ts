@@ -12,25 +12,29 @@ import {
 	ITEMS,
 	Item,
 	STARTING_SPECIAL,
+	SWORD_PARTS,
 	TIRE_COUNT,
 	Tire,
 	WEAPONS,
 	WEAPON_COUNT,
 	Weapon,
+	isBomb,
 	isHeld,
 	isSpecial,
+	isTool,
 } from './items';
 import { levelMap } from './levels';
 import { generateMap } from './mapgen';
 import { ITEM_CHARS, getRecipe, type MapDef } from './maps';
 import { driveTank } from './movement';
-import { collect, loadSpecial, takes } from './pickups';
-import { ev, hurtTank, isBoss, teamOf } from './rules';
+import { collect, loadBomb, loadSpecial, pay, permUpgrade, takes, upgrade } from './pickups';
+import { ev, hitTile, hurtTank, isBoss, teamOf } from './rules';
 import { buildCrown, moneyless, stepScore } from './score';
 import { standingCell, stepShrink } from './shrink';
-import { DIR_X, DIR_Y, dirDelta, dirOf, wrapDir } from './tables';
+import { DIR_X, DIR_Y, dirDelta, dirOf, toward, turns, wrapDir } from './tables';
 import {
 	BulletKind,
+	Dev,
 	IDLE_INPUT,
 	Phase,
 	Tile,
@@ -41,7 +45,7 @@ import {
 	type TanksConst,
 	type TanksState,
 } from './types';
-import { autoAim, fireSpecial, fireWeapon, stepBullet } from './weapons';
+import { auroraPouring, autoAim, fireBomb, fireSpecial, fireWeapon, stepBullet } from './weapons';
 import { blockHp, cellAt, cellCenter, clearShot, isGround, stallOffer } from './world';
 
 /** Which corner each seat starts in: two players face each other across the diagonal. */
@@ -94,9 +98,12 @@ export function buildConst(config: MatchConfig, given?: MapDef): TanksConst {
 	});
 	if (teleports.length % 2) throw new Error(`map "${map.id}": teleporters come in pairs`);
 	const corners: number[] = [];
+	const foeSpawns: number[] = [];
 	map.rows.forEach((row, y) => {
-		for (let x = 0; x < map.w; x++)
+		for (let x = 0; x < map.w; x++) {
 			if (row[x]! >= '1' && row[x]! <= '4') corners[Number(row[x]) - 1] = y * map.w + x;
+			else if (row[x] === 'E') foeSpawns.push(y * map.w + x);
+		}
 	});
 	const lines = railLines(map, stations, track);
 	return {
@@ -110,7 +117,7 @@ export function buildConst(config: MatchConfig, given?: MapDef): TanksConst {
 		teleports,
 		turrets,
 		corners,
-		walls: map.walls ? [...map.walls] : new Array<number>(n).fill(0),
+		foeSpawns,
 		zap: zapPhases(map),
 	};
 }
@@ -236,6 +243,8 @@ function newTank(c: TanksConst, i: number, lives: number, home: number, faceX = 
 		sx: 0,
 		sy: 0,
 		heat: 0,
+		scorch: 0,
+		singed: false,
 		burn: 0,
 		riding: false,
 		keepGear: false,
@@ -250,12 +259,18 @@ function newTank(c: TanksConst, i: number, lives: number, home: number, faceX = 
 		salvo: 0,
 		salvoT: 0,
 		salvoW: -1,
+		bomb: -1,
+		bombCd: 0,
 		charger: false,
 		hpLv: 0,
 		mpLv: 0,
 		regenLv: 0,
 		atkLv: 0,
 		armorLv: 0,
+		hpPerm: 0,
+		mpPerm: 0,
+		regenPerm: 0,
+		armorPerm: 0,
 		charge: 0,
 		tires: 1 << Tire.wheels,
 		tire: Tire.wheels,
@@ -263,10 +278,12 @@ function newTank(c: TanksConst, i: number, lives: number, home: number, faceX = 
 		cooldown: 0,
 		burstLeft: 0,
 		burstTimer: 0,
-		carrying: false,
 		beamLen: 0,
 		pillar: 0,
+		auroraT: 0,
+		dev: 0,
 		flaming: false,
+		flameLen: 0,
 		swing: 0,
 		swingWith: Weapon.cannon,
 		hurt: 0,
@@ -281,11 +298,16 @@ function newTank(c: TanksConst, i: number, lives: number, home: number, faceX = 
 		ly: 0,
 		prevFire: false,
 		prevSpecial: false,
+		prevBomb: false,
 		prevSwap: false,
 		prevDash: false,
 		prevGear: false,
+		prevSwapBack: false,
+		prevGearBack: false,
+		swapHold: 0,
+		gearHold: 0,
 		cell: -1,
-		ai: { think: 0, step: -1, errand: false, target: -1, strafe: 1, err: 0, dig: -1 },
+		ai: { think: 0, step: -1, errand: false, target: -1, strafe: 1, err: 0, dig: -1, alert: 0 },
 	};
 }
 
@@ -316,7 +338,7 @@ export function buildState(c: TanksConst): TanksState {
 			const cell = y * map.w + x;
 			const ch = row[x]!;
 			if (ch in TILE_CHARS) tile[cell] = TILE_CHARS[ch]!;
-			else if (ch >= '1' && ch <= '4') continue;
+			else if ((ch >= '1' && ch <= '4') || ch === 'E') continue;
 			else if (ch !== '.' && ITEM_CHARS[ch] === undefined)
 				throw new Error(`map "${map.id}" has an unknown cell "${ch}"`);
 			hp[cell] = blockHp(tile[cell]!);
@@ -329,9 +351,16 @@ export function buildState(c: TanksConst): TanksState {
 	const bosses = c.config.players.filter((p) => p.boss && p.cpu).length;
 	const corners = SPAWN_ORDER.map((k) => c.corners[k]!);
 	let boss = 0;
+	let foes = 0;
+	// A stage with enemy starts (`E`) puts its players in its four corners in order, P1 in `1`.
+	const order = c.foeSpawns.length ? [0, 1, 2, 3] : SPAWN_ORDER;
+	// The enemy starts an enemy does not name go round in turn, those another one names left out.
+	const named = new Set(c.config.players.flatMap((p) => (p.cpu && p.spawn !== undefined ? [p.spawn] : [])));
+	const free = c.foeSpawns.filter((_, k) => !named.has(k));
+	const nextFree = (): number => (free.length ? free : c.foeSpawns)[foes++ % (free.length || c.foeSpawns.length)]!;
 	const tanks = c.config.players.map((p, i) => {
 		if (p.boss && !p.cpu) {
-			const corner = c.corners[SPAWN_ORDER[starters++]!];
+			const corner = c.corners[order[starters++]!];
 			if (corner === undefined) throw new Error(`map "${map.id}" has no spawn for seat ${i}`);
 			const t = newTank(c, i, 0, inside(c, corner));
 			t.special = -1;
@@ -340,7 +369,9 @@ export function buildState(c: TanksConst): TanksState {
 		}
 		// A boss faces the first corner: the player's.
 		if (p.boss) {
-			const home = bossHome(c, boss++, bosses, corners);
+			const spawn = c.foeSpawns[boss];
+			const home = spawn !== undefined ? inside(c, spawn) : bossHome(c, boss, bosses, corners);
+			boss++;
 			const [fx, fy] = cellCenter(c, corners[0] ?? home);
 			return newTank(c, i, 0, home, fx, fy);
 		}
@@ -355,7 +386,8 @@ export function buildState(c: TanksConst): TanksState {
 				alive: false,
 				reserve: true,
 			};
-		const home = c.corners[SPAWN_ORDER[starters++]!];
+		const spawn = p.cpu && c.foeSpawns.length ? (c.foeSpawns[p.spawn ?? -1] ?? nextFree()) : undefined;
+		const home = spawn ?? c.corners[order[starters++]!];
 		if (home === undefined) throw new Error(`map "${map.id}" has no spawn for seat ${i}`);
 		const t = newTank(c, i, livesOf(c) - 1, home);
 		if (p.kit) fitKit(t, p.kit);
@@ -375,6 +407,11 @@ export function buildState(c: TanksConst): TanksState {
 			aim[cell] = dirOf(map.w / 2 - x, map.h / 2 - y);
 			return aim;
 		}, new Array<number>(n).fill(0)),
+		walls: map.walls ? [...map.walls] : new Array<number>(n).fill(0),
+		flames: new Array<number>(n).fill(0),
+		flameTeam: new Array<number>(n).fill(-1),
+		bore: new Array<number>(n).fill(0),
+		wallBore: new Array<number>(n * 2).fill(0),
 		tanks,
 		bullets: [],
 		carts: c.lines.map(() => ({ at: 0, dir: 0, rider: -1, hit: 0 })),
@@ -389,20 +426,48 @@ export function buildState(c: TanksConst): TanksState {
 	return state;
 }
 
-/** The gear carried over from the stage before goes on: the weapon in hand, the special weapon, the tyres. */
+/**
+ * What a tank starts with in place of the starting kit (`Kit`). The rocket pod carried from the
+ * stage before gains `POD_STAGE_BONUS` rounds, stage after stage, with no ceiling (owner,
+ * 2026-12-14); any other special weapon keeps what it had, up to twice a full load. A kit's
+ * weapon may be of any slot: an enemy's level file names one weapon.
+ */
 function fitKit(t: TankState, kit: Kit): void {
-	if (kit.weapon >= 0 && kit.weapon < WEAPON_COUNT && isHeld(kit.weapon)) {
+	const known = (w: number): boolean => w >= 0 && w < WEAPON_COUNT;
+	if (known(kit.weapon) && isHeld(kit.weapon)) {
 		t.weapons |= 1 << kit.weapon;
 		t.weapon = kit.weapon;
 	}
+	for (const w of [kit.weapon, ...(kit.melee ?? [])]) if (known(w) && isTool(w)) t.weapons |= 1 << w;
+	if (SWORD_PARTS.every((w) => t.weapons & (1 << w))) {
+		for (const w of SWORD_PARTS) t.weapons &= ~(1 << w);
+		t.weapons |= 1 << Weapon.laserSword;
+	}
+	for (const w of [kit.weapon, kit.bomb ?? -1]) if (known(w) && isBomb(w)) loadBomb(t, w);
 	if (kit.special >= 0 && kit.special < WEAPON_COUNT && isSpecial(kit.special) && kit.rounds > 0) {
 		t.special = kit.special;
-		t.rounds = Math.min(kit.rounds, WEAPONS[kit.special]!.ammo * 2);
+		t.rounds =
+			kit.special === STARTING_SPECIAL
+				? kit.rounds + TUNE.POD_STAGE_BONUS
+				: Math.min(kit.rounds, WEAPONS[kit.special]!.ammo * 2);
 	}
 	if (kit.tire >= 0 && kit.tire < TIRE_COUNT) {
 		t.tires |= 1 << kit.tire;
 		t.tire = kit.tire;
 	}
+	if (kit.ups) {
+		const { hp, mp, regen, atk, armor, cannon } = kit.ups;
+		const perm: readonly (readonly [number, number])[] = [
+			[Item.hpUp, hp],
+			[Item.mpUp, mp],
+			[Item.regenUp, regen],
+			[Item.armorUp, armor],
+		];
+		for (const [item, n] of perm) permUpgrade(t, item, Math.min(n, TUNE.PERM_UP_MAX));
+		for (let k = 0; k < Math.min(atk, ITEMS[Item.atkUp]!.max); k++) upgrade(t, Item.atkUp);
+		t.charger = cannon > 0;
+	}
+	if (kit.hp !== undefined) t.hp = Math.max(1, Math.min(t.maxHp, kit.hp));
 }
 
 export class TanksGame {
@@ -462,6 +527,7 @@ function stepFrame(s: TanksState, c: TanksConst, inputs: readonly TankInput[]): 
 	}
 	for (const cell of c.stalls) if (s.cd[cell]! > 0) s.cd[cell]!--;
 	stepTurrets(s, c);
+	stepFires(s, c);
 	stepCarts(s, c);
 	// What is fired this frame starts flying next frame; while they fly every bullet stays in
 	// `s.bullets`, so a blast or a shot finds a bomb or a rocket whether it has moved yet or not.
@@ -489,7 +555,11 @@ function stepFrame(s: TanksState, c: TanksConst, inputs: readonly TankInput[]): 
  */
 function respawn(s: TanksState, c: TanksConst, i: number): void {
 	const old = s.tanks[i]!;
-	const home = c.config.score ? quietCorner(s, c) : standingCell(s, c, old.home);
+	const p = c.config.players[i]!;
+	const home =
+		c.config.score || (p.respawn && c.foeSpawns.length)
+			? quietCorner(s, c, p.respawn)
+			: standingCell(s, c, old.home);
 	if (home < 0) {
 		old.lives = 0;
 		return;
@@ -498,8 +568,10 @@ function respawn(s: TanksState, c: TanksConst, i: number): void {
 	t.kills = old.kills;
 	t.score = old.score;
 	t.money = old.money;
+	t.dev = old.dev;
 	t.shield = TUNE.RESPAWN_SHIELD;
 	t.ai.think = 0;
+	if (p.cpu && p.kit) fitKit(t, p.kit);
 	s.tanks[i] = t;
 	ev(s, 'respawn', t.x, t.y, i);
 }
@@ -514,25 +586,28 @@ function deploy(s: TanksState, c: TanksConst, i: number): void {
 	s.tanks.forEach((o, j) => {
 		if (teamOf(c, j) === team && !o.alive && !o.reserve && o.respawn === 0) fallen++;
 	});
-	if (fallen < (c.config.players[i]!.after ?? 0)) return;
-	const home = quietCorner(s, c);
+	const p = c.config.players[i]!;
+	if (fallen < (p.after ?? 0)) return;
+	const home = quietCorner(s, c, true);
 	if (home < 0) return;
 	const t = newTank(c, i, 0, home);
 	t.shield = TUNE.RESPAWN_SHIELD;
+	if (p.kit) fitKit(t, p.kit);
 	s.tanks[i] = t;
 	ev(s, 'respawn', t.x, t.y, i);
 }
 
 /**
  * The corner farthest from every tank on the field — or the ground nearest it, once it has
- * collapsed — and from a crown lying on the ground: nobody is put down on top of it. −1 with none left.
+ * collapsed — and from a crown lying on the ground: nobody is put down on top of it. With `foe`,
+ * the enemy start (`E`) farthest from them, on a map that has any. −1 with none left.
  */
-function quietCorner(s: TanksState, c: TanksConst): number {
+function quietCorner(s: TanksState, c: TanksConst, foe = false): number {
 	const busy = s.tanks.flatMap((o) => (o.alive ? [[o.x, o.y] as const] : []));
 	if (s.crown && s.crown.cell >= 0) busy.push(cellCenter(c, s.crown.cell));
 	let home = -1;
 	let clear = -1;
-	for (const given of c.corners) {
+	for (const given of foe && c.foeSpawns.length ? c.foeSpawns : c.corners) {
 		const corner = given === undefined ? -1 : standingCell(s, c, given);
 		if (corner < 0) continue;
 		const [x, y] = cellCenter(c, corner);
@@ -546,15 +621,27 @@ function quietCorner(s: TanksState, c: TanksConst): number {
 	return home;
 }
 
+/**
+ * The match is over once one side alone is left. An enemy that keeps coming back never holds its
+ * side in, and neither, in a match won on targets, does one that is not a target — unless it is
+ * all that is left on the field.
+ */
 function checkWinner(s: TanksState, c: TanksConst): void {
 	let team = -1;
+	let extra = -1;
 	for (let i = 0; i < s.tanks.length; i++) {
 		const t = s.tanks[i]!;
 		if (!t.alive && t.respawn === 0 && !t.reserve) continue;
+		const p = c.config.players[i]!;
 		const mine = teamOf(c, i);
+		if (p.respawn || (c.config.targets && p.cpu && !p.target)) {
+			extra = mine;
+			continue;
+		}
 		if (team >= 0 && team !== mine) return;
 		team = mine;
 	}
+	if (team < 0) team = extra;
 	s.phase = Phase.ended;
 	s.phaseTimer = TUNE.END_FRAMES;
 	s.winner = team;
@@ -579,6 +666,7 @@ function stepTank(s: TanksState, c: TanksConst, i: number, inp: TankInput): void
 	if (t.dashCd > 0) t.dashCd--;
 	if (t.shield > 0) t.shield--;
 	if (t.specialCd > 0) t.specialCd--;
+	if (t.bombCd > 0) t.bombCd--;
 	if (t.boost > 0) t.boost--;
 	if (t.haste > 0) t.haste--;
 	if (t.twin > 0) t.twin--;
@@ -588,10 +676,16 @@ function stepTank(s: TanksState, c: TanksConst, i: number, inp: TankInput): void
 	t.beamLen = 0;
 	t.pillar = 0;
 	t.flaming = false;
+	t.flameLen = 0;
 
-	if (c.config.armory) armory(t, inp);
-	if (inp.swap && !t.prevSwap) cycleWeapon(t);
+	if (inp.dev >= 0) t.dev = inp.dev;
+	if (c.config.armory || t.dev & Dev.armory) armory(t, inp);
+	if (inp.swap && !t.prevSwap) cycleWeapon(t, 1);
+	if (inp.swapBack && !t.prevSwapBack) cycleWeapon(t, -1);
 	t.prevSwap = inp.swap;
+	t.prevSwapBack = inp.swapBack;
+	t.swapHold = inp.swapBack ? t.swapHold + 1 : 0;
+	if (t.swapHold === TUNE.BACK_HOLD_FRAMES) t.weapon = Weapon.cannon;
 	const pick = inp.weaponPick;
 	if (pick >= 0 && pick < WEAPON_COUNT && isHeld(pick) && t.weapons & (1 << pick)) t.weapon = pick;
 
@@ -599,10 +693,13 @@ function stepTank(s: TanksState, c: TanksConst, i: number, inp: TankInput): void
 	if (!t.riding) driveTank(s, c, i, inp);
 	// With nothing aiming it, the turret faces the way the hull does — or, with auto-aim, stays on
 	// the enemy it picks, firing or not, so it never swings back between two shots (owner, 2026-12-13).
-	t.dir = inp.aim >= 0 ? wrapDir(inp.aim) : inp.auto ? autoAim(s, c, i) : t.body;
+	const wanted = inp.aim >= 0 ? wrapDir(inp.aim) : inp.auto ? autoAim(s, c, i) : t.body;
+	// While the super aurora cannon pours out, the turret turns `AURORA_TURN` a frame at most (owner, 2026-12-14).
+	t.dir = auroraPouring(t) ? toward(t.dir, wanted, turns(s.tick, TUNE.AURORA_TURN)) : wanted;
 	fireWeapon(s, c, i, inp.fire);
 	t.prevFire = inp.fire;
 	fireSpecial(s, c, i, inp.special);
+	fireBomb(s, c, i, inp.bomb);
 	if (!t.alive || t.riding || t.air > 0) return;
 	// A sandbag would sit on the coins its own wreck left in its corner.
 	if (!c.config.players[i]!.sandbag) touchCell(s, c, i);
@@ -648,20 +745,21 @@ function besideWater(s: TanksState, c: TanksConst, cell: number): boolean {
 	return false;
 }
 
-/** The armory hands out whatever is picked: a weapon, a full special weapon, a tyre. */
+/** The armory hands out whatever is picked: a weapon, a full special weapon, a bomb, a tyre. */
 function armory(t: TankState, inp: TankInput): void {
 	const w = inp.weaponPick;
 	if (w >= 0 && w < WEAPON_COUNT) {
-		if (!isSpecial(w)) t.weapons |= 1 << w;
+		if (isBomb(w)) loadBomb(t, w);
+		else if (!isSpecial(w)) t.weapons |= 1 << w;
 		else if (t.special !== w) loadSpecial(t, w);
 		else t.rounds = WEAPONS[w]!.ammo;
 	}
 	if (inp.tirePick >= 0 && inp.tirePick < TIRE_COUNT) t.tires |= 1 << inp.tirePick;
 }
 
-function cycleWeapon(t: TankState): void {
+function cycleWeapon(t: TankState, step: 1 | -1): void {
 	for (let k = 1; k <= WEAPON_COUNT; k++) {
-		const w = (t.weapon + k) % WEAPON_COUNT;
+		const w = (t.weapon + step * k + WEAPON_COUNT) % WEAPON_COUNT;
 		if (isHeld(w) && t.weapons & (1 << w)) {
 			t.weapon = w;
 			return;
@@ -669,7 +767,64 @@ function cycleWeapon(t: TankState): void {
 	}
 }
 
+//fires=========================================================================
+
+/**
+ * Fires on the ground die down, setting alight every tank that drives into one but those of the
+ * team that lit it. A burning tree catches its unburnt neighbours `TREE_SPREAD_FRAMES` in and
+ * burns down when its fire is out, leaving what it hid.
+ */
+function stepFires(s: TanksState, c: TanksConst): void {
+	for (let cell = 0; cell < s.flames.length; cell++) {
+		if (s.flames[cell]! <= 0) continue;
+		const tree = s.tile[cell] === Tile.tree;
+		if (!tree && !isGround(s.tile[cell]!)) {
+			s.flames[cell] = 0;
+			continue;
+		}
+		s.flames[cell]!--;
+		if (!tree) continue;
+		if (s.flames[cell] === TUNE.TREE_BURN_FRAMES - TUNE.TREE_SPREAD_FRAMES) {
+			const x = cell % c.w;
+			for (const next of [x > 0 ? cell - 1 : -1, x < c.w - 1 ? cell + 1 : -1, cell - c.w, cell + c.w]) {
+				if (next < 0 || next >= s.tile.length || s.tile[next] !== Tile.tree || s.flames[next]! > 0) continue;
+				s.flames[next] = TUNE.TREE_BURN_FRAMES;
+				s.flameTeam[next] = -1;
+			}
+		}
+		if (s.flames[cell] === 0) hitTile(s, c, cell, [99, 99, 99], 0, -1);
+	}
+	// A tank catches fire only once it has been in a flame or on burning ground for
+	// `FLAME_IGNITE_FRAMES` (owner, 2026-12-14); out of it, it cools a frame at a time.
+	s.tanks.forEach((t, i) => {
+		const singed = t.singed;
+		t.singed = false;
+		if (!t.alive || t.air > 0 || t.riding) {
+			t.scorch = 0;
+			return;
+		}
+		const cell = cellAt(c, t.x, t.y);
+		const onFire =
+			cell >= 0 && s.flames[cell]! > 0 && s.tile[cell] !== Tile.tree && s.flameTeam[cell] !== teamOf(c, i);
+		if (!singed && !onFire) {
+			if (t.scorch > 0) t.scorch--;
+			return;
+		}
+		if (t.scorch < TUNE.FLAME_IGNITE_FRAMES) t.scorch++;
+		if (t.scorch >= TUNE.FLAME_IGNITE_FRAMES) t.burn = Math.max(t.burn, TUNE.BURN_FRAMES / 3);
+	});
+}
+
 //turrets=======================================================================
+
+/**
+ * What a turret fires: the weapon it holds inside, when that is one that flies as a shell — a
+ * burst, a shotgun, a homing missile, a nuke… (owner, 2026-12-14) — and its own cannon otherwise.
+ */
+export function turretWeapon(item: number): number {
+	const w = ITEMS[item]?.weapon;
+	return w !== undefined && WEAPONS[w]!.kind === 'shell' ? w : Weapon.cannon;
+}
 
 /** Every turret tracks the nearest tank it can see — whoever's it is — and fires when lined up. */
 function stepTurrets(s: TanksState, c: TanksConst): void {
@@ -693,23 +848,30 @@ function stepTurrets(s: TanksState, c: TanksConst): void {
 		s.aim[cell] = wrapDir(s.aim[cell]! + Math.max(-TUNE.TURRET_TRACK, Math.min(TUNE.TURRET_TRACK, delta)));
 		if (s.cd[cell]! > 0 || Math.abs(delta) > 6) continue;
 		const dir = s.aim[cell]!;
-		s.bullets.push({
-			id: s.nextId++,
-			kind: BulletKind.shell,
-			owner: -1,
-			team: -1,
-			x: x + DIR_X[dir]! * 0.6,
-			y: y + DIR_Y[dir]! * 0.6,
-			vx: DIR_X[dir]! * TUNE.TURRET_SHELL_SPEED,
-			vy: DIR_Y[dir]! * TUNE.TURRET_SHELL_SPEED,
-			life: Math.ceil(TUNE.TURRET_RANGE / TUNE.TURRET_SHELL_SPEED),
-			weapon: Weapon.cannon,
-			damage: TUNE.TURRET_DAMAGE,
-			bounce: 0,
-			dir,
-			pierce: 0,
-		});
-		s.cd[cell] = TUNE.TURRET_RELOAD;
+		const w = turretWeapon(s.item[cell]!);
+		const def = WEAPONS[w]!;
+		const shots = w === Weapon.cannon ? 1 : Math.max(1, def.shots);
+		for (let k = 0; k < shots; k++) {
+			const d = wrapDir(dir + Math.round((k - (shots - 1) / 2) * def.spread));
+			const speed = w === Weapon.cannon ? TUNE.TURRET_SHELL_SPEED : def.speed;
+			s.bullets.push({
+				id: s.nextId++,
+				kind: BulletKind.shell,
+				owner: -1,
+				team: -1,
+				x: x + DIR_X[d]! * 0.6,
+				y: y + DIR_Y[d]! * 0.6,
+				vx: DIR_X[d]! * speed,
+				vy: DIR_Y[d]! * speed,
+				life: w === Weapon.cannon ? Math.ceil(TUNE.TURRET_RANGE / speed) : def.life,
+				weapon: w,
+				damage: w === Weapon.cannon ? TUNE.TURRET_DAMAGE : def.damage,
+				bounce: def.bounce,
+				dir: d,
+				pierce: 0,
+			});
+		}
+		s.cd[cell] = Math.max(TUNE.TURRET_RELOAD, def.cooldown);
 		ev(s, 'turret', x, y, dir);
 	}
 }
@@ -739,7 +901,7 @@ function buy(s: TanksState, c: TanksConst, i: number, cell: number): void {
 	if (c.config.players[i]!.grade) return;
 	const item = stallOffer(s, t, cell);
 	if (item <= 0) return;
-	t.money -= ITEMS[item]!.price;
+	pay(s, t, ITEMS[item]!.price);
 	collect(s, c, t, item);
 	s.cd[cell] = TUNE.STALL_RESTOCK;
 	ev(s, 'buy', t.x, t.y, item);
@@ -781,7 +943,7 @@ function board(s: TanksState, c: TanksConst, k: number, i: number): void {
 		ev(s, 'deny', t.x, t.y);
 		return;
 	}
-	t.money -= fare;
+	pay(s, t, fare);
 	t.riding = true;
 	t.vx = t.vy = t.kx = t.ky = 0;
 	cart.rider = i;

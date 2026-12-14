@@ -1,6 +1,6 @@
 // Ways to start a campaign stage as a boss (`campaignConfig`'s `asBoss`): F1 held as the stage is
-// chosen, or — a touch screen has no F1 — the stage held down for `BOSS_HOLD_MS`. The browser's
-// own F1 (help) is kept off the page.
+// chosen, or — a touch screen has no F1 — the stage held down for `BOSS_HOLD_MS`. F1 in the pause
+// menu opens the developer panel (`onF1`). The browser's own F1 (help) is kept off the page.
 let bossKey = false;
 
 /** How long a stage must be held down to start it as a boss. */
@@ -18,6 +18,15 @@ export function listenForCheats(): void {
 		if (e.key === 'F1') bossKey = false;
 	});
 	window.addEventListener('blur', () => (bossKey = false));
+}
+
+/** Calls `then` on each press of F1 (not its repeats) until the returned function is called. */
+export function onF1(then: () => void): () => void {
+	const down = (e: KeyboardEvent) => {
+		if (e.key === 'F1' && !e.repeat) then();
+	};
+	window.addEventListener('keydown', down);
+	return () => window.removeEventListener('keydown', down);
 }
 
 /** Whether F1 is down now: the stage about to start is played as a boss. */

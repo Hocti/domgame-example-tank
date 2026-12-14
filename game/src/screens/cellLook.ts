@@ -22,6 +22,7 @@ export const CELL_COLORS: Record<string, string> = {
 	'+': '#7a5a36',
 	X: '#cdb892',
 	O: '#7048e8',
+	E: '#a8323e',
 };
 
 /** What stands in the cell, as an icon of `assets/icons/`; ground types have none and are told apart by colour. */
@@ -38,6 +39,8 @@ export const CELL_ICONS: Record<string, string> = {
 	v: 'ui-down',
 	'<': 'ui-left',
 	O: 'o-teleport',
+	E: 'ui-enemy',
+	X: 'o-station',
 };
 
 export const CELL_NAMES: Record<string, string> = {
@@ -58,6 +61,9 @@ export const CELL_NAMES: Record<string, string> = {
 	'@': t2('Turret'),
 	O: t2('Teleporter (place two)'),
 	$: t2('Shop stall (lay an item on it to sell)'),
+	E: t2('Enemy start (single player)'),
+	'+': t2('Rail (a line runs station to station)'),
+	X: t2('Station (one at each end of a rail line)'),
 };
 
 /** Which seat starts on spawn corner `1`–`4`: seats take the corners in the order 1, 4, 2, 3. */

@@ -4,12 +4,18 @@ import { NO, type Input } from 'controlwrap';
 import { t, t2 } from '../i18n';
 import { icon } from '../icons';
 import { nav } from '../app';
-import { myLevels, newLevel } from '../store/levels';
+import { campaignStages } from '../game/stages';
+import { copyLevel, myLevels, newLevel } from '../store/levels';
 import { AnimScreen } from './transitions';
 import '../components';
 
 /** As many as the list shows without scrolling. */
 export const MAX_LEVELS = 12;
+
+/** The campaign stages as the copy select names them. A select's options hold no comma. */
+function stageLabels(): string[] {
+	return campaignStages().map((stage, i) => `${t('Stage {{n}}', { n: i + 1 })} ${t(stage.name).replace(/,/g, ' ')}`);
+}
 
 export class LevelsScreen extends AnimScreen {
 	static readonly tag = 'app-levels';
@@ -26,6 +32,19 @@ export class LevelsScreen extends AnimScreen {
 	private create = () => {
 		// The button is locked when the shelf is full, but a mouse can still press it.
 		if (myLevels().length < MAX_LEVELS) nav.toEditor(newLevel().id);
+	};
+
+	/** The campaign stage the copy button copies, by its place in the select's options. */
+	private copyFrom = 0;
+
+	private copy = () => {
+		const stage = campaignStages()[this.copyFrom];
+		if (stage && myLevels().length < MAX_LEVELS) nav.toEditor(copyLevel(stage).id);
+	};
+
+	private onCopyFrom = () => {
+		const value = (this.querySelector('app-select[name=copy-from]') as unknown as { value: string }).value;
+		this.copyFrom = Math.max(0, stageLabels().indexOf(value));
 	};
 
 	render() {
@@ -55,6 +74,22 @@ export class LevelsScreen extends AnimScreen {
 							</span>
 						</app-btn>`
 				)}
+				<app-select
+					name="copy-from"
+					options=${stageLabels().join(',')}
+					value=${stageLabels()[this.copyFrom] ?? ''}
+					help=${t2('The campaign stage the button below copies.')}
+					@callback=${this.onCopyFrom}
+					>${t('Campaign stage')}</app-select
+				>
+				<app-btn
+					name="copy"
+					?lock=${levels.length >= MAX_LEVELS}
+					lockhelp=${t2('The shelf is full. Delete a level to make room.')}
+					help=${t2('A copy of that stage to draw on. Export JSON from its menu writes a stage file.')}
+					@callback=${this.copy}
+					>${icon('ui-plus')} ${t('Copy that stage')}</app-btn
+				>
 				<app-btn name="back" @callback=${() => nav.toMenu()}>${t('Back')}</app-btn>
 			</app-list>
 		</div>`;

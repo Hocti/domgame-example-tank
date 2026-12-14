@@ -1,0 +1,56 @@
+{
+	"id": "stage-08",
+	"name": "Proving Ground",
+	"w": 17,
+	"h": 13,
+	"rows": [
+		".......BB........",
+		"........BB.......",
+		"..BB.RR...TT.T...",
+		"..BB.T.....TRTT..",
+		"TT.BBT.....T.....",
+		"TT.B.............",
+		"...BB...E.....BB.",
+		".....B........B..",
+		".....B.......BB..",
+		"............~~~..",
+		".12........T~~~..",
+		".34.....BBB.T....",
+		"........B.B......"
+	],
+	"items": [
+		"", "coin", "twinShot", "heart", "cash", "cash", "coin", "armorUp", "cash", "heart", "t.legs", "coin", "cash", "coin", "", "", "coin",
+		"tripleShot", "coin", "coin", "", "", "", "coin", "cash", "haste", "cash", "", "cash", "bag", "heart", "cash", "cash", "t.racing",
+		"cash", "coin", "w.mortar", "t.hover", "coin", "gem", "t.spiked", "bag", "coin", "", "coin", "coin", "coin", "coin", "coin", "coin", "bag",
+		"coin", "cash", "cash", "bag", "barrier", "coin", "", "coin", "cash", "coin", "coin", "battery", "twinShot", "coin", "coin", "coin", "cash",
+		"coin", "coin", "coin", "coin", "twinShot", "coin", "", "", "cash", "", "", "coin", "coin", "coin", "", "", "coin",
+		"bag", "coin", "w.rail", "w.beam", "", "", "", "coin", "bag", "coin", "battery", "cannonUp", "coin", "coin", "", "coin", "cash",
+		"t.hover", "atkUp", "atkUp", "heart", "coin", "coin", "cash", "coin", "", "coin", "haste", "tripleShot", "w.rail", "coin", "bag", "coin", "",
+		"coin", "coin", "armorUp", "w.mortar", "bag", "cash", "coin", "", "cash", "", "heart", "coin", "coin", "coin", "coin", "cash", "coin",
+		"coin", "", "coin", "power", "cash", "tripleShot", "cash", "", "", "", "", "battery", "bag", "cannonUp", "coin", "coin", "cash",
+		"w.ricochet", "bag", "w.c4", "coin", "haste", "", "mpUp", "cash", "coin", "coin", "cash", "coin", "", "coin", "cash", "coin", "",
+		"coin", "", "", "coin", "coin", "coin", "hpUp", "", "", "", "cash", "coin", "bag", "cash", "bag", "heart", "",
+		"coin", "", "", "cash", "coin", "", "bag", "coin", "bag", "coin", "coin", "cash", "battery", "", "coin", "regenUp", "cash",
+		"cash", "coin", "cash", "coin", "power", "coin", "coin", "heart", "coin", "", "coin", "coin", "tripleShot", "barrier", "coin", "coin", "cash"
+	],
+	"walls": [
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	],
+	"foes": [
+		{"level":3,"hp":0,"after":0,"boss":true}
+	],
+	"rules": {"win":"all","timeLimitSec":0,"shop":["w.aurora","w.gatling","t.hover"]},
+	"meta": {"format":1,"game":"tanks","note":"The boss, alone: three cells across and slow to turn. Its back is its weak point — get behind it. Water and shop walls do not stop it.","author":"generated 2026-12-14, edit freely"}
+}

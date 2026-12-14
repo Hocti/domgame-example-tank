@@ -1,0 +1,52 @@
+{
+	"id": "stage-01",
+	"name": "First Steps",
+	"w": 15,
+	"h": 11,
+	"rows": [
+		".......E....E..",
+		"....TT.........",
+		"....TT..BB.TT..",
+		"........BB.....",
+		".BBB.........BB",
+		"......TT.......",
+		"......TT.....E.",
+		".........TT.BB.",
+		".12.T....TT.BB.",
+		".34.T..B.TT....",
+		"....T..B......."
+	],
+	"items": [
+		"battery", "cash", "coin", "", "", "coin", "coin", "", "coin", "coin", "twinShot", "cash", "", "heart", "cash",
+		"twinShot", "cash", "coin", "coin", "cash", "cash", "coin", "", "coin", "cash", "heart", "coin", "cash", "bag", "coin",
+		"battery", "hpUp", "coin", "twinShot", "battery", "coin", "cash", "coin", "coin", "coin", "coin", "coin", "coin", "coin", "",
+		"", "coin", "coin", "", "", "", "", "coin", "bag", "coin", "coin", "heart", "battery", "coin", "cash",
+		"coin", "cash", "coin", "coin", "coin", "", "bag", "", "coin", "", "cash", "hpUp", "", "coin", "coin",
+		"hpUp", "coin", "heart", "coin", "coin", "coin", "cash", "coin", "cash", "coin", "bag", "", "coin", "coin", "",
+		"coin", "coin", "coin", "coin", "cash", "heart", "cash", "bag", "coin", "cash", "bag", "", "coin", "", "coin",
+		"", "coin", "", "battery", "coin", "coin", "", "coin", "coin", "coin", "coin", "coin", "heart", "coin", "coin",
+		"", "", "", "cash", "cash", "heart", "battery", "coin", "coin", "twinShot", "heart", "hpUp", "coin", "heart", "",
+		"coin", "", "", "coin", "heart", "coin", "heart", "cash", "coin", "bag", "bag", "bag", "heart", "coin", "coin",
+		"cash", "cash", "bag", "twinShot", "cash", "coin", "coin", "hpUp", "coin", "coin", "coin", "cash", "", "coin", "coin"
+	],
+	"walls": [
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	],
+	"foes": [
+		{"level":1,"hp":15,"after":0,"sight":"line"},
+		{"level":1,"hp":15,"after":0,"sight":"circle"},
+		{"level":1,"hp":25,"after":1,"sight":"line"}
+	],
+	"rules": {"win":"all","timeLimitSec":120,"shop":["w.shotgun","w.burst","t.racing"]},
+	"meta": {"format":1,"game":"tanks","note":"Trees and brick walls. Shoot through them, find the enemies before they find you.","author":"generated 2026-12-14, edit freely"}
+}

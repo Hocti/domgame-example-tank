@@ -15,22 +15,24 @@
 // moves, driven by `TankInput` instead of `pickMove` — see `hero`.
 import { t2 } from '../i18n';
 import { BOSS_HALF, TANK_HIT_R, TUNE } from './constants';
-import { CHARGED_SHOTS, WEAPONS, Weapon } from './items';
+import { CHARGED_SHOTS, ITEMS, Item, WEAPONS, Weapon } from './items';
 import { slide } from './movement';
+import { earn } from './pickups';
 import { frameDraw } from './random';
 import { blast, ev, hitRadius, hullHalf, hurtTank, isRobot, teamOf } from './rules';
-import { DIRS, DIR_X, DIR_Y, dirDelta, dirOf, wrapDir } from './tables';
+import { DIRS, DIR_X, DIR_Y, dirDelta, dirOf, toward, turns, wrapDir } from './tables';
 import {
 	BulletKind,
 	Tile,
+	Wall,
 	type BossState,
 	type TankInput,
 	type TankState,
 	type TanksConst,
 	type TanksState,
 } from './types';
-import { autoAim, fireAurora, railShot, spawn } from './weapons';
-import { boxHitsWall, cellAt, cellCenter, isBlock } from './world';
+import { autoAim, lightPillar, railShot, spawn } from './weapons';
+import { cellAt, cellCenter, isBlock, isGround } from './world';
 
 export const BossMove = {
 	/** Between attacks: it drives at the player, and the main gun fires when it is lined up. */
@@ -57,12 +59,16 @@ export const BossMove = {
 	stomp: 10,
 	/** The robot: marks on the ground round the target, then a missile on each. */
 	rain: 11,
-	/** The robot: an arm sweeps the ground in front of it. */
-	swipe: 12,
+	/** The robot: both arms stretched out, it turns round three times. */
+	whirl: 12,
+	/** Rocket pods on the far left and far right of the hull fire straight ahead: the lane between them is safe. */
+	pods: 13,
 } as const;
 
 const LASERS = 3;
 const ROCKETS = 3;
+/** How far out from the middle of the hull, to each side, the rocket pods sit. */
+export const POD_OUT = 1.35;
 /** Headings between two missiles as they leave the rack. */
 const ROCKET_FAN = 28;
 /** How far apart along a flank two side guns sit, and how far from the middle of the hull. */
@@ -94,10 +100,17 @@ export const HERO_ARMS: readonly { move: number; icon: string; name: string }[] 
 	{ move: BossMove.rockets, icon: 'w-missile', name: t2('Rockets') },
 	{ move: BossMove.lasers, icon: 'w-rail', name: t2('Lasers') },
 	{ move: BossMove.bombs, icon: 'w-bomb', name: t2('Bombs') },
+	{ move: BossMove.pods, icon: 'w-rockets', name: t2('Rocket pods') },
 	{ move: BossMove.jump, icon: 't-legs', name: t2('Jump') },
 ];
 /** The moves the player may drive through as a boss: the rest stand it still, or move it themselves. */
-const HERO_DRIVES: ReadonlySet<number> = new Set([BossMove.idle, BossMove.broadside, BossMove.rockets, BossMove.bombs]);
+const HERO_DRIVES: ReadonlySet<number> = new Set([
+	BossMove.idle,
+	BossMove.broadside,
+	BossMove.rockets,
+	BossMove.bombs,
+	BossMove.pods,
+]);
 /** How far ahead of the turret the player's aimed attacks are pointed. */
 const HERO_REACH = 8;
 
@@ -108,6 +121,8 @@ export function windupOf(move: number): number {
 			return TUNE.BOSS_BROADSIDE_WINDUP;
 		case BossMove.rockets:
 			return TUNE.BOSS_ROCKET_WINDUP;
+		case BossMove.pods:
+			return TUNE.BOSS_PODS_WINDUP;
 		case BossMove.lasers:
 			return (LASERS - 1) * TUNE.BOSS_LASER_LOCK_GAP + TUNE.BOSS_LASER_WINDUP;
 		case BossMove.bombs:
@@ -124,8 +139,8 @@ export function windupOf(move: number): number {
 			return TUNE.ROBOT_STOMP_WINDUP;
 		case BossMove.rain:
 			return TUNE.ROBOT_RAIN_WINDUP;
-		case BossMove.swipe:
-			return TUNE.ROBOT_SWIPE_WINDUP;
+		case BossMove.whirl:
+			return TUNE.ROBOT_WHIRL_WINDUP;
 		case BossMove.pillar:
 			return TUNE.BOSS_PILLAR_WINDUP;
 	}
@@ -173,6 +188,8 @@ export function buildBosses(c: TanksConst): BossState[] {
 				fists: [],
 				marks: [],
 				hits: [],
+				core: false,
+				salvo: 0,
 			},
 		];
 	});
@@ -230,17 +247,20 @@ function stepBoss(s: TanksState, c: TanksConst, b: BossState, input: TankInput |
 	let goal: Spot | undefined = e;
 	if (input) goal = hero(s, c, b, t, input);
 	else if (move === BossMove.idle) idle(s, c, b, t, e);
-	else if (e && (move === BossMove.rockets || move === BossMove.bombs)) approach(s, c, b.tank, e);
+	else if (e && (move === BossMove.rockets || move === BossMove.bombs || move === BossMove.pods))
+		approach(s, c, b.tank, e);
 	if (b.move === move) attack(s, c, b, t, goal);
 	if (t.air > 0) return;
 	crush(s, c, b.tank);
 	trample(s, c, b.tank);
+	if (input) gatherCoins(s, c, b.tank);
 }
 
 /** One frame of the attack under way, aimed at `goal`. */
 function attack(s: TanksState, c: TanksConst, b: BossState, t: TankState, goal: Spot | undefined): void {
 	if (b.move === BossMove.broadside) broadside(s, c, b, t);
 	else if (b.move === BossMove.rockets) rockets(s, c, b, t);
+	else if (b.move === BossMove.pods) pods(s, c, b, t);
 	else if (b.move === BossMove.lasers) lasers(s, c, b, t, goal);
 	else if (b.move === BossMove.bombs) bombs(s, c, b, t);
 	else if (b.move === BossMove.jump) jump(s, c, b, t, goal);
@@ -264,15 +284,6 @@ export function nearestEnemy(s: TanksState, c: TanksConst, i: number): number {
 	return best;
 }
 
-/** Whole headings to turn this frame at `rate` headings a frame: a rate under 1 turns on some frames only. */
-export function turns(tick: number, rate: number): number {
-	return Math.floor((tick + 1) * rate) - Math.floor(tick * rate);
-}
-
-export function toward(from: number, to: number, most: number): number {
-	return wrapDir(from + Math.max(-most, Math.min(most, dirDelta(from, to))));
-}
-
 /** Which of `count` things, `gap` frames apart, happens `at` frames after the first was due — or −1 for none this frame. */
 export function nth(at: number, gap: number, count: number): number {
 	if (at < 0) return -1;
@@ -290,6 +301,7 @@ export function begin(s: TanksState, b: BossState, t: TankState, move: number): 
 	b.spin = 0;
 	b.marks = [];
 	b.hits = [];
+	b.core = move === BossMove.sweep || move === BossMove.stomp;
 	if (move === BossMove.idle) return;
 	b.sincePillar = move === BossMove.pillar ? 0 : b.sincePillar + 1;
 	ev(s, 'windup', t.x, t.y, move);
@@ -367,6 +379,7 @@ function pickMove(s: TanksState, c: TanksConst, b: BossState, t: TankState, e: T
 		[BossMove.lasers, 3],
 		[BossMove.rockets, d > 4 ? 3 : 1],
 		[BossMove.broadside, beside ? 6 : 1],
+		[BossMove.pods, off < 40 && d > 3 ? 4 : 1],
 		[BossMove.bombs, behind ? 6 : d < 3.5 ? 2 : 0.5],
 		[BossMove.jump, behind || d > 6 ? 3 : 1],
 		[BossMove.charge, off < 24 && d > 2.5 ? 5 : off < 48 ? 2 : 0],
@@ -413,6 +426,39 @@ function broadside(s: TanksState, c: TanksConst, b: BossState, t: TankState): vo
 		}
 	}
 	const done = TUNE.BOSS_BROADSIDE_WINDUP + (def.burst - 1) * Math.max(1, def.burstGap) + rest(c, b);
+	if (b.t >= done) begin(s, b, t, BossMove.idle);
+}
+
+/**
+ * The rocket pods: a rocket from the far left and the far right of the hull at once, straight along
+ * it, `BOSS_PODS_VOLLEYS` times. A tank dead ahead, between the two lanes, is not touched.
+ */
+function pods(s: TanksState, c: TanksConst, b: BossState, t: TankState): void {
+	const def = WEAPONS[Weapon.rockets]!;
+	const gap = Math.max(1, def.burstGap);
+	const k = nth(b.t - TUNE.BOSS_PODS_WINDUP, gap, TUNE.BOSS_PODS_VOLLEYS);
+	if (k >= 0) {
+		for (const side of [-1, 1]) {
+			const out = wrapDir(t.body + side * (DIRS / 4));
+			const x = t.x + DIR_X[out]! * POD_OUT + DIR_X[t.body]! * 0.6;
+			const y = t.y + DIR_Y[out]! * POD_OUT + DIR_Y[t.body]! * 0.6;
+			spawn(
+				s,
+				c,
+				b.tank,
+				Weapon.rockets,
+				BulletKind.shell,
+				x,
+				y,
+				DIR_X[t.body]! * def.speed,
+				DIR_Y[t.body]! * def.speed,
+				def.life,
+				def.damage
+			);
+			ev(s, 'turret', x, y, t.body);
+		}
+	}
+	const done = TUNE.BOSS_PODS_WINDUP + (TUNE.BOSS_PODS_VOLLEYS - 1) * gap + rest(c, b);
 	if (b.t >= done) begin(s, b, t, BossMove.idle);
 }
 
@@ -579,7 +625,7 @@ function pillar(s: TanksState, c: TanksConst, b: BossState, t: TankState, e: Spo
 		const off = dirDelta(t.dir, to);
 		if (b.spin === 0 && off !== 0) b.spin = Math.sign(off);
 		if (off * b.spin > 0) t.dir = toward(t.dir, to, turns(s.tick, TUNE.BOSS_PILLAR_TURN));
-		fireAurora(s, c, b.tank, WEAPONS[Weapon.aurora]!, TUNE.BOSS_PILLAR_HALF);
+		lightPillar(s, c, b.tank, WEAPONS[Weapon.aurora]!, TUNE.BOSS_PILLAR_HALF);
 		return;
 	}
 	if (since >= TUNE.BOSS_PILLAR_FRAMES + rest(c, b) * 1.5) begin(s, b, t, BossMove.idle);
@@ -609,9 +655,12 @@ function hero(s: TanksState, c: TanksConst, b: BossState, t: TankState, input: T
 	if (b.move !== BossMove.pillar) t.dir = toward(t.dir, aim, turns(s.tick, TUNE.HERO_AIM_TURN));
 	if (HERO_DRIVES.has(b.move) && steering) drive(s, c, b.tank, stick, input);
 
-	const picked = input.weaponPick >= 0 && input.weaponPick < HERO_ARMS.length ? input.weaponPick : -1;
-	if ((input.swap && !t.prevSwap) || (picked >= 0 && picked !== b.arm)) {
-		b.arm = picked >= 0 ? picked : (b.arm + 1) % HERO_ARMS.length;
+	t.swapHold = input.swapBack ? t.swapHold + 1 : 0;
+	const held = t.swapHold === TUNE.BACK_HOLD_FRAMES ? 0 : -1;
+	const picked = input.weaponPick >= 0 && input.weaponPick < HERO_ARMS.length ? input.weaponPick : held;
+	const step = input.swap && !t.prevSwap ? 1 : input.swapBack && !t.prevSwapBack ? -1 : 0;
+	if (step || (picked >= 0 && picked !== b.arm)) {
+		b.arm = picked >= 0 ? picked : (b.arm + step + HERO_ARMS.length) % HERO_ARMS.length;
 		ev(s, 'arm', t.x, t.y, b.arm);
 	}
 	const move = HERO_ARMS[b.arm]!.move;
@@ -636,6 +685,7 @@ function hero(s: TanksState, c: TanksConst, b: BossState, t: TankState, input: T
 	if (fresh(input.dash, t.prevDash) && b.move !== BossMove.charge && t.dashCd > 0) ev(s, 'deny', t.x, t.y);
 	t.prevFire = input.fire;
 	t.prevSwap = input.swap;
+	t.prevSwapBack = input.swapBack;
 	t.prevDash = input.dash;
 	t.prevSpecial = input.special;
 	if (b.move === BossMove.jump) return landing(s, c, b.tank, aim);
@@ -681,8 +731,9 @@ function footprint(c: TanksConst, x: number, y: number, half: number): number[] 
 }
 
 /**
- * Whether boss `i` cannot stand with its middle at (x, y): off the map, over what it cannot
- * break, or pushing further into another boss — two hulls never close in on each other.
+ * Whether boss `i` cannot stand with its middle at (x, y): off the map, over steel or ground the
+ * arena has lost, or pushing further into another boss — two hulls never close in on each other.
+ * It wades through water, and breaks a shop's stalls and walls as it goes (owner, 2026-12-14).
  */
 export function blocked(s: TanksState, c: TanksConst, x: number, y: number, i: number): boolean {
 	const t = s.tanks[i]!;
@@ -690,7 +741,7 @@ export function blocked(s: TanksState, c: TanksConst, x: number, y: number, i: n
 	for (const cell of footprint(c, x, y, half)) {
 		if (cell < 0) return true;
 		const tile = s.tile[cell];
-		if (tile === Tile.steel || tile === Tile.water || tile === Tile.stall || tile === Tile.gone) return true;
+		if (tile === Tile.steel || tile === Tile.gone) return true;
 	}
 	for (const b of s.bosses) {
 		const o = s.tanks[b.tank]!;
@@ -702,21 +753,43 @@ export function blocked(s: TanksState, c: TanksConst, x: number, y: number, i: n
 		if (Math.abs(ox - x) >= apart || Math.abs(oy - y) >= apart) continue;
 		if ((ox - x) ** 2 + (oy - y) ** 2 < (ox - t.x) ** 2 + (oy - t.y) ** 2) return true;
 	}
-	return boxHitsWall(c, x, y, half);
+	return false;
 }
 
-/** Every tree, wall, rock and turret under boss `i` is flattened; what it hid is left lying there. */
+/**
+ * Every tree, wall, rock, turret and stall under boss `i` is flattened — what it hid, or sold, is
+ * left lying there — and so is every edge wall its hull reaches across.
+ */
 export function crush(s: TanksState, c: TanksConst, i: number, quiet = false): void {
 	const t = s.tanks[i]!;
-	for (const cell of footprint(c, t.x, t.y, hullHalf(c, i))) {
+	const under = footprint(c, t.x, t.y, hullHalf(c, i));
+	for (const cell of under) {
 		if (cell < 0) continue;
 		const tile = s.tile[cell]!;
-		if (!isBlock(tile) && tile !== Tile.turret) continue;
+		const north = under.includes(cell - c.w) ? Wall.north : 0;
+		const west = cell % c.w > 0 && under.includes(cell - 1) ? Wall.west : 0;
+		if (s.walls[cell]! & (north | west)) {
+			s.walls[cell] = s.walls[cell]! & ~(north | west);
+			if (!quiet) ev(s, 'break', (cell % c.w) + 0.5, Math.floor(cell / c.w) + 0.5, Tile.brick);
+		}
+		if (!isBlock(tile) && tile !== Tile.turret && tile !== Tile.stall) continue;
 		s.tile[cell] = Tile.floor;
 		s.hp[cell] = 0;
 		if (quiet) continue;
 		const [x, y] = cellCenter(c, cell);
-		ev(s, 'break', x, y, tile);
+		ev(s, 'break', x, y, tile === Tile.stall ? Tile.brick : tile);
+	}
+}
+
+/** The player's boss picks up the money it drives over, coins of every size; nothing else. */
+function gatherCoins(s: TanksState, c: TanksConst, i: number): void {
+	const t = s.tanks[i]!;
+	for (const cell of footprint(c, t.x, t.y, hullHalf(c, i))) {
+		if (cell < 0 || !isGround(s.tile[cell]!)) continue;
+		const money = ITEMS[s.item[cell]!]?.money ?? 0;
+		if (money <= 0) continue;
+		s.item[cell] = Item.none;
+		earn(s, t, money);
 	}
 }
 

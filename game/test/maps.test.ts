@@ -1,9 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { generateMap } from '../src/game/mapgen';
-import { RECIPES, STAGES, getRecipe } from '../src/game/maps';
+import { RECIPES, getRecipe } from '../src/game/maps';
 import { ITEMS, Item } from '../src/game/items';
-import { TUNE } from '../src/game/constants';
 import { buildConst, buildState } from '../src/game/TanksGame';
 import { Tile } from '../src/game/types';
 import { wallBetween } from '../src/game/world';
@@ -63,7 +62,7 @@ describe.each(cases)('map %s, seed %s', (mapId, seed) => {
 			const at = queue.pop()!;
 			const x = at % c.w;
 			for (const to of [x > 0 ? at - 1 : -1, x < c.w - 1 ? at + 1 : -1, at - c.w, at + c.w]) {
-				if (to < 0 || to >= n || seen.has(to) || !open(to) || wallBetween(c, at, to)) continue;
+				if (to < 0 || to >= n || seen.has(to) || !open(to) || wallBetween(s, c, at, to)) continue;
 				seen.add(to);
 				queue.push(to);
 			}
@@ -75,34 +74,5 @@ describe.each(cases)('map %s, seed %s', (mapId, seed) => {
 		const again = generateMap(getRecipe(mapId), seed);
 		expect(again.rows).toEqual(c.map.rows);
 		expect(generateMap(getRecipe(mapId), `${seed}!`).rows).not.toEqual(c.map.rows);
-	});
-});
-
-describe('campaign', () => {
-	it('names a real map for every stage, opens with at most three weak enemies, and grows more dangerous', () => {
-		for (const stage of STAGES) expect(getRecipe(stage.mapId)).toBeDefined();
-		const lineUps = STAGES.filter((stage) => !stage.bosses);
-		for (const stage of lineUps) {
-			const starters = stage.foes.filter((f) => f.after === 0);
-			expect(starters.length).toBeGreaterThan(0);
-			expect(starters.length).toBeLessThanOrEqual(3);
-			for (const f of starters) expect(f.hp).toBeLessThanOrEqual(TUNE.BASE_HP * 0.4);
-			const last = stage.foes[stage.foes.length - 1]!;
-			expect(last.after).toBeGreaterThan(0);
-			expect(last.hp).toBeGreaterThan(starters[0]!.hp);
-			expect(last.after).toBeLessThan(stage.foes.length);
-		}
-		const turrets = lineUps.map((stage) => getRecipe(stage.mapId).turrets);
-		expect(turrets[0]).toBe(0);
-		expect(turrets[turrets.length - 1]).toBe(Math.max(...turrets));
-	});
-
-	it('ends with the bosses: one alone, then three at once, then the giant robot', () => {
-		expect(STAGES.slice(-3).map((stage) => [stage.bosses, stage.foes.length, stage.robot ?? false])).toEqual([
-			[1, 0, false],
-			[3, 0, false],
-			[1, 0, true],
-		]);
-		expect(STAGES.slice(0, -3).every((stage) => !stage.bosses)).toBe(true);
 	});
 });

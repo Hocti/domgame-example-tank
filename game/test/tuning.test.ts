@@ -37,7 +37,9 @@ describe('the balance files', () => {
 
 	it('put every weapon, tyre, item and object number in play', () => {
 		expect(WEAPONS[Weapon.cannon]!.damage).toBe(8);
-		expect(WEAPONS[Weapon.nuke]!.special).toBe(true);
+		expect(WEAPONS[Weapon.nuke]!.slot).toBe('special');
+		expect(WEAPONS[Weapon.mortar]!.slot).toBe('bomb');
+		expect(WEAPONS[Weapon.axe]!.slot).toBe('melee');
 		expect(WEAPONS[Weapon.nuke]!.ammo).toBe(1);
 		expect(CHARGED_SHOTS.map((c) => c.frames)).toEqual([28, 76]);
 		expect(TIRES[Tire.hover]!.water).toBe(true);
@@ -87,7 +89,7 @@ describe('the balance files', () => {
 
 	it('refuse a special weapon of a kind the special trigger cannot fire', () => {
 		expect(() => applyTuning(withCell('weapons', 'beam', 'slot', 'special'))).toThrow(
-			/a beam cannot be a special weapon/
+			/a beam cannot go in the special slot/
 		);
 		expect(() => applyTuning(withCell('weapons', 'ricochet', 'slot', 'special'))).toThrow(/needs ammo/);
 	});

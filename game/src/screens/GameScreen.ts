@@ -24,6 +24,7 @@ import { adaptInputs, aimHeading, mouseSeat, padInUse, seatControllers, type Mou
 import {
 	ITEMS,
 	Item,
+	NO_BOMB,
 	NO_SPECIAL,
 	TIRES,
 	TIRE_COUNT,
@@ -57,8 +58,13 @@ import { pauseKeyDown } from './pauseKey';
 import { AnimScreen } from './transitions';
 import '../components';
 
-/** The weapon, special weapon (−1: leave the slot as it is) and tyre the pause menu's armory hands out. */
-export type ArmoryChoice = { weapon: number; special: number; tire: number };
+const HERO_ICONS: readonly string[] = HERO_ARMS.map((arm) => arm.icon);
+
+/**
+ * What the pause menu's armory hands out: a weapon, a special weapon and a bomb (−1: leave the slot
+ * as it is), a tyre, and the developer panel's switches (`Dev`).
+ */
+export type ArmoryChoice = { weapon: number; special: number; bomb: number; tire: number; dev: number };
 
 /** How long "somebody left" stays on screen. */
 const NOTE_MS = 4000;
@@ -122,8 +128,10 @@ export class GameScreen extends AnimScreen {
 	pausedBy: number = ControllerId.SYSTEM;
 	/** What the pause menu's armory is set to (`MatchConfig.armory`), until the match runs again. */
 	armoryChoice?: ArmoryChoice;
-	/** The armory's picks, handed to the simulation one a frame once the match runs again. */
-	private armoryPicks: Partial<TankInput>[] = [];
+	/** The armory's picks, handed to the simulation one a frame once the match runs again, each on its seat. */
+	private armoryPicks: { seat: number; pick: Partial<TankInput> }[] = [];
+	/** The developer panel is open in the pause menu (F1 there, offline only; owner 2026-12-15) for the rest of the match. */
+	devOpen = false;
 
 	private readonly runner = new MatchRunner<TanksState, TankInput, TanksSim, MatchConfig>({
 		frameSeconds: 1 / FPS,
@@ -214,7 +222,6 @@ export class GameScreen extends AnimScreen {
 		this.renderer.focus = this.humans;
 		this.renderer.centered = this.touchSeat >= 0;
 		this.renderer.zoom = settings.get().view.zoom / 100;
-		host.addEventListener('wheel', this.onWheel, { passive: false });
 		host.addEventListener('pointerdown', this.onPinchDown);
 		host.addEventListener('pointermove', this.onPinchMove);
 		host.addEventListener('pointerup', this.onPinchUp);
@@ -269,18 +276,27 @@ export class GameScreen extends AnimScreen {
 				settings.get().controls.autoAim,
 				!settings.get().controls.autoEquip
 			);
-			const pick = this.armoryPicks.shift();
-			const seat = this.armorySeat;
-			if (pick && inputs[seat]) inputs[seat] = { ...inputs[seat], ...pick };
+			const next = this.armoryPicks[0];
+			if (next && inputs[next.seat] && this.takesInput(next.seat)) {
+				this.armoryPicks.shift();
+				inputs[next.seat] = { ...inputs[next.seat]!, ...next.pick };
+			}
 			return inputs;
 		});
 		const game = this.game;
 		if (!game || step === 'handshake' || step === 'finished') return true;
 		if (!hiddenNow()) this.renderer?.draw(game.fullState);
 		const mine = game.fullState.tanks[this.touchSeat];
-		if (mine) this.touch?.sync(mine);
+		if (mine) this.touch?.sync(mine, this.heroArms(game.fullState));
 		this.syncHud();
 		return true;
+	}
+
+	/** The armaments of the touch seat's boss, for the touch controls' icons; undefined when it is a tank. */
+	private heroArms(s: TanksState): { icons: readonly string[]; current: number } | undefined {
+		if (!isHero(this.match.fullConst, this.touchSeat)) return undefined;
+		const boss = s.bosses.find((b) => b.tank === this.touchSeat);
+		return boss ? { icons: HERO_ICONS, current: boss.arm } : undefined;
 	}
 
 	/**
@@ -290,13 +306,21 @@ export class GameScreen extends AnimScreen {
 	private mouseAim(ips: InputGroup): MouseAim | undefined {
 		const mouse = this.mouse;
 		const tank = this.game?.fullState.tanks[this.mouseSeat];
-		if (!mouse?.live || !tank?.alive || !this.renderer) return undefined;
+		const press = mouse?.take();
+		const stepOnly = press ? { aim: -1, fire: false, special: false, bomb: false, press } : undefined;
+		if (!mouse?.live || !tank?.alive || !this.renderer) return stepOnly;
 		if (this.config.players[this.mouseSeat]!.controllerIndex === SOLO_CONTROLLER && padInUse(ips)) {
 			mouse.rest();
-			return undefined;
+			return stepOnly;
 		}
 		const [x, y] = this.renderer.toWorld(mouse.x, mouse.y);
-		return { aim: aimHeading(x - tank.x, y - tank.y), fire: mouse.left, special: mouse.right };
+		return {
+			aim: aimHeading(x - tank.x, y - tank.y),
+			fire: mouse.left,
+			special: mouse.right,
+			bomb: mouse.middle,
+			press,
+		};
 	}
 
 	/**
@@ -350,11 +374,6 @@ export class GameScreen extends AnimScreen {
 		settings.set({ view: { zoom: z } });
 		if (this.renderer) this.renderer.zoom = z / 100;
 	}
-
-	private onWheel = (e: WheelEvent): void => {
-		e.preventDefault();
-		this.setZoom(settings.get().view.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
-	};
 
 	/** Two fingers on the arena zoom it. */
 	private onPinchDown = (e: PointerEvent): void => {
@@ -533,16 +552,38 @@ export class GameScreen extends AnimScreen {
 		return this.config.armory ? this.config.players.findIndex((p) => p.controllerIndex === SOLO_CONTROLLER) : -1;
 	}
 
-	/** The armory's choice, as the picks that make the tank match it. */
+	/**
+	 * The seat the pause menu equips: the armory's, or with the developer panel open the seat of
+	 * whoever paused (the first human seat if that was no seat's controller). −1: none.
+	 */
+	get gearSeat(): number {
+		if (this.armorySeat >= 0) return this.armorySeat;
+		if (!this.devOpen || this.session) return -1;
+		const players = this.config.players;
+		const by = players.findIndex((p) => !p.cpu && p.controllerIndex === this.pausedBy);
+		if (by >= 0) return by;
+		return this.touchSeat >= 0 ? this.touchSeat : players.findIndex((p) => !p.cpu);
+	}
+
+	/** Whether the next frame reads seat `seat`'s input: not in the countdown, the last frames, or while its tank is down. */
+	private takesInput(seat: number): boolean {
+		const s = this.game?.fullState;
+		return s?.phase === Phase.play && s.tanks[seat]?.alive === true;
+	}
+
+	/** The armory's choice, as the picks that make the tank match it: the developer's switches first, so the rest are allowed. */
 	private takeArmoryChoice(): void {
 		const choice = this.armoryChoice;
-		const tank = this.game?.fullState.tanks[this.armorySeat];
+		const seat = this.gearSeat;
+		const tank = this.game?.fullState.tanks[seat];
 		this.armoryChoice = undefined;
 		if (!choice || !tank) return;
-		if (choice.weapon !== tank.weapon) this.armoryPicks.push({ weaponPick: choice.weapon });
-		if (choice.special >= 0 && choice.special !== tank.special)
-			this.armoryPicks.push({ weaponPick: choice.special });
-		if (choice.tire !== tank.tire) this.armoryPicks.push({ tirePick: choice.tire });
+		const push = (pick: Partial<TankInput>) => this.armoryPicks.push({ seat, pick });
+		if (choice.dev !== tank.dev) push({ dev: choice.dev });
+		if (choice.weapon !== tank.weapon) push({ weaponPick: choice.weapon });
+		if (choice.special >= 0 && choice.special !== tank.special) push({ weaponPick: choice.special });
+		if (choice.bomb >= 0 && choice.bomb !== tank.bomb) push({ weaponPick: choice.bomb });
+		if (choice.tire !== tank.tire) push({ tirePick: choice.tire });
 	}
 
 	setPaused(paused: boolean): void {
@@ -579,7 +620,7 @@ export class GameScreen extends AnimScreen {
 			s.crown?.wearer,
 			...s.tanks.map(
 				(k) =>
-					`${k.alive}${k.reserve}${k.lives}|${Math.ceil(k.respawn / FPS)}|${Math.ceil(k.hp)}/${k.maxHp}|${Math.ceil(k.armor)}|${Math.round(k.mp / 2)}/${k.maxMp}|${k.money}|${k.kills}|${k.score}|${k.burn > 0}|${k.weapons}|${k.weapon}|${k.charger}|${k.special}|${Math.ceil(k.rounds)}|${Math.ceil(k.boost / FPS)}|${Math.ceil(k.haste / FPS)}|${Math.ceil(k.shield / FPS)}|${Math.ceil(k.twin / FPS)}|${Math.ceil(k.triple / FPS)}|${k.swing > 0 ? k.swingWith : -1}|${k.tires}|${k.tire}|${k.dashCd > 0}|${k.carrying}`
+					`${k.alive}${k.reserve}${k.lives}|${Math.ceil(k.respawn / FPS)}|${Math.ceil(k.hp)}/${k.maxHp}|${Math.ceil(k.armor)}|${Math.round(k.mp / 2)}/${k.maxMp}|${k.money}|${k.kills}|${k.score}|${k.burn > 0}|${k.weapons}|${k.weapon}|${k.charger}|${k.special}|${Math.ceil(k.rounds)}|${Math.ceil(k.boost / FPS)}|${Math.ceil(k.haste / FPS)}|${Math.ceil(k.shield / FPS)}|${Math.ceil(k.twin / FPS)}|${Math.ceil(k.triple / FPS)}|${k.swing > 0 ? k.swingWith : -1}|${k.tires}|${k.tire}|${k.dashCd > 0}|${k.bomb}|${k.bombCd > 0}`
 			),
 		].join(';');
 		if (key === this.hudKey) return;
@@ -601,9 +642,14 @@ export class GameScreen extends AnimScreen {
 	private cardSeats(): { left: number[]; right: number[]; foes: number; bosses: number[] } {
 		const tanks = this.match.fullState.tanks;
 		if (!this.config.solo) return { left: [0, 3], right: [2, 1], foes: -1, bosses: [] };
-		const bosses = this.match.fullState.bosses.map((b) => b.tank).filter((i) => !isHero(this.match.fullConst, i));
-		const foes = tanks.filter((k, i) => i > 0 && (k.alive || k.reserve || k.respawn > 0)).length;
-		return { left: [0], right: [], foes: bosses.length ? -1 : foes, bosses };
+		const players = this.config.players;
+		const bosses = this.match.fullState.bosses.map((b) => b.tank).filter((i) => players[i]!.cpu);
+		const counted = (i: number) =>
+			!!players[i]!.cpu && (!this.config.targets || !!players[i]!.target) && !players[i]!.respawn;
+		const foes = tanks.filter((k, i) => counted(i) && (k.alive || k.reserve || k.respawn > 0)).length;
+		// Players together at one machine: a card each, two at most on the left and the rest on the right.
+		const humans = players.flatMap((p, i) => (p.cpu ? [] : [i]));
+		return { left: humans.slice(0, 2), right: humans.slice(2), foes: bosses.length ? -1 : foes, bosses };
 	}
 
 	/** A boss's HP. With several, one slim row each, edged in the colour its hull is drawn in. */
@@ -630,7 +676,9 @@ export class GameScreen extends AnimScreen {
 				<span class="tabular-nums">${Math.ceil(hp)}</span>
 			</div>
 			<div class="mt-1 h-[1.1rem] overflow-hidden rounded bg-white/15">${fill}</div>
-			<div class="mt-1 text-[0.85rem] font-bold text-amber-300">${t('Weak point: its back')}</div>
+			<div class="mt-1 text-[0.85rem] font-bold text-amber-300">
+				${this.config.players[i]!.robot ? t('Weak point: its chest, open in the eye beam and the stomp') : t('Weak point: its back')}
+			</div>
 		</div>`;
 	}
 
@@ -730,7 +778,7 @@ export class GameScreen extends AnimScreen {
 		// The touch player's weapons and tyres are on the touch controls, where a tap picks them.
 		const kit = i !== this.touchSeat;
 		// The one card of a stage has the room the enemies' cards would have taken.
-		const big = !!this.config.solo && kit;
+		const big = !!this.config.solo && kit && this.config.players.filter((p) => !p.cpu).length === 1;
 		const boosts = (
 			[
 				[Item.power, tank.boost],
@@ -778,13 +826,17 @@ export class GameScreen extends AnimScreen {
 											>${icon(WEAPONS[w]!.icon)}${badge(w === Weapon.cannon && tank.charger ? '★' : '')}</span
 										>`
 								)}
-								${tank.carrying ? html`<span class="rounded bg-white/20 p-[0.1em]">${icon('o-rock')}</span>` : ''}
 								<span class="mx-[0.1em] text-white/30">|</span>
 								<span
 									class="rounded p-[0.1em] ${tank.special >= 0 ? 'bg-fuchsia-400/30 ring-2 ring-fuchsia-400' : 'opacity-30 grayscale'}"
 									>${icon(tank.special >= 0 ? WEAPONS[tank.special]!.icon : NO_SPECIAL)}${badge(
 										tank.special >= 0 ? String(Math.ceil(tank.rounds)) : ''
 									)}</span
+								>
+								<span
+									class="rounded p-[0.1em] ${tank.bomb >= 0 ? 'bg-orange-400/30 ring-2 ring-orange-400' : 'opacity-30 grayscale'} ${tank.bombCd > 0 ? 'grayscale' : ''}"
+									title=${tank.bomb >= 0 ? t(WEAPONS[tank.bomb]!.name) : t('Bomb slot')}
+									>${icon(tank.bomb >= 0 ? WEAPONS[tank.bomb]!.icon : NO_BOMB)}</span
 								>
 								<span class="mx-[0.1em] text-white/30">|</span>
 								${tires.map(
@@ -884,9 +936,11 @@ export class GameScreen extends AnimScreen {
 					cards.foes >= 0
 						? html`<div
 								class="rounded-lg border-2 border-white/25 bg-black/60 px-4 py-2 text-center font-black leading-tight"
-								title=${t('Enemies left')}
+								title=${this.config.targets ? t('Targets left') : t('Enemies left')}
 							>
-								<div class="text-[0.9rem] font-bold text-white/75">${t('Enemies left')}</div>
+								<div class="text-[0.9rem] font-bold text-white/75">
+									${this.config.targets ? t('Targets left') : t('Enemies left')}
+								</div>
 								<div class="text-[2.2rem] leading-none">${icon('ui-enemy')}×${cards.foes}</div>
 							</div>`
 						: ''

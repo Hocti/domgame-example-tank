@@ -6,7 +6,7 @@ import { L1R1, NO, type Input } from 'controlwrap';
 import { sfx } from '../audio/sfx';
 import { t, t2 } from '../i18n';
 import { icon } from '../icons';
-import { HIDDEN_WEAPONS, ITEMS, Item, TIRES, WEAPONS } from '../game/items';
+import { ITEMS, Item, TIRES, WEAPONS } from '../game/items';
 import { PANEL_STYLE } from './panelStyle';
 import { AnimPanel } from './transitions';
 import '../components';
@@ -79,23 +79,26 @@ export class HowToPanel extends AnimPanel {
 
 	private controls(): string[] {
 		const ctx = glyphCtxForPlayer(this.controllerIndex);
-		const buttons = [
-			t('%fire% Fire · %special% Special weapon'),
-			t('%dash% Dash'),
-			t('%swap% Next weapon · %gear% Change tyres'),
-		];
+		const buttons = [t('%fire% Fire · %special% Special weapon · %bomb% Bomb'), t('%dash% Dash')];
 		if (!ctx.keyboard) {
 			return [
 				t('%l_all% Drive: push the way you want to go'),
 				t('%r_all% Aim the turret. Aiming does not fire'),
 				...buttons,
+				t('%dpad_right% Next weapon · %dpad_left% Previous — hold it: back to the cannon'),
+				t('%dpad_up% Next tyres · %dpad_down% Previous — hold it: back on wheels'),
 			];
 		}
+		buttons.push(
+			t('%swap% Next weapon · %swapBack% Previous — hold it: back to the cannon'),
+			t('%gear% Next tyres · %gearBack% Previous — hold it: back on wheels')
+		);
 		const lines = [t('%up% %left% %down% %right% Drive: press the way you want to go')];
 		if (ctx.mapping?.aimUp) {
 			lines.push(
 				t('%aimUp% %aimLeft% %aimDown% %aimRight% Aim the turret. Aiming does not fire'),
-				t('Mouse: point to aim. Left button fires, right button is the special weapon')
+				t('Mouse: point to aim. Left button fires, right button is the special weapon, middle button the bomb'),
+				t('Mouse wheel: weapons · side buttons: tyres')
 			);
 		}
 		return [...lines, ...buttons];
@@ -138,7 +141,7 @@ export class HowToPanel extends AnimPanel {
 						${t('A destroyed tank leaves coins, every weapon, tyre and upgrade it had picked up, and sometimes a repair kit, where it stood: they belong to whoever gets there first.')}
 					</p>
 					<p class="mt-2 text-white/70">
-						${t('A frame marks gear that lasts: red a weapon, green a special weapon, blue tyres, yellow a permanent upgrade.')}
+						${t('A frame marks gear that lasts: red a weapon, green a special weapon, orange a bomb, blue tyres, yellow an upgrade.')}
 					</p>`;
 			case 2:
 				return html`<div class="columns-2 gap-x-8">
@@ -210,9 +213,15 @@ export class HowToPanel extends AnimPanel {
 				</div>`;
 			case 3:
 				return html`<div class="columns-2 gap-x-8 text-[0.85rem]">
-					${WEAPONS.filter((_, w) => !HIDDEN_WEAPONS.includes(w)).map((w) => html`<div class="break-inside-avoid">${this.row(w.icon, `${t(w.name)} — ${t(w.help)}`)}</div>`)}
+					${WEAPONS.map((w) => html`<div class="break-inside-avoid">${this.row(w.icon, `${t(w.name)} — ${t(w.help)}`)}</div>`)}
 					<div class="break-inside-avoid text-white/70">
 						${t('A special weapon sits in its own slot, one at a time, and has its own button. It costs no energy; when its rounds are spent it is gone.')}
+					</div>
+					<div class="break-inside-avoid text-white/70">
+						${t('The bomb, C4 and the mortar sit in the bomb slot, one at a time, and have their own button. A new one replaces the old; each use costs energy.')}
+					</div>
+					<div class="break-inside-avoid text-white/70">
+						${t('A stage cleared keeps your bomb and your melee weapons for the next one; a stage lost takes them away.')}
 					</div>
 					<div class="break-inside-avoid text-white/70">
 						${t('Up against an enemy, fire swings the axe, hammer, drill axe or laser sword you own by itself, as it does at a tree: no need to change weapon.')}

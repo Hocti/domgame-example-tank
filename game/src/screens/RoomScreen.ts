@@ -1,6 +1,7 @@
-// Online, step two: the room. Everyone in it brings one tank; the host chooses the arena and the
-// rules and says when to start. The settings live in the room's data, so every machine reads the
-// same ones — and the host's machine is the room, so it closes when the host leaves.
+// Online, step two: the room. The host chooses the arena and the rules; Start takes every machine
+// to the join screen, where each seats as many players as it has people at its controllers
+// (`JoinScreen`). The settings live in the room's data, so every machine reads the same ones —
+// and the host's machine is the room, so it closes when the host leaves.
 import { AlertPanel, register, html } from 'domgameui';
 import { NO, type Input } from 'controlwrap';
 import { sfx } from '../audio/sfx';
@@ -12,16 +13,17 @@ import { RECIPES, getRecipe } from '../game/maps';
 import { MAX_TANKS, SCORE_HPS, SCORE_TARGETS } from '../game/matchSetup';
 import { seatCss } from '../game/palette';
 import {
-	announceStart,
+	DELAYS,
 	cpusThatFit,
 	encodeSetup,
 	hostLevel,
 	lobby,
+	openJoin,
+	readPhase,
 	readSetup,
 	reopenRoom,
 	setHostLevel,
 	startProblem,
-	takeStart,
 	type RoomSetup,
 } from '../net/online';
 import { myLevels } from '../store/levels';
@@ -41,6 +43,14 @@ function levelLabel(level: LevelDef, k: number): string {
 
 function timeLabel(sec: number): string {
 	return sec === 0 ? t('No limit') : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+}
+
+function onOff(on: boolean): string {
+	return on ? t('On') : t('Off');
+}
+
+function delayLabel(frames: number): string {
+	return frames === 0 ? t('Auto') : t('{{n}} frames', { n: frames });
 }
 
 function livesLabel(n: number): string {
@@ -63,7 +73,7 @@ export class RoomScreen extends AnimScreen {
 		}
 		const changed = (): void => {
 			this.requestUpdate();
-			this.checkStart();
+			this.checkJoin();
 		};
 		this.offs.push(
 			l.on('memberJoin', changed),
@@ -71,9 +81,10 @@ export class RoomScreen extends AnimScreen {
 			l.on('roomDataChanged', changed),
 			l.on('roomClosed', ({ reason }) => this.closed(reason === 'kicked'))
 		);
-		// Back from a match: the room takes players again.
-		void reopenRoom();
-		this.checkStart();
+		// Back from a match: the room takes players again. A guest arriving while the room says
+		// who plays goes straight there.
+		if (this.isHost()) void reopenRoom();
+		else this.checkJoin();
 	}
 
 	disconnectedCallback(): void {
@@ -99,14 +110,13 @@ export class RoomScreen extends AnimScreen {
 		return room ? readSetup(room) : null;
 	}
 
-	/** The room says a match begins: every machine builds its end of it from the same room data. */
-	private checkStart(): void {
-		if (this.left) return;
-		const match = takeStart();
-		if (!match) return;
+	/** The host has said Start: every machine goes to say who plays on it. */
+	private checkJoin(): void {
+		const room = lobby()?.room;
+		if (this.left || !room || readPhase(room) !== 'join') return;
 		this.left = true;
 		sfx('go');
-		nav.toGame(match.config, { kind: 'online' }, match.session);
+		nav.toRoomJoin();
 	}
 
 	private closed(kicked: boolean): void {
@@ -177,6 +187,13 @@ export class RoomScreen extends AnimScreen {
 
 	private onCpus = (): void => this.write({ cpus: Number(this.valueOf('cpus')) || 0 });
 
+	private onRollback = (): void => this.write({ rollback: this.valueOf('rollback') === t('On') });
+
+	private onUdp = (): void => this.write({ udp: this.valueOf('udp') === t('On') });
+
+	private onDelay = (): void =>
+		this.write({ delay: [0, ...DELAYS].find((n) => delayLabel(n) === this.valueOf('delay')) ?? 0 });
+
 	private onCpuLevel = (): void =>
 		this.write({ cpuLevel: CPU_NAMES.findIndex((name) => t(name) === this.valueOf('cpu-level')) + 1 || 2 });
 
@@ -185,12 +202,13 @@ export class RoomScreen extends AnimScreen {
 		const setup = this.setup();
 		// A mouse presses a locked button too.
 		if (!room || !setup || !this.isHost() || startProblem(setup, room.members.length)) return;
-		void announceStart();
+		void openJoin();
 	};
 
 	private renderSeats(setup: RoomSetup) {
 		const l = lobby()!;
 		const members = l.room!.members.slice(0, MAX_TANKS);
+		// Each machine brings one player at least; how many more it brings is said on the join screen.
 		const cpus = cpusThatFit(setup, members.length);
 		const slot = (k: number, body: unknown, dim = false) =>
 			html`<div
@@ -205,10 +223,7 @@ export class RoomScreen extends AnimScreen {
 				if (m)
 					return slot(
 						k,
-						html`<div class="text-[2.2rem] font-black leading-none" style="color:${seatCss(k)}">
-								${t('P{{n}}', { n: k + 1 })}
-							</div>
-							<div class="max-w-[11rem] truncate text-[1.2rem] font-bold">
+						html`<div class="max-w-[11rem] truncate text-[1.5rem] font-black" style="color:${seatCss(k)}">
 								${m.isHost ? html`${icon('i-crown')} ` : ''}${m.name}
 							</div>
 							${m.id === l.self?.id ? html`<div class="text-[0.9rem] text-white/60">${t('You')}</div>` : ''}`
@@ -299,11 +314,35 @@ export class RoomScreen extends AnimScreen {
 				@callback=${this.onCpuLevel}
 				>${t('CPU level')}</app-select
 			>
+			<app-select
+				name="rollback"
+				options=${[t('On'), t('Off')].join(',')}
+				value=${onOff(setup.rollback)}
+				help=${t2('On: a tank moves at once and is corrected if the other machine pressed something else. Off: every machine waits for every press.')}
+				@callback=${this.onRollback}
+				>${t('Rollback')}</app-select
+			>
+			<app-select
+				name="udp"
+				options=${[t('On'), t('Off')].join(',')}
+				value=${onOff(setup.udp)}
+				help=${t2('On: presses also travel the fast way, which may lose some. They always travel the sure way too.')}
+				@callback=${this.onUdp}
+				>${t('UDP')}</app-select
+			>
+			<app-select
+				name="delay"
+				options=${[0, ...DELAYS].map(delayLabel).join(',')}
+				value=${delayLabel(setup.delay)}
+				help=${t2('Frames between a press and the tank moving. Auto measures the connection and keeps adjusting.')}
+				@callback=${this.onDelay}
+				>${t('Input delay')}</app-select
+			>
 			<app-btn
 				name="start"
 				?lock=${!!problem}
 				lockhelp=${problem}
-				help=${t2('Start the match for everyone in the room.')}
+				help=${t2('Everyone says who plays on their machine, then the match begins.')}
 				@callback=${this.start}
 				>${t('Start')}</app-btn
 			>
@@ -334,6 +373,11 @@ export class RoomScreen extends AnimScreen {
 								<span>${t('Lives')}</span><b>${livesLabel(setup.lives)}</b>
 							</div>`
 				}
+				<div class="flex justify-between"><span>${t('Rollback')}</span><b>${onOff(setup.rollback)}</b></div>
+				<div class="flex justify-between"><span>${t('UDP')}</span><b>${onOff(setup.udp)}</b></div>
+				<div class="flex justify-between">
+					<span>${t('Input delay')}</span><b>${delayLabel(setup.delay)}</b>
+				</div>
 			</div>
 			<p class="animate-pulse text-[1.3rem] font-bold text-white/70">${t('Waiting for the host to start…')}</p>
 			<app-list class="block w-[20rem] text-[1.3rem]">

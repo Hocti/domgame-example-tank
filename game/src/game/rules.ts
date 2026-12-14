@@ -18,6 +18,7 @@ import { frameDraw } from './random';
 import { DIRS, DIR_X, DIR_Y, dirDelta, dirOf, wrapDir } from './tables';
 import {
 	BulletKind,
+	Dev,
 	Tile,
 	type Bullet,
 	type Ev,
@@ -96,7 +97,7 @@ function groundNear(s: TanksState, c: TanksConst, t: TankState): number[] {
 	return DROP_CELLS.map(([dx, dy]) => cellAt(c, t.x + dx, t.y + dy)).filter((cell) => {
 		if (cell < 0 || !isGround(s.tile[cell]!)) return false;
 		const [x, y] = cellCenter(c, cell);
-		return !crossesWall(c, t.x, t.y, x, y);
+		return !crossesWall(s, c, t.x, t.y, x, y);
 	});
 }
 
@@ -160,35 +161,49 @@ export function hurtTank(
 	from?: readonly [number, number]
 ): void {
 	const t = s.tanks[j]!;
-	if (!t.alive || t.shield > 0 || t.riding) return;
+	if (!t.alive || t.shield > 0 || t.riding || t.dev & Dev.hp) return;
 	const attacker = s.tanks[by];
 	const dealt = attacker ? damageShare(attacker) : 1;
 	const origin = from ?? (attacker ? ([attacker.x, attacker.y] as const) : undefined);
 	const boss = isBoss(c, j);
-	const behind = boss && fromBehind(t, origin);
-	const taken = boss ? (behind ? TUNE.BOSS_REAR_TAKEN : TUNE.BOSS_FRONT_TAKEN) : 1;
+	const weak = boss && weakSpot(s, c, j, origin);
+	const taken = boss ? (weak ? weakTaken(c, j) : TUNE.BOSS_FRONT_TAKEN) : 1;
 	const hit = dmg * dealt * taken;
 	const soaked = Math.min(t.armor, hit);
 	t.armor -= soaked;
 	t.armorWait = TUNE.ARMOR_REGEN_WAIT;
 	t.hp = Math.max(0, t.hp - (hit - soaked));
 	if (hit > 0) ev(s, 'dmg', t.x, t.y, hit, j);
+	// An enemy that has not seen anybody yet knows where a hit came from.
+	if (attacker && c.config.players[j]!.sight) t.ai.alert = Math.max(t.ai.alert, TUNE.SIGHT_LOSE_FRAMES);
 	if (!quiet) {
 		t.hurt = 8;
 		ev(s, 'hit', t.x, t.y, j);
-		if (behind) ev(s, 'weak', origin![0], origin![1], j);
+		if (weak) ev(s, 'weak', origin![0], origin![1], j);
 		if (!boss && hit >= TUNE.HIT_STOP_MIN) hitStop(t, hit, origin);
 	}
 	if (t.hp <= 0) destroyTank(s, c, j, by);
 }
 
-/** Whether a blow from `from` lands on the boss's back: within `BOSS_REAR_ARC` headings of straight behind its hull. */
-function fromBehind(t: TankState, from: readonly [number, number] | undefined): boolean {
+/**
+ * Whether a blow from `from` lands on boss `j`'s weak point: a boss's back, within `BOSS_REAR_ARC`
+ * headings of straight behind its hull; the robot's chest, within `ROBOT_CORE_ARC` of straight ahead
+ * of its body, and only while it is open (`BossState.core`, owner 2026-12-15).
+ */
+function weakSpot(s: TanksState, c: TanksConst, j: number, from: readonly [number, number] | undefined): boolean {
+	const t = s.tanks[j]!;
 	if (!from) return false;
 	const dx = from[0] - t.x;
 	const dy = from[1] - t.y;
 	if (dx === 0 && dy === 0) return false;
-	return Math.abs(dirDelta(wrapDir(t.body + DIRS / 2), dirOf(dx, dy))) <= TUNE.BOSS_REAR_ARC;
+	if (!isRobot(c, j)) return Math.abs(dirDelta(wrapDir(t.body + DIRS / 2), dirOf(dx, dy))) <= TUNE.BOSS_REAR_ARC;
+	const open = s.bosses.some((b) => b.tank === j && b.core);
+	return open && Math.abs(dirDelta(t.body, dirOf(dx, dy))) <= TUNE.ROBOT_CORE_ARC;
+}
+
+/** The share of a hit on boss `j`'s weak point it takes. */
+function weakTaken(c: TanksConst, j: number): number {
+	return isRobot(c, j) ? TUNE.ROBOT_CORE_TAKEN : TUNE.BOSS_REAR_TAKEN;
 }
 
 /** Freeze a hit tank, and load the knock it takes once the freeze is over (`TanksGame`'s `stepTank`). */
@@ -215,13 +230,12 @@ export function destroyTank(s: TanksState, c: TanksConst, j: number, by: number)
 	const from = s.tanks[by];
 	t.hp = 0;
 	t.alive = false;
-	t.carrying = false;
 	t.riding = false;
 	t.burstLeft = 0;
 	t.salvo = 0;
 	t.burn = 0;
 	t.air = 0;
-	if (c.config.players[j]!.sandbag) t.respawn = TUNE.RESPAWN_FRAMES;
+	if (c.config.players[j]!.sandbag || c.config.players[j]!.respawn) t.respawn = TUNE.RESPAWN_FRAMES;
 	else if (c.config.score) t.respawn = TUNE.SCORE_RESPAWN_FRAMES;
 	else if (t.lives > 0) {
 		t.lives--;
@@ -243,8 +257,9 @@ export function destroyTank(s: TanksState, c: TanksConst, j: number, by: number)
 }
 
 /**
- * The items that hand back everything a tank picked up: weapons, the special weapon, tyres,
- * upgrades. Not the rocket pod every tank starts with, nor what only a shop sells.
+ * The items that hand back everything a tank picked up: weapons, the special weapon, the bomb,
+ * tyres, the upgrades picked up on the field. Not the rocket pod every tank starts with, what only
+ * a shop sells, or the permanent upgrades bought between stages.
  */
 function gearOf(t: TankState): number[] {
 	const items: number[] = [];
@@ -254,6 +269,7 @@ function gearOf(t: TankState): number[] {
 		else if (!SHOP_ONLY.includes(w)) items.push(weaponItem(w));
 	}
 	if (t.special >= 0 && t.special !== STARTING_SPECIAL) items.push(weaponItem(t.special));
+	if (t.bomb >= 0) items.push(weaponItem(t.bomb));
 	for (let k = 1; k < TIRE_COUNT; k++) if (t.tires & (1 << k)) items.push(tireItem(k));
 	const upgrades: readonly (readonly [number, number])[] = [
 		[Item.cannonUp, t.charger ? 1 : 0],

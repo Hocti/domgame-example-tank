@@ -2,8 +2,9 @@
 import { describe, it, expect } from 'vitest';
 import { TUNE } from '../src/game/constants';
 import { CHARGED_SHOTS, Item, STARTING_SPECIAL, WEAPONS, Weapon, weaponItem } from '../src/game/items';
-import { BulletKind, Tile } from '../src/game/types';
-import { EAST, FULL, RIGHT, arm, health, human, load, place, run, startGame } from './helpers';
+import { BulletKind, Tile, Wall } from '../src/game/types';
+import { auroraWidth } from '../src/game/weapons';
+import { DOWN, EAST, FULL, RIGHT, arm, health, human, load, place, run, startGame } from './helpers';
 
 const fire = { aim: RIGHT, fire: true } as const;
 const special = { aim: RIGHT, special: true } as const;
@@ -74,34 +75,94 @@ describe('the special slot', () => {
 });
 
 describe('super aurora cannon', () => {
-	it('pours a pillar through every block in the line and burns the tank behind them', () => {
+	const wind = TUNE.AURORA_WINDUP;
+	const bore = TUNE.AURORA_BORE_FRAMES;
+
+	it('gathers light for AURORA_WINDUP frames, spending nothing, and lets go of it if the trigger comes up first', () => {
+		const game = startGame(open, [human(0), human(1)]);
+		const t = game.fullState.tanks[0]!;
+		load(t, Weapon.aurora);
+		run(game, wind, special);
+		expect([t.auroraT, t.rounds, t.pillar]).toEqual([wind, WEAPONS[Weapon.aurora]!.ammo, 0]);
+		run(game, 1);
+		expect([t.auroraT, t.pillar]).toEqual([0, 0]);
+		run(game, wind + 1, special);
+		expect(t.pillar).toBeGreaterThan(0);
+	});
+
+	it('once fired, pours until the last round is spent with the trigger let go, widening at AURORA_THICK_2, _4 and _8 rounds left', () => {
+		const game = startGame(open, [human(0), human(1)]);
+		const t = game.fullState.tanks[0]!;
+		load(t, Weapon.aurora);
+		run(game, wind + 1, special);
+		const widths: number[] = [];
+		let frames = 1;
+		while (t.special === Weapon.aurora && frames < 1000) {
+			expect(t.pillar).toBeGreaterThan(0);
+			const w = auroraWidth(t);
+			if (widths.at(-1) !== w) widths.push(w);
+			expect(w).toBe(
+				t.rounds <= TUNE.AURORA_THICK_8
+					? 8
+					: t.rounds <= TUNE.AURORA_THICK_4
+						? 4
+						: t.rounds <= TUNE.AURORA_THICK_2
+							? 2
+							: 1
+			);
+			run(game, 1);
+			frames++;
+		}
+		expect(widths).toEqual([1, 2, 4, 8]);
+		expect(frames).toBe(Math.ceil(WEAPONS[Weapon.aurora]!.ammo / TUNE.AURORA_DRAIN));
+		expect(t.auroraT).toBe(0);
+	});
+
+	it('burns through one block every AURORA_BORE_FRAMES, then burns the tank behind them', () => {
 		const game = startGame(['1TBR...2', '........', '3......4'], [human(0), human(1)]);
 		const [t, e] = game.fullState.tanks;
 		load(t!, Weapon.aurora);
 		place(e!, 6.5, 0.5);
-		run(game, 30, special);
-		expect(game.fullState.tile.slice(1, 4)).toEqual([Tile.floor, Tile.floor, Tile.floor]);
-		expect(health(e!)).toBeLessThan(FULL - 40);
+		const tiles = () => game.fullState.tile.slice(1, 4);
+		run(game, wind + bore - 1, special);
+		expect(tiles()).toEqual([Tile.tree, Tile.brick, Tile.rock]);
+		run(game, 1, special);
+		expect(tiles()).toEqual([Tile.floor, Tile.brick, Tile.rock]);
+		run(game, 2 * bore, special);
+		expect(tiles()).toEqual([Tile.floor, Tile.floor, Tile.floor]);
+		expect(health(e!)).toBe(FULL);
+		run(game, 10, special);
+		expect(health(e!)).toBeLessThan(FULL);
 	});
 
-	it('stops at steel', () => {
-		const game = startGame(['1.#.T..2', '........', '3......4'], [human(0), human(1)]);
+	it('burns through steel and an edge wall the same way', () => {
+		const walls = new Array(8 * 3).fill(0);
+		walls[4] = Wall.west;
+		const game = startGame(['1.#.T..2', '........', '3......4'], [human(0), human(1)], {}, [], walls);
 		load(game.fullState.tanks[0]!, Weapon.aurora);
-		run(game, 30, special);
+		run(game, wind + bore, special);
+		expect(game.fullState.tile[2]).toBe(Tile.floor);
+		expect(game.fullState.walls[4]! & Wall.west).toBe(Wall.west);
+		run(game, bore, special);
+		expect(game.fullState.walls[4]! & Wall.west).toBe(0);
 		expect(game.fullState.tile[4]).toBe(Tile.tree);
-		expect(game.fullState.hp[4]).toBe(TUNE.TREE_HP);
+		run(game, bore, special);
+		expect(game.fullState.tile[4]).toBe(Tile.floor);
 	});
 
-	it('runs dry in a few seconds of holding', () => {
+	it('turns the turret AURORA_TURN headings a frame at most while it pours', () => {
 		const game = startGame(open, [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
 		load(t, Weapon.aurora);
-		run(game, 100, special);
-		expect(t.rounds).toBe(50);
-		run(game, 99, special);
-		expect(t.special).toBe(Weapon.aurora);
-		run(game, 1, special);
-		expect(t.special).toBe(-1);
+		run(game, wind + 1, special);
+		expect(t.dir).toBe(RIGHT);
+		const frames = 10;
+		run(game, frames, { aim: DOWN, special: true });
+		expect(t.dir).toBeGreaterThan(RIGHT);
+		expect(t.dir).toBeLessThanOrEqual(Math.ceil(frames * TUNE.AURORA_TURN));
+		const turned = t.dir;
+		run(game, 1, { aim: DOWN });
+		expect(t.dir - turned).toBeLessThanOrEqual(Math.ceil(TUNE.AURORA_TURN));
 	});
 });
 

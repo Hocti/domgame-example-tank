@@ -2,10 +2,10 @@
 // every controller's (`adaptInputs`' `touch`), already quantised.
 //
 // Left thumb: one stick, the way to go, whatever the tyre. Right thumb: an aim stick, a fire
-// button for shooting the way the hull faces, the special weapon and dash. Here, and only here,
+// button for shooting the way the hull faces, the special weapon, the bomb slot and dash. Here, and only here,
 // aiming also fires: a thumb on the aim stick has no finger left for a trigger. Weapons and
 // tyres are picked by tapping their icons. A button that has to wait — fire after a shot, the
-// special weapon, dash — fills with a disc that grows as the wait runs out.
+// special weapon, the bomb slot, dash — fills with a disc that grows as the wait runs out.
 //
 // Each control captures its own pointer, so any number of fingers work at once. Positions are
 // read against the control's own on-screen rect, which already includes the UI root's scale.
@@ -13,7 +13,7 @@
 // Where each stick and button sits, and how big it is, is the player's (`settings.touch.layout`,
 // Settings › Controls › Touch layout). In `edit` mode nothing is played: a finger drags a control.
 import { aimHeading, stickAxes } from '../game/inputAdapter';
-import { NO_SPECIAL, TIRES, TIRE_COUNT, WEAPONS, WEAPON_COUNT, Weapon, isHeld } from '../game/items';
+import { NO_BOMB, NO_SPECIAL, TIRES, TIRE_COUNT, WEAPONS, WEAPON_COUNT, Weapon, isHeld } from '../game/items';
 import { IDLE_INPUT, type TankInput, type TankState } from '../game/types';
 import { isTouchDevice } from 'platform_env';
 import { iconElement, iconUrl } from '../icons';
@@ -42,7 +42,8 @@ const STICK_TRAVEL = 0.42;
 /** A stick's base, and the square round it where a thumb still pushes it, in em at size 100%. */
 const STICK_EM = 11;
 const STICK_ZONE_EM = 20;
-const BUTTON_EM: Record<'fire' | 'special' | 'dash', number> = { fire: 6.4, special: 4.8, dash: 4.8 };
+const BUTTON_EM: Record<HoldPart, number> = { fire: 6.4, special: 4.8, dash: 4.8, bomb: 4.8 };
+type HoldPart = 'fire' | 'special' | 'dash' | 'bomb';
 
 function el(tag: string, css: string, text = ''): HTMLElement {
 	const e = document.createElement(tag);
@@ -66,15 +67,18 @@ export class TouchControls extends HTMLElement {
 	private firing = false;
 	private dashing = false;
 	private special = false;
+	private bombing = false;
 	private weaponPick = -1;
 	private tirePick = -1;
 	/** The aim stick's last heading: the frame it is let go still points there, so a charged shell goes where it was aimed. */
 	private lastAim = -1;
 	private fireGauge?: Gauge;
 	private specialGauge?: Gauge;
+	private bombGauge?: Gauge;
 	private dashGauge?: Gauge;
 	private shownKit = '';
 	private specialIcon = pictured(NO_SPECIAL, '1.9em');
+	private bombIcon = pictured(NO_BOMB, '1.9em');
 	private specialRounds = el(
 		'span',
 		'position:absolute;right:.2em;bottom:.1em;font-size:1em;font-weight:900;color:#ffd43b'
@@ -192,6 +196,7 @@ export class TouchControls extends HTMLElement {
 			aim,
 			fire: pushed >= 0 || this.firing,
 			special: this.special,
+			bomb: this.bombing,
 			dash: this.dashing,
 			weaponPick: this.weaponPick,
 			tirePick: this.tirePick,
@@ -201,18 +206,26 @@ export class TouchControls extends HTMLElement {
 		return out;
 	}
 
-	/** Follow the tank this screen drives: its kit is the icons, its special weapon the special button. */
-	sync(t: TankState): void {
+	/**
+	 * Follow the tank this screen drives: its kit is the icons, its special weapon the special
+	 * button. A player's boss has `arms` instead — its armaments, the one in use, a tap picking one.
+	 */
+	sync(t: TankState, arms?: { icons: readonly string[]; current: number }): void {
 		this.meter(this.fireGauge, t.cooldown);
 		this.meter(this.specialGauge, t.specialCd);
+		this.meter(this.bombGauge, t.bombCd);
 		this.meter(this.dashGauge, t.dashCd);
-		const kit = `${t.weapons}|${t.weapon}|${t.tires}|${t.tire}|${t.alive}|${t.charger}|${t.special}|${Math.ceil(t.rounds)}`;
+		const kit = arms
+			? `arms|${arms.current}|${t.alive}`
+			: `${t.weapons}|${t.weapon}|${t.tires}|${t.tire}|${t.alive}|${t.charger}|${t.special}|${Math.ceil(t.rounds)}|${t.bomb}`;
 		if (kit === this.shownKit) return;
 		this.shownKit = kit;
-		this.buildKit(t);
+		this.buildKit(t, arms);
 		this.specialIcon.src = iconUrl(t.special >= 0 ? WEAPONS[t.special]!.icon : NO_SPECIAL);
 		this.specialIcon.style.opacity = t.special >= 0 ? '1' : '.35';
 		this.specialRounds.textContent = t.special >= 0 ? String(Math.ceil(t.rounds)) : '';
+		this.bombIcon.src = iconUrl(t.bomb >= 0 ? WEAPONS[t.bomb]!.icon : NO_BOMB);
+		this.bombIcon.style.opacity = t.bomb >= 0 ? '1' : '.35';
 	}
 
 	/** Hold weapon `k` from the next frame, as tapping its icon does: the HUD's own icons call this too. */
@@ -224,7 +237,7 @@ export class TouchControls extends HTMLElement {
 	release(): void {
 		this.move.x = this.move.y = this.aim.x = this.aim.y = 0;
 		this.lastAim = -1;
-		this.firing = this.dashing = this.special = false;
+		this.firing = this.dashing = this.special = this.bombing = false;
 	}
 
 	/** Grow a button's disc by how much of its wait has gone; none at all once it is ready. */
@@ -310,6 +323,9 @@ export class TouchControls extends HTMLElement {
 	private buildButtons(): void {
 		const special = this.holdButton('special', (on) => (this.special = on));
 		special.append(this.specialIcon, this.specialRounds);
+		const bomb = this.holdButton('bomb', (on) => (this.bombing = on));
+		bomb.append(this.bombIcon);
+		this.bombGauge = this.gauge(bomb);
 		const dash = this.holdButton('dash', (on) => (this.dashing = on));
 		dash.appendChild(pictured('ui-dash', '1.9em'));
 		const fire = this.holdButton('fire', (on) => (this.firing = on));
@@ -319,7 +335,7 @@ export class TouchControls extends HTMLElement {
 		this.fireGauge = this.gauge(fire);
 	}
 
-	private holdButton(part: 'fire' | 'special' | 'dash', set: (on: boolean) => void): HTMLElement {
+	private holdButton(part: HoldPart, set: (on: boolean) => void): HTMLElement {
 		const b = this.box(
 			part,
 			BUTTON_EM[part],
@@ -345,8 +361,8 @@ export class TouchControls extends HTMLElement {
 		return b;
 	}
 
-	/** The owned weapons and tyres as icons; a tap picks one. */
-	private buildKit(t: TankState): void {
+	/** The owned weapons and tyres as icons — a boss's armaments instead, with `arms`; a tap picks one. */
+	private buildKit(t: TankState, arms?: { icons: readonly string[]; current: number }): void {
 		this.kit.replaceChildren();
 		if (!t.alive) return;
 		const row = (
@@ -385,6 +401,19 @@ export class TouchControls extends HTMLElement {
 			}
 			return r;
 		};
+		if (arms) {
+			this.kit.append(
+				row(
+					arms.icons.length,
+					(1 << arms.icons.length) - 1,
+					arms.current,
+					(k) => arms.icons[k]!,
+					(k) => (this.weaponPick = k),
+					'#ffd43b'
+				)
+			);
+			return;
+		}
 		this.kit.append(
 			row(
 				TIRE_COUNT,

@@ -97,13 +97,17 @@ function drive(state: TanksState, seat: number, tick: number): TankInput {
 		aim: (tick + seat * 53) % 300 < 40 ? -1 : aim,
 		fire: (tick + seat * 7) % 20 < 12,
 		special: (tick + seat * 19) % 240 === 0,
+		bomb: (tick + seat * 23) % 300 === 0,
 		auto: seat % 2 === 0,
 		keep: seat % 3 === 0,
 		swap: (tick + seat * 31) % 400 === 0,
+		swapBack: (tick + seat * 37) % 450 < 40,
 		dash: (tick + seat * 41) % 170 === 0,
 		gear: (tick + seat * 61) % 500 === 0,
+		gearBack: (tick + seat * 43) % 520 < 3,
 		weaponPick: -1,
 		tirePick: -1,
+		dev: -1,
 	};
 }
 

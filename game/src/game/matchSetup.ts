@@ -1,10 +1,12 @@
 // Turns "which stage" or "who is in which seat" into the `MatchConfig` a match is built from.
 import { randomSeed } from 'utils/rng';
 import { t2 } from '../i18n';
-import { levelOptions, type LevelDef } from './levels';
+import { levelOptions, levelRules, type LevelDef } from './levels';
 import { CPU_LEVEL_MAX } from './ai';
 import { TUNE } from './constants';
-import { STAGES, foeGrade, type Foe } from './maps';
+import { WEAPONS, WEAPON_KEYS, type WeaponKey } from './items';
+import { foeGrade, type Foe } from './maps';
+import { campaignStages } from './stages';
 import {
 	SOLO_CONTROLLER,
 	type Difficulty,
@@ -29,7 +31,7 @@ export function versusSeats(joined: readonly number[], cpus: number, cpuLevel: n
 /** The four corners of an arena. */
 export const MAX_TANKS = 4;
 
-/** What a campaign stage starts with: what the stage before was cleared with. */
+/** What one player starts a campaign stage with: what the stage before, and the shop after it, left them. */
 export type StageStart = { money: number; kit?: Kit };
 
 export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];
@@ -40,111 +42,133 @@ export function enemyStrength(difficulty: Difficulty): number {
 }
 
 /**
- * The human on the solo seat, with what the stage before left them — or, with `asBoss` (F1 held
- * as the stage starts, or the stage held down on a touch screen), a boss of their own: `HERO_HP`
- * and `HERO_ARMOR`, no money, no kit, driven through `boss.ts`.
+ * The humans of a stage, one per controller in `seats` (join order; `[SOLO_CONTROLLER]` for one
+ * player every controller drives), each with what the stage before left them — or, with `asBoss`
+ * (F1 held as the stage starts, or the stage held down on a touch screen), each a boss of their
+ * own: `HERO_HP` and `HERO_ARMOR`, no kit, driven through `boss.ts`.
  */
-function soloSeat(start: StageStart, asBoss = false): PlayerSetup {
-	const seat = { controllerIndex: SOLO_CONTROLLER, cpu: 0, team: 0, color: 0 };
-	if (asBoss) return { ...seat, hp: TUNE.HERO_HP, armor: TUNE.HERO_ARMOR, power: TUNE.BOSS_POWER, boss: true };
+function humanSeats(seats: readonly number[], starts: readonly StageStart[], asBoss: boolean): PlayerSetup[] {
+	return seats.slice(0, MAX_TANKS).map((controllerIndex, k) => {
+		const seat = { controllerIndex, cpu: 0, team: 0, color: k };
+		if (asBoss) return { ...seat, hp: TUNE.HERO_HP, armor: TUNE.HERO_ARMOR, power: TUNE.BOSS_POWER, boss: true };
+		const start = starts[k];
+		return { ...seat, ...(start?.money ? { money: start.money } : {}), ...(start?.kit ? { kit: start.kit } : {}) };
+	});
+}
+
+/** A weapon named in a level file, or −1 for none or one this build does not have. */
+function weaponOf(key: string | undefined): number {
+	return key ? WEAPON_KEYS.indexOf(key as WeaponKey) : -1;
+}
+
+/**
+ * An enemy of a stage, `strength` times as tough as its grade: a boss has no armour (its plating
+ * is `BOSS_FRONT_TAKEN`) and, with no HP of its own, the balance files' — several at once
+ * `BOSS_GROUP_HP` each, the giant robot `ROBOT_HP`.
+ */
+function enemySeat(f: Foe, k: number, bosses: number, strength: number, sandbag: boolean): PlayerSetup {
+	const color = 1 + (k % 3);
+	if (f.boss || f.robot) {
+		const hp = f.hp > 0 ? f.hp : f.robot ? TUNE.ROBOT_HP : bosses > 1 ? TUNE.BOSS_GROUP_HP : TUNE.BOSS_HP;
+		return {
+			controllerIndex: -1,
+			cpu: CPU_LEVEL_MAX,
+			team: 1,
+			color,
+			hp: hp * strength,
+			armor: 0,
+			power: TUNE.BOSS_POWER * strength,
+			boss: true,
+			...(f.robot ? { robot: true } : {}),
+			...(f.target ? { target: true } : {}),
+		};
+	}
+	const grade = foeGrade(f.level);
+	const weapon = weaponOf(f.weapon);
+	const special = weaponOf(f.special);
 	return {
-		...seat,
-		...(start.money ? { money: start.money } : {}),
-		...(start.kit ? { kit: start.kit } : {}),
+		controllerIndex: -1,
+		cpu: f.level,
+		team: 1,
+		color,
+		hp: f.hp * strength,
+		grade: Math.max(1, Math.min(3, f.level)),
+		armor: grade.armor * strength,
+		power: grade.power * strength,
+		after: f.after,
+		...(sandbag ? { sandbag } : {}),
+		...(f.sight === 'line' || f.sight === 'circle' ? { sight: f.sight } : {}),
+		...(f.respawn ? { respawn: true } : {}),
+		...(f.target ? { target: true } : {}),
+		...(typeof f.spawn === 'number' ? { spawn: f.spawn } : {}),
+		...(weapon >= 0 || special >= 0
+			? { kit: { weapon, special, rounds: special >= 0 ? WEAPONS[special]!.ammo : 0, tire: -1 } }
+			: {}),
 	};
 }
 
 /**
- * One human on the solo seat against a line-up of enemies allied against them, `strength` times
- * as tough as their grade. Sandbags are only the enemies there from the start: one that never
- * stays down would hold every reinforcement back.
+ * The humans against a level's own enemies, allied against them. Sandbags are only the enemies
+ * there from the start: one that never stays down would hold every reinforcement back.
  */
-function soloPlayers(
-	foes: readonly Foe[],
-	start: StageStart,
+function levelPlayers(
+	level: LevelDef,
+	seats: readonly number[],
+	starts: readonly StageStart[],
 	strength: number,
-	sandbag = false,
-	asBoss = false
+	sandbag: boolean,
+	asBoss: boolean
 ): PlayerSetup[] {
-	return [
-		soloSeat(start, asBoss),
-		...(sandbag ? foes.filter((f) => !f.after) : foes).map((f, k) => {
-			const grade = foeGrade(f.level);
-			return {
-				controllerIndex: -1,
-				cpu: f.level,
-				team: 1,
-				color: 1 + (k % 3),
-				hp: f.hp * strength,
-				grade: Math.max(1, Math.min(3, f.level)),
-				armor: grade.armor * strength,
-				power: grade.power * strength,
-				after: f.after,
-				...(sandbag ? { sandbag } : {}),
-			};
-		}),
-	];
+	const foes = sandbag ? level.foes.filter((f) => !f.after) : level.foes;
+	const bosses = foes.filter((f) => f.boss || f.robot).length;
+	return [...humanSeats(seats, starts, asBoss), ...foes.map((f, k) => enemySeat(f, k, bosses, strength, sandbag))];
 }
 
 /**
- * One human on the solo seat against `count` bosses, which have no armour: their plating is
- * `BOSS_FRONT_TAKEN`. Several at once have `BOSS_GROUP_HP` each; the giant robot `ROBOT_HP`.
- */
-function bossPlayers(count: number, start: StageStart, strength: number, asBoss = false, robot = false): PlayerSetup[] {
-	return [
-		soloSeat(start, asBoss),
-		...Array.from({ length: count }, (_, k): PlayerSetup => ({
-			controllerIndex: -1,
-			cpu: CPU_LEVEL_MAX,
-			team: 1,
-			color: 1 + (k % 3),
-			hp: (robot ? TUNE.ROBOT_HP : count > 1 ? TUNE.BOSS_GROUP_HP : TUNE.BOSS_HP) * strength,
-			armor: 0,
-			power: TUNE.BOSS_POWER * strength,
-			boss: true,
-			...(robot ? { robot } : {}),
-		})),
-	];
-}
-
-/**
- * Stage `stage` of the campaign, the player starting with what the stage before was cleared with
- * — or, `asBoss`, as a boss against the stage's own enemies.
+ * Stage `stage` of the campaign for the players on `seats`, each starting with what the stage
+ * before left them — or, `asBoss`, as bosses against the stage's own enemies.
  */
 export function campaignConfig(
 	stage: number,
-	start: StageStart = { money: 0 },
+	seats: readonly number[] = [SOLO_CONTROLLER],
+	starts: readonly StageStart[] = [],
 	difficulty: Difficulty = 'normal',
 	asBoss = false
 ): MatchConfig {
-	const def = STAGES[stage]!;
-	const strength = enemyStrength(difficulty);
+	const level = campaignStages()[stage]!;
+	const rules = levelRules(level);
 	return {
-		mapId: def.mapId,
-		players: def.bosses
-			? bossPlayers(def.bosses, start, strength, asBoss, def.robot)
-			: soloPlayers(def.foes, start, strength, false, asBoss),
-		timeLimitSec: def.bosses ? TUNE.BOSS_TIME_LIMIT : TUNE.SOLO_TIME_LIMIT,
+		mapId: '',
+		level,
+		players: levelPlayers(level, seats, starts, enemyStrength(difficulty), false, asBoss),
+		timeLimitSec: rules.timeLimitSec,
 		seed: randomSeed(),
 		stage,
 		solo: true,
 		difficulty,
+		...(rules.win === 'targets' ? { targets: true } : {}),
 	};
 }
 
-/** One human against a drawn level's own enemies, on the level's own rules (`LevelOptions`). */
-export function levelConfig(level: LevelDef, difficulty: Difficulty = 'normal'): MatchConfig {
+/** The players on `seats` against a drawn level's own enemies, on the level's own rules (`LevelOptions`, `LevelRules`). */
+export function levelConfig(
+	level: LevelDef,
+	difficulty: Difficulty = 'normal',
+	seats: readonly number[] = [SOLO_CONTROLLER]
+): MatchConfig {
 	const o = levelOptions(level);
+	const rules = levelRules(level);
 	return {
 		mapId: '',
 		level,
-		players: soloPlayers(level.foes, { money: o.coins }, enemyStrength(difficulty), o.sandbag),
+		players: levelPlayers(level, seats, [{ money: o.coins }], enemyStrength(difficulty), o.sandbag, false),
 		// Sandbags are for trying things out: nothing ends such a match, the clock included.
-		timeLimitSec: o.sandbag ? 0 : TUNE.SOLO_TIME_LIMIT,
+		timeLimitSec: o.sandbag ? 0 : rules.timeLimitSec,
 		seed: randomSeed(),
 		solo: true,
 		difficulty,
 		...(o.armory ? { armory: true } : {}),
+		...(rules.win === 'targets' && !o.sandbag ? { targets: true } : {}),
 	};
 }
 

@@ -4,61 +4,56 @@ import { TUNE } from '../src/game/constants';
 import { ITEMS, Item, WEAPONS, Weapon } from '../src/game/items';
 import { BulletKind, Tile, Wall } from '../src/game/types';
 import { spawn } from '../src/game/weapons';
+import { blockHp } from '../src/game/world';
 import type { TanksGame } from '../src/game/TanksGame';
 import { DOWN, EAST, FULL, RIGHT, arm, health, human, load, place, run, startGame } from './helpers';
 
 const fire = (dir = RIGHT) => ({ aim: dir, fire: true });
 const special = { aim: RIGHT, special: true } as const;
+const drop = (dir = RIGHT) => ({ aim: dir, bomb: true });
 
 describe('blocks and tools', () => {
-	it('takes four cannon shells to fell a tree, and four to break a brick wall', () => {
-		for (const ch of ['T', 'B']) {
+	it("wears a tree, a brick wall and a rock down by the cannon shell's own wear on each", () => {
+		const wear = WEAPONS[Weapon.cannon]!.tileDmg;
+		for (const [ch, tile] of [
+			['T', Tile.tree],
+			['B', Tile.brick],
+			['R', Tile.rock],
+		] as const) {
 			const game = startGame([`1.${ch}.`, '....', '3..4'], [human(0), human(1)]);
 			const t = game.fullState.tanks[0]!;
 			t.mp = 1000;
 			t.maxMp = 1000;
 			let shots = 0;
-			while (game.fullState.tile[2] !== Tile.floor && shots < 20) {
+			while (game.fullState.tile[2] !== Tile.floor && shots < 40) {
 				run(game, 1, fire());
 				shots += game.fullState.events.filter((e) => e.k === 'shot').length;
 				run(game, 30);
 			}
-			expect(shots).toBe(4);
+			const per = wear[tile - 1]!;
+			if (per === 0) expect(game.fullState.tile[2]).toBe(tile);
+			else expect(shots).toBe(Math.ceil(blockHp(tile) / per));
 		}
 	});
 
-	it('fells a tree with one axe blow, breaks bricks with one hammer blow', () => {
+	it('draws a melee tool by itself against the block it breaks, keeping the cannon in hand', () => {
 		const cases = [
-			['T', Weapon.axe],
-			['B', Weapon.hammer],
+			['T', Tile.tree, Weapon.axe],
+			['B', Tile.brick, Weapon.hammer],
 		] as const;
-		for (const [ch, weapon] of cases) {
+		for (const [ch, tile, weapon] of cases) {
 			const game = startGame([`1${ch}..`, '....', '3..4'], [human(0), human(1)]);
-			arm(game.fullState.tanks[0]!, weapon);
-			run(game, 1, fire());
-			expect(game.fullState.tile[1]).toBe(Tile.floor);
+			const t = game.fullState.tanks[0]!;
+			t.weapons |= 1 << weapon;
+			let blows = 0;
+			while (game.fullState.tile[1] !== Tile.floor && blows < 10) {
+				run(game, 1, fire());
+				run(game, WEAPONS[weapon]!.cooldown);
+				blows++;
+			}
+			expect(blows).toBe(Math.ceil(blockHp(tile) / WEAPONS[weapon]!.tileDmg[tile - 1]!));
+			expect(t.weapon).toBe(Weapon.cannon);
 		}
-	});
-
-	it('cannot dent rock with shells', () => {
-		const game = startGame(['1R..', '....', '3..4'], [human(0), human(1)]);
-		run(game, 200, fire());
-		expect(game.fullState.tile[1]).toBe(Tile.rock);
-	});
-
-	it('picks a rock up with the claw and throws it at an enemy', () => {
-		const game = startGame(['1R....2', '.......', '3.....4'], [human(0), human(1)]);
-		const [a, b] = game.fullState.tanks;
-		place(b!, 5.5, 0.5);
-		arm(a!, Weapon.claw);
-		run(game, 1, fire());
-		expect(a!.carrying).toBe(true);
-		expect(game.fullState.tile[1]).toBe(Tile.floor);
-		run(game, 20);
-		run(game, 1, fire());
-		expect(a!.carrying).toBe(false);
-		run(game, 60);
-		expect(health(b!)).toBeLessThan(FULL - 40);
 	});
 });
 
@@ -103,15 +98,16 @@ describe('guns', () => {
 		expect(t.twin).toBe(0);
 	});
 
-	it('fires five shells in a burst, then needs a long reload', () => {
+	it('fires a whole burst, then waits out the cooldown before the next', () => {
 		const game = startGame(['1.......', '........', '3......4'], [human(0), human(1)]);
 		arm(game.fullState.tanks[0]!, Weapon.burst);
+		const def = WEAPONS[Weapon.burst]!;
 		let shots = 0;
-		for (let f = 0; f < 90; f++) {
+		for (let f = 0; f < (def.burst - 1) * def.burstGap + def.cooldown - 1; f++) {
 			run(game, 1, fire());
 			shots += game.fullState.events.filter((e) => e.k === 'shot').length;
 		}
-		expect(shots).toBe(5);
+		expect(shots).toBe(def.burst);
 	});
 
 	it('bounces a ricochet shell off a wall and back', () => {
@@ -176,8 +172,8 @@ describe('heavy weapons', () => {
 		const game = startGame(['1.BB.2..', '........', '3......4'], [human(0), human(1)]);
 		const [a, b] = game.fullState.tanks;
 		place(b!, 5.5, 0.5);
-		arm(a!, Weapon.mortar);
-		run(game, 1, fire());
+		a!.bomb = Weapon.mortar;
+		run(game, 1, drop());
 		run(game, 50);
 		expect(health(b!)).toBe(FULL - WEAPONS[Weapon.mortar]!.damage);
 		expect(game.fullState.tile[2]).toBe(Tile.brick);
@@ -187,8 +183,8 @@ describe('heavy weapons', () => {
 		const game = startGame(['1..B...2....', '............', '3..........4'], [human(0), human(1)]);
 		const [a, b] = game.fullState.tanks;
 		place(b!, 5.5, 0.5);
-		arm(a!, Weapon.mortar);
-		run(game, 1, fire());
+		a!.bomb = Weapon.mortar;
+		run(game, 1, drop());
 		const shell = game.fullState.bullets.find((k) => k.kind === BulletKind.mortar)!;
 		expect(shell.vx * TUNE.MORTAR_FLIGHT).toBeCloseTo(5, 5);
 		run(game, TUNE.MORTAR_FLIGHT + 2);
@@ -211,15 +207,15 @@ describe('heavy weapons', () => {
 			[human(0), human(1)]
 		);
 		const a = game.fullState.tanks[0]!;
-		arm(a, Weapon.mortar);
-		run(game, 1, fire());
+		a.bomb = Weapon.mortar;
+		run(game, 1, drop());
 		const shell = game.fullState.bullets.find((k) => k.kind === BulletKind.mortar)!;
 		expect(shell.vx * TUNE.MORTAR_FLIGHT).toBeCloseTo(TUNE.MORTAR_MIN_RANGE, 5);
 		run(game, TUNE.MORTAR_FLIGHT + 2);
 		expect(game.fullState.tile[3]).toBe(Tile.floor);
 		expect(game.fullState.tile[5]).toBe(Tile.brick);
 		run(game, WEAPONS[Weapon.mortar]!.cooldown);
-		run(game, 1, fire(DOWN));
+		run(game, 1, drop(DOWN));
 		const down = game.fullState.bullets.find((k) => k.kind === BulletKind.mortar)!;
 		expect(down.vy * TUNE.MORTAR_FLIGHT).toBeCloseTo(WEAPONS[Weapon.mortar]!.life, 5);
 	});
@@ -227,8 +223,8 @@ describe('heavy weapons', () => {
 	it('never hurts the tank that fired a mortar, even standing where it lands', () => {
 		const game = startGame(['1.......2...', '............', '3..........4'], [human(0), human(1)]);
 		const a = game.fullState.tanks[0]!;
-		arm(a, Weapon.mortar);
-		run(game, 1, fire());
+		a.bomb = Weapon.mortar;
+		run(game, 1, drop());
 		place(a, 0.5 + WEAPONS[Weapon.mortar]!.life, 0.5);
 		run(game, TUNE.MORTAR_FLIGHT + 2);
 		expect(game.fullState.events.some((e) => e.k === 'blast')).toBe(false);
@@ -257,8 +253,8 @@ describe('heavy weapons', () => {
 	it('plants C4 on the first press and sets it off on the next, wherever the tank is by then', () => {
 		const game = startGame(['1....2', '......', '3....4'], [human(0), human(1)]);
 		const [a, b] = game.fullState.tanks;
-		arm(a!, Weapon.c4);
-		run(game, 1, { fire: true });
+		a!.bomb = Weapon.c4;
+		run(game, 1, { bomb: true });
 		run(game, 1);
 		place(a!, 4.5, 2.5);
 		place(b!, 0.5, 0.5);
@@ -266,7 +262,7 @@ describe('heavy weapons', () => {
 		expect(health(b!)).toBe(FULL);
 		expect(game.fullState.bullets.filter((x) => x.kind === BulletKind.c4)).toHaveLength(1);
 		const mp = a!.mp;
-		run(game, 1, { fire: true });
+		run(game, 1, { bomb: true });
 		expect(health(b!)).toBe(FULL - WEAPONS[Weapon.c4]!.damage);
 		expect(a!.mp).toBeGreaterThanOrEqual(mp);
 		expect(game.fullState.bullets).toHaveLength(0);
@@ -275,9 +271,9 @@ describe('heavy weapons', () => {
 	it('drops bombs quickly, at most four of them ticking at once', () => {
 		const game = startGame(['1.....', '......', '3....4'], [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
-		arm(t, Weapon.bomb);
+		t.bomb = Weapon.bomb;
 		for (let k = 0; k < 6; k++) {
-			run(game, 1, { fire: true });
+			run(game, 1, { bomb: true });
 			run(game, WEAPONS[Weapon.bomb]!.cooldown);
 		}
 		expect(game.fullState.bullets.filter((x) => x.kind === BulletKind.bomb)).toHaveLength(TUNE.BOMBS_PER_TANK);
@@ -286,8 +282,8 @@ describe('heavy weapons', () => {
 	it('blows up the blocks around a bomb and hurts whoever stays next to it', () => {
 		const game = startGame(['1B..', 'T...', '3..4'], [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
-		arm(t, Weapon.bomb);
-		run(game, 1, { fire: true });
+		t.bomb = Weapon.bomb;
+		run(game, 1, { bomb: true });
 		run(game, 120);
 		expect(game.fullState.tile[1]).toBe(Tile.floor);
 		expect(game.fullState.tile[4]).toBe(Tile.floor);

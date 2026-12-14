@@ -11,7 +11,7 @@ import { sfx } from '../audio/sfx';
 import { t, t2 } from '../i18n';
 import { icon } from '../icons';
 import { nav } from '../app';
-import { HIDDEN_ITEMS, ITEMS, Item, MADE_ITEMS, itemKey, itemOfKey } from '../game/items';
+import { ITEMS, Item, MADE_ITEMS, itemKey, itemOfKey } from '../game/items';
 import {
 	LEVEL_TILES,
 	SPAWN_CHARS,
@@ -65,7 +65,7 @@ const KINDS: readonly { name: string; brushes: readonly Brush[] }[] = [
 	{
 		name: t2('Items'),
 		brushes: ITEMS.flatMap((item, k): Brush[] =>
-			k === Item.none || MADE_ITEMS.includes(k) || HIDDEN_ITEMS.includes(k)
+			k === Item.none || MADE_ITEMS.includes(k)
 				? []
 				: [
 						{

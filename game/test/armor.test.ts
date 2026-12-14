@@ -2,7 +2,8 @@
 import { describe, it, expect } from 'vitest';
 import { TUNE } from '../src/game/constants';
 import { ITEMS, Item, WEAPONS, Weapon } from '../src/game/items';
-import { STAGES, foeGrade } from '../src/game/maps';
+import { foeGrade } from '../src/game/maps';
+import { campaignStages, stageKind } from '../src/game/stages';
 import { campaignConfig } from '../src/game/matchSetup';
 import { hurtTank } from '../src/game/rules';
 import { TanksGame } from '../src/game/TanksGame';
@@ -36,10 +37,10 @@ describe('armour', () => {
 
 	it("gives an ordinary enemy none, a seasoned one a little and an elite a player's", () => {
 		expect([1, 2, 3].map((g) => foeGrade(g).armor)).toEqual([0, 10, TUNE.BASE_ARMOR]);
-		const stage = STAGES.findLastIndex((def) => !def.bosses);
+		const stage = campaignStages().findLastIndex((def) => !stageKind(def).bosses);
 		const game = new TanksGame({ ...campaignConfig(stage), seed: 'grades' });
 		game.fullState.tanks.slice(1).forEach((t, k) => {
-			expect(t.maxArmor).toBe(foeGrade(STAGES[stage]!.foes[k]!.level).armor);
+			expect(t.maxArmor).toBe(foeGrade(campaignStages()[stage]!.foes[k]!.level).armor);
 		});
 	});
 });
@@ -62,8 +63,8 @@ describe('enemy grades', () => {
 	});
 
 	it('keeps elites for the last two stages before the boss', () => {
-		const first = STAGES.findIndex((stage) => stage.foes.some((f) => f.level === 3));
-		expect(first).toBe(STAGES.filter((stage) => !stage.bosses).length - 2);
+		const first = campaignStages().findIndex((stage) => stage.foes.some((f) => f.level === 3));
+		expect(first).toBe(campaignStages().filter((stage) => !stageKind(stage).bosses).length - 2);
 	});
 });
 

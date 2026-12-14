@@ -1,25 +1,30 @@
 // Pulling the trigger, and everything that flies afterwards.
-import { FRAGILE_R, MAX_SHELL_SPEED, ROCK_R, SHELL_R, TANK_HALF, TANK_HIT_R, TUNE } from './constants';
+import { FRAGILE_R, MAX_SHELL_SPEED, SHELL_R, TANK_HIT_R, TUNE } from './constants';
 import { CHARGED_SHOTS, ITEMS, Item, WEAPONS, Weapon, isTool, type WeaponDef } from './items';
-import { collect, takes } from './pickups';
 import { frameDraw } from './random';
-import { blast, bulk, enemyNear, ev, hitTile, hullHalf, hurtTank, isBoss, shootDown, spend, teamOf } from './rules';
+import { blast, bulk, enemyNear, ev, hitTile, hurtTank, isBoss, shootDown, spend, teamOf } from './rules';
 import { DIRS, DIR_X, DIR_Y, dirDelta, dirOf, wrapDir } from './tables';
-import { BulletKind, Tile, type Bullet, type TankState, type TanksConst, type TanksState } from './types';
-import { cellAt, cellCenter, clearShot, crossesWall, isBlock, isGround, stopsShots, tankOverlapsCell } from './world';
+import { BulletKind, Dev, Tile, Wall, type Bullet, type TankState, type TanksConst, type TanksState } from './types';
+import {
+	blockHp,
+	cellAt,
+	cellCenter,
+	clearShot,
+	crossedWall,
+	crossesWall,
+	isBlock,
+	isGround,
+	stopsShots,
+} from './world';
 
 const FLAME_CONE = 22;
 /** Weapons that act every frame the trigger is held, rather than once per shot. */
 const HELD = new Set(['beam', 'flame', 'drill']);
-/** Half the width of the aurora's pillar, in tiles. */
-const AURORA_HALF = 0.45;
 const GIANT_R = 0.32;
 
 export function fireWeapon(s: TanksState, c: TanksConst, i: number, fire: boolean): void {
 	const t = s.tanks[i]!;
-	if (t.carrying) {
-		if (fire && !t.prevFire && t.cooldown === 0) throwRock(s, c, i);
-	} else if (t.weapon === Weapon.cannon && t.charger) chargeCannon(s, c, i, fire);
+	if (t.weapon === Weapon.cannon && t.charger) chargeCannon(s, c, i, fire);
 	else if (fire && t.burstLeft === 0) trigger(s, c, i);
 	if (t.burstLeft > 0) stepBurst(s, c, i);
 }
@@ -33,15 +38,23 @@ export function fireSpecial(s: TanksState, c: TanksConst, i: number, held: boole
 	if (t.salvo > 0) stepSalvo(s, c, i);
 	const pressed = held && !t.prevSpecial;
 	t.prevSpecial = held;
-	if (!held) return;
 	const w = t.special;
+	// Once the aurora is fired it pours until it is spent (owner, 2026-12-15); with endless rounds, until let go.
+	const going = held || (auroraPouring(t) && !(t.dev & Dev.rounds));
+	if (!going || w < 0) t.auroraT = 0;
+	if (!going) return;
 	if (w < 0) {
 		if (pressed) ev(s, 'deny', t.x, t.y);
 		return;
 	}
 	const def = WEAPONS[w]!;
 	if (def.kind === 'aurora') {
-		fireAurora(s, c, i, def, AURORA_HALF);
+		if (t.auroraT < TUNE.AURORA_WINDUP) {
+			t.auroraT++;
+			return;
+		}
+		fireAurora(s, c, i, def);
+		t.auroraT = TUNE.AURORA_WINDUP + 1;
 		t.rounds = Math.max(0, t.rounds - TUNE.AURORA_DRAIN);
 	} else {
 		if (t.specialCd > 0 || t.salvo > 0) return;
@@ -59,8 +72,75 @@ export function fireSpecial(s: TanksState, c: TanksConst, i: number, held: boole
 		t.rounds--;
 	}
 	if (t.rounds > 0) return;
+	if (t.dev & Dev.rounds) {
+		t.rounds = def.ammo;
+		return;
+	}
 	t.special = -1;
+	t.auroraT = 0;
 	ev(s, 'spent', t.x, t.y, w);
+}
+
+/** Whether tank `t`'s aurora pillar has poured out and goes on: its turret turns only `AURORA_TURN` a frame. */
+export function auroraPouring(t: TankState): boolean {
+	return t.auroraT > TUNE.AURORA_WINDUP && t.special >= 0 && WEAPONS[t.special]!.kind === 'aurora';
+}
+
+/**
+ * The bomb slot's own button (owner, 2026-12-14): a bomb dropped where the tank stands, a C4
+ * charge planted — or, with `C4_PER_TANK` down, every one set off — or a mortar shell lobbed along
+ * the turret. Paid in energy like a weapon in hand; the slot never empties.
+ */
+export function fireBomb(s: TanksState, c: TanksConst, i: number, held: boolean): void {
+	const t = s.tanks[i]!;
+	const pressed = held && !t.prevBomb;
+	t.prevBomb = held;
+	if (!held) return;
+	const w = t.bomb;
+	if (w < 0) {
+		if (pressed) ev(s, 'deny', t.x, t.y);
+		return;
+	}
+	const def = WEAPONS[w]!;
+	if (def.kind === 'c4') {
+		if (!pressed) return;
+		if (owned(s, i, BulletKind.c4) >= TUNE.C4_PER_TANK) {
+			detonate(s, i);
+			return;
+		}
+	}
+	if (t.bombCd > 0) return;
+	if ((def.kind === 'bomb' && owned(s, i, BulletKind.bomb) >= TUNE.BOMBS_PER_TANK) || !spend(s, i, def.cost)) {
+		if (pressed) ev(s, 'deny', t.x, t.y);
+		return;
+	}
+	t.stun = Math.max(t.stun, def.stun);
+	t.bombCd = def.cooldown;
+	if (def.kind === 'mortar') {
+		for (const ahead of gunFan(t)) {
+			const dir = wrapDir(t.dir + ahead);
+			const speed = mortarRange(s, c, i, dir) / TUNE.MORTAR_FLIGHT;
+			spawn(
+				s,
+				c,
+				i,
+				w,
+				BulletKind.mortar,
+				t.x,
+				t.y,
+				DIR_X[dir]! * speed,
+				DIR_Y[dir]! * speed,
+				TUNE.MORTAR_FLIGHT
+			);
+		}
+		if (t.twin === 0) kick(t, t.dir, def.recoil);
+		ev(s, 'shot', t.x, t.y, i);
+		return;
+	}
+	const [x, y] = cellCenter(c, cellAt(c, t.x, t.y));
+	const bomb = def.kind === 'bomb';
+	spawn(s, c, i, w, bomb ? BulletKind.bomb : BulletKind.c4, x, y, 0, 0, bomb ? TUNE.BOMB_FUSE_FRAMES : 1);
+	ev(s, 'throw', t.x, t.y);
 }
 
 /** The next volley of a special weapon's round: a rocket pod's rockets leave one barrel at a time. */
@@ -144,16 +224,7 @@ function trigger(s: TanksState, c: TanksConst, i: number): void {
 		else swingTool(s, c, i, tool);
 		return;
 	}
-	if ((def.kind === 'claw' || def.kind === 'c4') && t.prevFire) return;
-	if (def.kind === 'c4' && owned(s, i, BulletKind.c4) >= TUNE.C4_PER_TANK) {
-		detonate(s, i);
-		return;
-	}
 	if (!HELD.has(def.kind) && t.cooldown > 0) return;
-	if (def.kind === 'bomb' && owned(s, i, BulletKind.bomb) >= TUNE.BOMBS_PER_TANK) {
-		if (!t.prevFire) ev(s, 'deny', t.x, t.y);
-		return;
-	}
 	if (def.kind === 'money') {
 		fireMoney(s, c, i);
 		return;
@@ -170,29 +241,7 @@ function trigger(s: TanksState, c: TanksConst, i: number): void {
 			t.cooldown = def.cooldown;
 		}
 	} else if (def.kind === 'beam') fireBeam(s, c, i, def);
-	else if (def.kind === 'drill') drill(s, c, i, t.weapon);
 	else if (def.kind === 'flame') fireFlame(s, c, i, def);
-	else if (def.kind === 'bomb' || def.kind === 'c4') {
-		const [x, y] = cellCenter(c, cellAt(c, t.x, t.y));
-		const bomb = def.kind === 'bomb';
-		spawn(s, c, i, t.weapon, bomb ? BulletKind.bomb : BulletKind.c4, x, y, 0, 0, bomb ? TUNE.BOMB_FUSE_FRAMES : 1);
-		t.cooldown = def.cooldown;
-		ev(s, 'throw', t.x, t.y);
-	} else if (def.kind === 'mortar') {
-		for (const ahead of gunFan(t)) {
-			const dir = wrapDir(t.dir + ahead);
-			const speed = mortarRange(s, c, i, dir) / TUNE.MORTAR_FLIGHT;
-			const vx = DIR_X[dir]! * speed;
-			const vy = DIR_Y[dir]! * speed;
-			spawn(s, c, i, t.weapon, BulletKind.mortar, t.x, t.y, vx, vy, TUNE.MORTAR_FLIGHT);
-		}
-		t.cooldown = def.cooldown;
-		if (t.twin === 0) kick(t, t.dir, def.recoil);
-		ev(s, 'shot', t.x, t.y, i);
-	} else if (def.kind === 'claw') {
-		if (grabRock(s, c, i)) t.cooldown = 12;
-		else if (grabItem(s, c, i)) t.cooldown = def.cooldown;
-	} else swingTool(s, c, i, t.weapon);
 }
 
 /**
@@ -268,9 +317,6 @@ function swingTool(s: TanksState, c: TanksConst, i: number, tool: number): void 
 	ev(s, 'swing', t.x, t.y, i);
 }
 
-/** Weapons that are aimed at a spot rather than at what is in front: they never trade for a tool. */
-const NO_TOOL = new Set(['claw', 'bomb', 'c4', 'mortar']);
-
 /** How fast a weapon wears a block down, per second of holding the trigger. */
 function wearRate(def: WeaponDef, tile: number): number {
 	const wear = def.tileDmg[tile - 1]!;
@@ -292,11 +338,19 @@ function blowReaches(s: TanksState, c: TanksConst, i: number, px: number, py: nu
 	});
 }
 
-/** Whether a blow struck by tank `t` at (px, py) lands on tank `o` (seat `j`): near that point, or overlapping the striker. */
+/**
+ * Whether a blow struck by tank `t` at (px, py) lands on tank `o` (seat `j`): near that point,
+ * overlapping the striker, or anywhere up to `MELEE_GAP` tiles off its hull within `MELEE_ARC`
+ * headings of the turret (owner, 2026-12-14: a blow reaches a cell's width, not only touching).
+ */
 function blowLands(c: TanksConst, t: TankState, px: number, py: number, o: TankState, j: number): boolean {
 	const extra = bulk(c, j);
 	const near = (o.x - px) ** 2 + (o.y - py) ** 2 < (TUNE.MELEE_RADIUS + extra) ** 2;
-	return near || (o.x - t.x) ** 2 + (o.y - t.y) ** 2 < (TANK_HIT_R * 2 + extra) ** 2;
+	const dx = o.x - t.x;
+	const dy = o.y - t.y;
+	const d = Math.sqrt(dx * dx + dy * dy);
+	if (near || d < TANK_HIT_R * 2 + extra) return true;
+	return d - TANK_HIT_R * 2 - extra <= TUNE.MELEE_GAP && Math.abs(dirDelta(t.dir, dirOf(dx, dy))) <= TUNE.MELEE_ARC;
 }
 
 /**
@@ -307,11 +361,10 @@ function blowLands(c: TanksConst, t: TankState, px: number, py: number, o: TankS
  */
 export function toolFor(s: TanksState, c: TanksConst, i: number): number {
 	const t = s.tanks[i]!;
-	if (t.carrying || NO_TOOL.has(WEAPONS[t.weapon]!.kind)) return -1;
 	const px = t.x + DIR_X[t.dir]! * TUNE.MELEE_REACH;
 	const py = t.y + DIR_Y[t.dir]! * TUNE.MELEE_REACH;
 	const cell = cellAt(c, px, py);
-	if (cell < 0 || crossesWall(c, t.x, t.y, px, py)) return -1;
+	if (cell < 0 || crossesWall(s, c, t.x, t.y, px, py)) return -1;
 	const tile = s.tile[cell]!;
 	const block = isBlock(tile);
 	if (!block && !blowReaches(s, c, i, px, py)) return -1;
@@ -455,7 +508,7 @@ function ray(
 		const x = t.x + ux * d;
 		const y = t.y + uy * d;
 		const cell = cellAt(c, x, y);
-		if (cell < 0 || crossesWall(c, px, py, x, y)) return d;
+		if (cell < 0 || crossesWall(s, c, px, py, x, y)) return d;
 		px = x;
 		py = y;
 		if (pops) shootDown(s, i, x, y);
@@ -493,36 +546,30 @@ export function autoAim(s: TanksState, c: TanksConst, i: number): number {
 /** Where the aiming line ends, and what is there: an enemy, a block or wall, or open ground at the end of the weapon's reach. */
 export type AimMark = { x: number; y: number; on: 'tank' | 'block' | 'open' };
 
-/**
- * What a shot from tank `i` would hit if it were fired now — the end of the aiming line, read
- * from the state and changing nothing. Null for what is dropped at the tank's own feet.
- */
-export function aimMark(s: TanksState, c: TanksConst, i: number): AimMark | null {
+/** Where a mortar in tank `i`'s bomb slot would come down now, or null when the slot holds none. */
+export function mortarMark(s: TanksState, c: TanksConst, i: number): AimMark | null {
+	const t = s.tanks[i]!;
+	if (t.bomb < 0 || WEAPONS[t.bomb]!.kind !== 'mortar') return null;
+	const d = mortarRange(s, c, i, t.dir);
+	const x = Math.max(0, Math.min(c.w - 0.01, t.x + DIR_X[t.dir]! * d));
+	const y = Math.max(0, Math.min(c.h - 0.01, t.y + DIR_Y[t.dir]! * d));
+	const under = enemyNear(s, c, teamOf(c, i), x, y, WEAPONS[t.bomb]!.splash + TANK_HIT_R) >= 0;
+	return { x, y, on: under ? 'tank' : 'open' };
+}
+
+/** What a shot of the weapon in tank `i`'s hand would hit if it were fired now — the end of the aiming line, read from the state and changing nothing. */
+export function aimMark(s: TanksState, c: TanksConst, i: number): AimMark {
 	const t = s.tanks[i]!;
 	const ux = DIR_X[t.dir]!;
 	const uy = DIR_Y[t.dir]!;
 	const at = (d: number, on: AimMark['on']): AimMark => ({ x: t.x + ux * d, y: t.y + uy * d, on });
-	if (!t.carrying && toolFor(s, c, i) >= 0) {
+	if (toolFor(s, c, i) >= 0) {
 		const px = t.x + ux * TUNE.MELEE_REACH;
 		const py = t.y + uy * TUNE.MELEE_REACH;
 		return at(TUNE.MELEE_REACH, blowReaches(s, c, i, px, py) ? 'tank' : 'block');
 	}
 	const def = WEAPONS[t.weapon]!;
-	if (!t.carrying && (def.kind === 'bomb' || def.kind === 'c4')) return null;
-	if (!t.carrying && def.kind === 'mortar') {
-		const d = mortarRange(s, c, i, t.dir);
-		const x = Math.max(0, Math.min(c.w - 0.01, t.x + ux * d));
-		const y = Math.max(0, Math.min(c.h - 0.01, t.y + uy * d));
-		const under = enemyNear(s, c, teamOf(c, i), x, y, def.splash + TANK_HIT_R) >= 0;
-		return { x, y, on: under ? 'tank' : 'open' };
-	}
-	const reach = t.carrying
-		? TUNE.ROCK_SPEED * TUNE.ROCK_RANGE_FRAMES
-		: def.kind === 'claw'
-			? 1
-			: def.kind === 'shell' || def.kind === 'money'
-				? def.speed * def.life
-				: def.life;
+	const reach = def.kind === 'shell' || def.kind === 'money' ? def.speed * def.life : def.life;
 	let on: AimMark['on'] = 'open';
 	const d = ray(s, c, i, reach, (_cell, tank) => {
 		on = tank >= 0 ? 'tank' : 'block';
@@ -550,11 +597,11 @@ function fireBeam(s: TanksState, c: TanksConst, i: number, def: WeaponDef): void
 }
 
 /**
- * The aurora: a pillar of light, `half` tiles to either side, from the turret to the far edge of
- * the arena. It wears down every block and turret it crosses and burns every enemy standing in
- * it; only steel, a stall and an edge wall stop it.
+ * The boss's and the robot's pillar of light, `half` tiles to either side, from the turret to the
+ * far edge of the arena. It wears down every block and turret it crosses and burns every enemy
+ * standing in it; only steel, a stall and an edge wall stop it.
  */
-export function fireAurora(s: TanksState, c: TanksConst, i: number, def: WeaponDef, half: number): void {
+export function lightPillar(s: TanksState, c: TanksConst, i: number, def: WeaponDef, half: number): void {
 	const t = s.tanks[i]!;
 	const ux = DIR_X[t.dir]!;
 	const uy = DIR_Y[t.dir]!;
@@ -566,7 +613,7 @@ export function fireAurora(s: TanksState, c: TanksConst, i: number, def: WeaponD
 		const x = t.x + ux * d;
 		const y = t.y + uy * d;
 		const cell = cellAt(c, x, y);
-		if (cell < 0 || crossesWall(c, px, py, x, y)) break;
+		if (cell < 0 || crossesWall(s, c, px, py, x, y)) break;
 		const tile = s.tile[cell]!;
 		if (tile === Tile.steel || tile === Tile.stall) break;
 		px = x;
@@ -577,6 +624,95 @@ export function fireAurora(s: TanksState, c: TanksConst, i: number, def: WeaponD
 			hitTile(s, c, cell, def.tileDmg, def.damage, i, true);
 		}
 	}
+	burnAlong(s, c, i, def, len, half);
+}
+
+/** Half the width of the super aurora cannon's pillar, in tiles, until it thickens. */
+const AURORA_HALF = 0.45;
+
+/**
+ * The super aurora cannon (owner, 2026-12-14): a pillar of light from the turret that stops at the
+ * first thing in its way — any block, steel, a turret, a stall, an edge wall — and burns through
+ * it, `1 / AURORA_BORE_FRAMES` of it a frame, so one obstacle after another gives way. Under
+ * `AURORA_THICK_2` rounds left it is twice as wide, under `AURORA_THICK_4` four times, under
+ * `AURORA_THICK_8` eight times (owner, 2026-12-15). Every enemy in it burns.
+ */
+export function fireAurora(s: TanksState, c: TanksConst, i: number, def: WeaponDef): void {
+	const t = s.tanks[i]!;
+	const ux = DIR_X[t.dir]!;
+	const uy = DIR_Y[t.dir]!;
+	let px = t.x;
+	let py = t.y;
+	let len = 0.4;
+	for (let d = 0.4; d <= c.w + c.h; d += 0.2) {
+		const x = t.x + ux * d;
+		const y = t.y + uy * d;
+		const cell = cellAt(c, x, y);
+		if (cell < 0) break;
+		const wall = crossedWall(s, c, px, py, x, y);
+		if (wall >= 0) {
+			boreWall(s, c, wall);
+			break;
+		}
+		if (stopsPillar(s.tile[cell]!)) {
+			boreCell(s, c, cell, i);
+			break;
+		}
+		px = x;
+		py = y;
+		len = d;
+	}
+	burnAlong(s, c, i, def, len, AURORA_HALF * auroraWidth(t));
+}
+
+/** How many times its usual width tank `t`'s aurora pillar is, by the rounds it has left: 1, 2, 4 or 8. */
+export function auroraWidth(t: TankState): number {
+	if (t.rounds <= TUNE.AURORA_THICK_8) return 8;
+	if (t.rounds <= TUNE.AURORA_THICK_4) return 4;
+	return t.rounds <= TUNE.AURORA_THICK_2 ? 2 : 1;
+}
+
+function stopsPillar(tile: number): boolean {
+	return stopsShots(tile) || tile === Tile.stall;
+}
+
+/**
+ * A frame of the super aurora cannon on what stands in `cell`. A block or a turret loses
+ * `1 / AURORA_BORE_FRAMES` of its full HP; steel and a stall, which have none, give way after that
+ * many frames (`TanksState.bore`). What a stall sold, or a block hid, is left lying there.
+ */
+function boreCell(s: TanksState, c: TanksConst, cell: number, i: number): void {
+	const tile = s.tile[cell]!;
+	const [x, y] = cellCenter(c, cell);
+	const full = blockHp(tile);
+	const frames = Math.max(1, TUNE.AURORA_BORE_FRAMES);
+	if (full > 0) {
+		s.hp[cell] = s.hp[cell]! - full / frames;
+		if (s.hp[cell]! > full * 1e-6) return;
+		hitTile(s, c, cell, [99, 99, 99], Infinity, i, true);
+		return;
+	}
+	if (++s.bore[cell]! < frames) return;
+	s.bore[cell] = 0;
+	s.tile[cell] = Tile.floor;
+	ev(s, 'break', x, y, tile === Tile.steel ? Tile.rock : Tile.brick);
+}
+
+/** A frame of the super aurora cannon on edge wall `edge` (`TanksState.wallBore`): after `AURORA_BORE_FRAMES` it is gone. */
+function boreWall(s: TanksState, c: TanksConst, edge: number): void {
+	if (++s.wallBore[edge]! < Math.max(1, TUNE.AURORA_BORE_FRAMES)) return;
+	s.wallBore[edge] = 0;
+	const cell = edge >> 1;
+	const north = (edge & 1) === 0;
+	s.walls[cell] = s.walls[cell]! & ~(north ? Wall.north : Wall.west);
+	ev(s, 'break', (cell % c.w) + (north ? 0.5 : 0), Math.floor(cell / c.w) + (north ? 0 : 0.5), Tile.brick);
+}
+
+/** Every enemy within `half` of the pillar from tank `i`, `len` tiles long, takes `def.damage` this frame. */
+function burnAlong(s: TanksState, c: TanksConst, i: number, def: WeaponDef, len: number, half: number): void {
+	const t = s.tanks[i]!;
+	const ux = DIR_X[t.dir]!;
+	const uy = DIR_Y[t.dir]!;
 	const team = teamOf(c, i);
 	for (let j = 0; j < s.tanks.length; j++) {
 		const o = s.tanks[j]!;
@@ -599,7 +735,7 @@ function drill(s: TanksState, c: TanksConst, i: number, w: number): void {
 	const px = t.x + DIR_X[t.dir]! * TUNE.MELEE_REACH;
 	const py = t.y + DIR_Y[t.dir]! * TUNE.MELEE_REACH;
 	if (s.tick % 8 === 0) ev(s, 'chip', px, py, Tile.rock);
-	if (crossesWall(c, t.x, t.y, px, py)) return;
+	if (crossesWall(s, c, t.x, t.y, px, py)) return;
 	const cell = cellAt(c, px, py);
 	if (cell >= 0 && stopsShots(s.tile[cell]!)) hitTile(s, c, cell, def.tileDmg, def.damage, i, true);
 	for (let j = 0; j < s.tanks.length; j++) {
@@ -613,20 +749,31 @@ function drill(s: TanksState, c: TanksConst, i: number, w: number): void {
 function fireFlame(s: TanksState, c: TanksConst, i: number, def: WeaponDef): void {
 	const t = s.tanks[i]!;
 	t.flaming = true;
-	ray(
+	const team = teamOf(c, i);
+	t.flameLen = ray(
 		s,
 		c,
 		i,
 		def.life,
 		(cell, tank) => {
 			if (tank >= 0) return false;
+			if (s.tile[cell] === Tile.tree && s.flames[cell] === 0) {
+				s.flames[cell] = TUNE.TREE_BURN_FRAMES;
+				s.flameTeam[cell] = -1;
+			}
 			if (isBlock(s.tile[cell]!)) hitTile(s, c, cell, def.tileDmg, def.damage, i);
 			return true;
 		},
 		t.dir,
 		true
 	);
-	const team = teamOf(c, i);
+	// What the flame passed over keeps burning a while (owner, 2026-12-14).
+	for (let d = 0.6; d < t.flameLen; d += 0.5) {
+		const cell = cellAt(c, t.x + DIR_X[t.dir]! * d, t.y + DIR_Y[t.dir]! * d);
+		if (cell < 0 || !isGround(s.tile[cell]!) || s.tile[cell] === Tile.water) continue;
+		s.flames[cell] = TUNE.GROUND_FIRE_FRAMES;
+		s.flameTeam[cell] = team;
+	}
 	for (let j = 0; j < s.tanks.length; j++) {
 		const o = s.tanks[j]!;
 		if (!o.alive || o.air > 0 || teamOf(c, j) === team) continue;
@@ -642,9 +789,10 @@ function fireFlame(s: TanksState, c: TanksConst, i: number, def: WeaponDef): voi
 			continue;
 		}
 		hurtTank(s, c, j, def.damage, i, s.tick % 10 !== 0);
-		o.burn = Math.max(o.burn, TUNE.BURN_FRAMES / 3);
+		// It takes `FLAME_IGNITE_FRAMES` in the flame to catch fire (owner, 2026-12-14): `stepFires` counts them.
+		o.singed = true;
 	}
-	if (s.tick % 5 === 0) ev(s, 'flame', t.x, t.y, t.dir);
+	if (s.tick % 5 === 0) ev(s, 'flame', t.x, t.y, t.dir, t.flameLen);
 }
 
 /** A rail from tank `i` along heading `dir`, straight across the map: through every tank, tree and brick wall; rock, steel and walls stop it. */
@@ -678,7 +826,7 @@ function strike(s: TanksState, c: TanksConst, i: number, def: WeaponDef): void {
 	const t = s.tanks[i]!;
 	const px = t.x + DIR_X[t.dir]! * TUNE.MELEE_REACH;
 	const py = t.y + DIR_Y[t.dir]! * TUNE.MELEE_REACH;
-	if (crossesWall(c, t.x, t.y, px, py)) {
+	if (crossesWall(s, c, t.x, t.y, px, py)) {
 		ev(s, 'clink', px, py);
 		return;
 	}
@@ -690,59 +838,6 @@ function strike(s: TanksState, c: TanksConst, i: number, def: WeaponDef): void {
 		if (!o.alive || o.air > 0 || teamOf(c, j) === teamOf(c, i)) continue;
 		if (blowLands(c, t, px, py, o, j)) hurtTank(s, c, j, def.damage, i);
 	}
-}
-
-function grabRock(s: TanksState, c: TanksConst, i: number): boolean {
-	const t = s.tanks[i]!;
-	const px = t.x + DIR_X[t.dir]! * TUNE.MELEE_REACH;
-	const py = t.y + DIR_Y[t.dir]! * TUNE.MELEE_REACH;
-	const cell = cellAt(c, px, py);
-	if (cell < 0 || s.tile[cell] !== Tile.rock || crossesWall(c, t.x, t.y, px, py)) return false;
-	s.tile[cell] = Tile.floor;
-	s.hp[cell] = 0;
-	t.carrying = true;
-	ev(s, 'grab', t.x, t.y);
-	return true;
-}
-
-/**
- * The claw reaches one cell the way the turret points and takes what lies there — across water
- * too, where the tank itself cannot go.
- */
-function grabItem(s: TanksState, c: TanksConst, i: number): boolean {
-	const t = s.tanks[i]!;
-	const px = t.x + DIR_X[t.dir]!;
-	const py = t.y + DIR_Y[t.dir]!;
-	const cell = cellAt(c, px, py);
-	if (cell < 0 || cell === cellAt(c, t.x, t.y) || crossesWall(c, t.x, t.y, px, py)) return false;
-	const item = s.item[cell]!;
-	if (item === Item.none || !isGround(s.tile[cell]!) || !takes(c, i, item)) return false;
-	s.item[cell] = Item.none;
-	collect(s, c, t, item);
-	ev(s, 'grab', t.x, t.y);
-	ev(s, 'pickup', t.x, t.y, item);
-	return true;
-}
-function throwRock(s: TanksState, c: TanksConst, i: number): void {
-	const t = s.tanks[i]!;
-	const ux = DIR_X[t.dir]!;
-	const uy = DIR_Y[t.dir]!;
-	spawn(
-		s,
-		c,
-		i,
-		t.weapon,
-		BulletKind.rock,
-		t.x + ux * 0.45,
-		t.y + uy * 0.45,
-		ux * TUNE.ROCK_SPEED,
-		uy * TUNE.ROCK_SPEED,
-		TUNE.ROCK_RANGE_FRAMES,
-		TUNE.ROCK_DAMAGE
-	);
-	t.carrying = false;
-	t.cooldown = 20;
-	ev(s, 'throw', t.x, t.y);
 }
 
 //flight========================================================================
@@ -781,28 +876,24 @@ export function stepBullet(s: TanksState, c: TanksConst, b: Bullet): boolean {
 		burst(s, c, b);
 		return false;
 	}
-	if (b.owner >= 0) {
-		const def = WEAPONS[b.weapon]!;
-		if (def.homing) steerMissile(s, c, b);
-		if (def.accel) speedUp(b, def.accel);
-	}
+	const flight = WEAPONS[b.weapon]!;
+	if (flight.homing) steerMissile(s, c, b);
+	if (flight.accel) speedUp(b, flight.accel);
 
 	const px = b.x;
 	const py = b.y;
 	b.x += b.vx;
 	b.y += b.vy;
 	b.life--;
-	const rock = b.kind === BulletKind.rock;
 	const cell = cellAt(c, b.x, b.y);
-	const wall = crossesWall(c, px, py, b.x, b.y);
+	const wall = crossesWall(s, c, px, py, b.x, b.y);
 
 	if (cell < 0 || wall || stopsShots(s.tile[cell]!)) {
 		if (b.bounce > 0) {
 			bounce(s, c, b, px, py);
 			return true;
 		}
-		if (rock) landRock(s, c, cellAt(c, px, py), b);
-		else if (cell >= 0 && !wall && stopsShots(s.tile[cell]!)) {
+		if (cell >= 0 && !wall && stopsShots(s.tile[cell]!)) {
 			const broke = hitTile(s, c, cell, tileDamage(b), b.damage, b.owner);
 			if (broke && b.kind === BulletKind.giant && --b.pierce > 0) return true;
 			impact(s, c, b, px, py);
@@ -814,13 +905,12 @@ export function stepBullet(s: TanksState, c: TanksConst, b: Bullet): boolean {
 	}
 	// A shot that meets a bomb or a rocket sets it off, and is spent.
 	if (shootDown(s, b.owner, b.x, b.y, FRAGILE_R, b)) {
-		if (rock) ev(s, 'land', b.x, b.y, 0);
-		else impact(s, c, b, b.x, b.y);
+		impact(s, c, b, b.x, b.y);
 		return false;
 	}
 	// Checked where the shell was as well as where it is: a shell fired point-blank at a tank
 	// overlapping the gun starts out already past its middle.
-	const reach = TANK_HIT_R + (rock ? ROCK_R : b.kind === BulletKind.giant ? GIANT_R : SHELL_R);
+	const reach = TANK_HIT_R + (b.kind === BulletKind.giant ? GIANT_R : SHELL_R);
 	const before = enemyNear(s, c, b.team, px, py, reach);
 	const hit = before >= 0 && before !== b.owner ? before : enemyNear(s, c, b.team, b.x, b.y, reach);
 	if (hit >= 0 && hit !== b.owner) {
@@ -838,13 +928,11 @@ export function stepBullet(s: TanksState, c: TanksConst, b: Bullet): boolean {
 				isBoss(c, hit) ? [px, py] : [target.x - b.vx, target.y - b.vy]
 			);
 		if (b.kind === BulletKind.giant && !s.tanks[hit]!.alive && --b.pierce > 0) return true;
-		if (rock) ev(s, 'land', b.x, b.y, 0);
-		else impact(s, c, b, b.x, b.y);
+		impact(s, c, b, b.x, b.y);
 		return false;
 	}
 	if (b.life > 0) return true;
-	if (rock) landRock(s, c, cell, b);
-	else impact(s, c, b, b.x, b.y);
+	impact(s, c, b, b.x, b.y);
 	return false;
 }
 
@@ -872,7 +960,7 @@ function bounce(s: TanksState, c: TanksConst, b: Bullet, px: number, py: number)
 	b.bounce--;
 	const stops = (x: number, y: number): boolean => {
 		const cell = cellAt(c, x, y);
-		return cell < 0 || stopsShots(s.tile[cell]!) || crossesWall(c, px, py, x, y);
+		return cell < 0 || stopsShots(s.tile[cell]!) || crossesWall(s, c, px, py, x, y);
 	};
 	const blockedX = stops(b.x, py);
 	const blockedY = stops(px, b.y);
@@ -909,17 +997,4 @@ function steerMissile(s: TanksState, c: TanksConst, b: Bullet): void {
 	}
 	b.vx = DIR_X[b.dir]! * def.speed;
 	b.vy = DIR_Y[b.dir]! * def.speed;
-}
-
-/** A thrown rock comes to rest as a rock again, unless something is already in that cell. */
-function landRock(s: TanksState, c: TanksConst, cell: number, b: Bullet): void {
-	const free =
-		cell >= 0 &&
-		s.tile[cell] === Tile.floor &&
-		!s.tanks.some((t, j) => t.alive && tankOverlapsCell(t, c, cell, hullHalf(c, j)));
-	if (free) {
-		s.tile[cell] = Tile.rock;
-		s.hp[cell] = TUNE.ROCK_HP;
-	}
-	ev(s, 'land', b.x - b.vx, b.y - b.vy, free ? 1 : 0);
 }

@@ -1,15 +1,16 @@
 // Root AGENTS.md rule 13 — "no element is an island" — on the real screens, by machine.
 // `auditReachability` presses real navigation through UIMaster and lists every control the
 // cursor never lands on. A new screen or panel belongs in here.
-import { describe, it, expect, beforeAll, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { UIMaster, auditReachability, describeElement, formatReachability } from 'domgameui';
 import { initGameI18n, changeLanguage } from '../src/i18n';
-import { AIM_BUTTONS, PLAY_BUTTONS, initInput } from '../src/input';
+import { AIM_BUTTONS, BACK_BUTTONS, PLAY_BUTTONS, initInput } from '../src/input';
+import { SOLO_CONTROLLER } from '../src/game/types';
 import { P2pLobby, type Rendezvous } from 'netlobby';
 import { TanksGame } from '../src/game/TanksGame';
 import { blankLevel } from '../src/game/levels';
 import { MAX_TANKS, campaignConfig, levelConfig, versusConfig } from '../src/game/matchSetup';
-import { disconnect, encodeSetup, useLobby } from '../src/net/online';
+import { NET_DEFAULTS, disconnect, encodeSetup, useLobby } from '../src/net/online';
 import { deleteLevel, myLevels, newLevel } from '../src/store/levels';
 import { settings } from '../src/store/settings';
 import '../src/components';
@@ -92,9 +93,10 @@ describe('every control is reachable on a pad', () => {
 				mode: 'last',
 				scoreTarget: 10,
 				scoreHp: 50,
+				...NET_DEFAULTS,
 			}),
 		});
-		await expectNoIslands(await show('main', 'app-room'), 8);
+		await expectNoIslands(await show('main', 'app-room'), 11);
 		// A score match has two settings of its own where the other mode has its lives.
 		await lobby.setRoomData(
 			encodeSetup({
@@ -107,31 +109,39 @@ describe('every control is reachable on a pad', () => {
 				mode: 'score',
 				scoreTarget: 10,
 				scoreHp: 50,
+				...NET_DEFAULTS,
 			})
 		);
-		await expectNoIslands(await show('main', 'app-room'), 9);
+		await expectNoIslands(await show('main', 'app-room'), 12);
 	});
 
 	it('stage select: the campaign, locked stages included, and the drawn levels', async () => {
-		await expectNoIslands(await show('main', 'app-campaign'), 13);
+		await expectNoIslands(await show('main', 'app-campaign'), 14);
 		newLevel();
 		await expectNoIslands(await show('main', 'app-campaign', { tab: 1 }), 5);
 	});
 
-	it('level editor: the list of levels and the editor menu', async () => {
-		const level = newLevel();
-		await expectNoIslands(await show('main', 'app-levels'), 3);
-		const editor = await show('main', 'app-editor', { levelId: level.id });
-		await expectNoIslands(await show('panel', 'app-editor-menu', { editor }), 11);
+	it('the shop between stages: repair, three items, four upgrades, start and back; a tab per player together', async () => {
+		await expectNoIslands(await show('main', 'app-shop', { visit: { stage: 1, seats: [SOLO_CONTROLLER] } }), 10);
+		await expectNoIslands(await show('main', 'app-shop', { visit: { stage: 2, seats: [0, 100] } }), 12);
 	});
 
-	it('the pause menu, with and without a drawn level’s armory', async () => {
-		const paused = (armory: boolean) => {
+	it('level editor: the list of levels and the editor menu', async () => {
+		const level = newLevel();
+		await expectNoIslands(await show('main', 'app-levels'), 5);
+		const editor = await show('main', 'app-editor', { levelId: level.id });
+		await expectNoIslands(await show('panel', 'app-editor-menu', { editor }), 13);
+	});
+
+	it('the pause menu, with and without a drawn level’s armory, and with the developer panel', async () => {
+		const paused = (armory: boolean, devOpen = false) => {
 			const config = levelConfig({ ...blankLevel('p', 'p'), options: { armory } });
-			return { config, game: new TanksGame(config), pauseInfo: null, armorySeat: armory ? 0 : -1 };
+			const gearSeat = armory || devOpen ? 0 : -1;
+			return { config, game: new TanksGame(config), pauseInfo: null, gearSeat, devOpen };
 		};
 		await expectNoIslands(await show('panel', 'app-pause', { game: paused(false) }), 5);
-		await expectNoIslands(await show('panel', 'app-pause', { game: paused(true) }), 8);
+		await expectNoIslands(await show('panel', 'app-pause', { game: paused(true) }), 9);
+		await expectNoIslands(await show('panel', 'app-pause', { game: paused(false, true) }), 11);
 	});
 
 	it('versus setup', async () => {
@@ -144,11 +154,30 @@ describe('every control is reachable on a pad', () => {
 	});
 
 	it('settings', async () => {
-		await expectNoIslands(await show('panel', 'app-settings'), 6);
+		await expectNoIslands(await show('panel', 'app-settings'), 7);
+	});
+
+	it('player names: one row per player, reset and back', async () => {
+		await expectNoIslands(await show('panel', 'app-player-names'), 6);
 	});
 
 	it('controls', async () => {
 		await expectNoIslands(await show('panel', 'app-controls'), 7);
+	});
+
+	it('controls on a phone: the keyboard folded away until asked for', async () => {
+		const ua = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone)');
+		try {
+			const panel = await show('panel', 'app-controls');
+			expect(panel.querySelector('app-btn[name=keyboard]')).toBeNull();
+			await expectNoIslands(panel, 7);
+			(panel.querySelector('app-btn[name=more-controllers]') as HTMLElement).click();
+			await settle();
+			expect(panel.querySelector('app-btn[name=keyboard]')).not.toBeNull();
+			await expectNoIslands(panel, 8);
+		} finally {
+			ua.mockRestore();
+		}
 	});
 
 	it('touch layout: the control, its size and place, reset and done', async () => {
@@ -157,7 +186,7 @@ describe('every control is reachable on a pad', () => {
 
 	it('keyboard mapping: the seat count, every key of every seat, and a reset per seat', async () => {
 		const seats = settings.get().controls.keyboardPlayers;
-		const rows = PLAY_BUTTONS.length + 4 + AIM_BUTTONS.length;
+		const rows = PLAY_BUTTONS.length + 4 + BACK_BUTTONS.length + AIM_BUTTONS.length;
 		await expectNoIslands(await show('panel', 'app-keyboard-config'), 1 + seats * (rows + 1));
 	});
 

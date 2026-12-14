@@ -4,7 +4,7 @@
 // Tanks are never walls to each other. Driving into one slows both down and eases them apart;
 // spiked treads hurt whatever they drive through.
 import { TANK_HALF, TUNE } from './constants';
-import { ITEMS, Item, TIRES, TIRE_COUNT, type TireDef } from './items';
+import { ITEMS, Item, TIRES, TIRE_COUNT, Tire, type TireDef } from './items';
 import { bulk, ev, hurtTank, isBoss, shootDown, teamOf } from './rules';
 import { DIRS, DIR_X, DIR_Y, dirDelta, dirOf, wrapDir } from './tables';
 import { Tile, type TankInput, type TankState, type TanksConst, type TanksState } from './types';
@@ -32,8 +32,12 @@ export const DRIFT_ANGLE = 10;
 
 export function driveTank(s: TanksState, c: TanksConst, i: number, inp: TankInput): void {
 	const t = s.tanks[i]!;
-	if (inp.gear && !t.prevGear) switchTire(s, c, t);
+	if (inp.gear && !t.prevGear) switchTire(s, c, t, 1);
+	if (inp.gearBack && !t.prevGearBack) switchTire(s, c, t, -1);
 	t.prevGear = inp.gear;
+	t.prevGearBack = inp.gearBack;
+	t.gearHold = inp.gearBack ? t.gearHold + 1 : 0;
+	if (t.gearHold === TUNE.BACK_HOLD_FRAMES && t.tire !== Tire.wheels) putOn(s, c, t, Tire.wheels);
 	if (inp.tirePick >= 0 && inp.tirePick !== t.tire) putOn(s, c, t, inp.tirePick);
 	if (t.air > 0) {
 		t.prevDash = inp.dash;
@@ -53,7 +57,7 @@ export function driveTank(s: TanksState, c: TanksConst, i: number, inp: TankInpu
 
 	if (dash === 'charge') charge(s, c, i, inp);
 	else if (!FIXED_DASHES.has(dash)) {
-		let speed = tire.speed * (t.carrying ? TUNE.CARRY_SLOWDOWN : 1);
+		let speed = tire.speed;
 		if (tile === Tile.mud) speed *= tire.mud;
 		if (t.haste > 0) speed *= ITEMS[Item.haste]!.amount;
 		if (dash === 'nitro') speed *= TUNE.NITRO_BOOST;
@@ -306,9 +310,9 @@ function stepJump(s: TanksState, t: TankState): void {
 }
 
 /** The next tyre the tank owns. Never one that would sink it where it stands. */
-function switchTire(s: TanksState, c: TanksConst, t: TankState): void {
+function switchTire(s: TanksState, c: TanksConst, t: TankState, step: 1 | -1): void {
 	for (let k = 1; k < TIRE_COUNT; k++) {
-		if (putOn(s, c, t, (t.tire + k) % TIRE_COUNT)) return;
+		if (putOn(s, c, t, (t.tire + step * k + TIRE_COUNT) % TIRE_COUNT)) return;
 	}
 }
 
@@ -358,7 +362,7 @@ function drivingIntoWater(s: TanksState, c: TanksConst, t: TankState, inp: TankI
 	if (dir < 0) return false;
 	const reach = TANK_HALF + 0.2;
 	const ahead = cellAt(c, t.x + DIR_X[dir]! * reach, t.y + DIR_Y[dir]! * reach);
-	return ahead >= 0 && s.tile[ahead] === Tile.water && !wallBetween(c, cellAt(c, t.x, t.y), ahead);
+	return ahead >= 0 && s.tile[ahead] === Tile.water && !wallBetween(s, c, cellAt(c, t.x, t.y), ahead);
 }
 
 /** The heading the stick is driving the tank along, or −1 when it is not driving. */
@@ -418,7 +422,7 @@ function blocked(s: TanksState, c: TanksConst, i: number, x: number, y: number):
 			if (solidForTank(s, cell, t)) return true;
 		}
 	}
-	return boxHitsWall(c, x, y, TANK_HALF);
+	return boxHitsWall(s, c, x, y, TANK_HALF);
 }
 
 /**
@@ -437,7 +441,7 @@ export function slide(s: TanksState, c: TanksConst, i: number, dx: number, dy: n
 	const cy = Math.floor(t.y);
 	const here = cy * c.w + cx;
 	const ahead = cellAt(c, cx + 0.5 + Math.sign(dx), cy + 0.5 + Math.sign(dy));
-	if (ahead < 0 || solidForTank(s, ahead, t) || wallBetween(c, here, ahead)) return;
+	if (ahead < 0 || solidForTank(s, ahead, t) || wallBetween(s, c, here, ahead)) return;
 	const off = dx !== 0 ? cy + 0.5 - t.y : cx + 0.5 - t.x;
 	const step = Math.max(-TUNE.LANE_ASSIST, Math.min(TUNE.LANE_ASSIST, off));
 	if (step === 0) return;

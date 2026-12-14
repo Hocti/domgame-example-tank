@@ -7,6 +7,11 @@
 // every frame it steers for the next cell of that route, opens whatever block is in the way with
 // the best tool it owns, and fights any enemy in view — with its special weapon too, when the
 // enemy is at a distance that weapon is good for.
+//
+// An enemy of a stage with a sight (`PlayerSetup.sight`) does none of that until it has seen a
+// player: it roams. Its sight is a line out of its hull or a circle round it, longer the higher
+// its grade; once it has seen someone the sight grows by `SIGHT_GROW` and it hunts until nobody
+// has been in it for `SIGHT_LOSE_FRAMES`. A boss and a versus CPU always know.
 import { TANK_HALF, TUNE } from './constants';
 import { CHARGED_SHOTS, ITEMS, Item, SWORD_PARTS, TIRES, WEAPONS, Weapon } from './items';
 import { steeringTire } from './movement';
@@ -58,6 +63,18 @@ const SPECIAL_RANGE: Record<number, readonly [number, number]> = {
 	[Weapon.gatling]: [0, 5],
 	[Weapon.nuke]: [4.5, 9],
 };
+
+/**
+ * Whether a CPU uses its bomb slot on an enemy `d` tiles off: a mortar from its nearest landing
+ * to its reach, a bomb up close (it drives on, out of the blast). C4 it leaves alone: it would
+ * have to plan where the enemy will be.
+ */
+function bombsAway(t: TankState, d: number): boolean {
+	if (t.bomb < 0 || t.mp < WEAPONS[t.bomb]!.cost + 4) return false;
+	const def = WEAPONS[t.bomb]!;
+	if (def.kind === 'mortar') return d >= TUNE.MORTAR_MIN_RANGE && d <= def.life;
+	return def.kind === 'bomb' && d < 1.6;
+}
 
 /**
  * What the difficulty takes off how well a CPU plays: headings of extra aim error, and the chance
@@ -179,7 +196,7 @@ function route(s: TanksState, c: TanksConst, i: number, start: number): void {
 			const ny = y + (d === 2 ? 1 : d === 3 ? -1 : 0);
 			if (nx < 0 || ny < 0 || nx >= c.w || ny >= c.h) continue;
 			const to = ny * c.w + nx;
-			if (wallBetween(c, at, to)) continue;
+			if (wallBetween(s, c, at, to)) continue;
 			const cost = cellCost(s, t, to);
 			if (cost >= CLOSED) continue;
 			const total = best + cost + (occupied.has(to) ? 4 : 0) + exposed[to]! * 3 + (doomed(s, c, to) ? 30 : 0);
@@ -208,12 +225,111 @@ function itemValue(s: TanksState, c: TanksConst, i: number, cell: number): numbe
 	return owns(t, item) ? 0 : 8;
 }
 
-function plan(s: TanksState, c: TanksConst, i: number, lv: Level): void {
+/** How far enemy `i` sees, in tiles: by its grade and its kind of sight, grown once it has seen someone. */
+export function sightRange(c: TanksConst, i: number, alert: boolean): number {
+	const p = c.config.players[i]!;
+	const grade = Math.max(1, Math.min(3, p.grade ?? p.cpu)) as 1 | 2 | 3;
+	const base = p.sight === 'line' ? TUNE[`SIGHT_LINE_${grade}`] : TUNE[`SIGHT_CIRCLE_${grade}`];
+	return alert ? base * TUNE.SIGHT_GROW : base;
+}
+
+/** Half the width of a line sight, in tiles. */
+export const SIGHT_LINE_HALF = 0.75;
+
+/**
+ * Whether enemy `i` sees tank `o`. A circle sees through anything; a line runs straight out of
+ * the hull and stops at what stops a shell. Grown, a line sight is a circle: it turns to follow.
+ */
+export function spots(s: TanksState, c: TanksConst, i: number, o: TankState): boolean {
+	const t = s.tanks[i]!;
+	const alert = t.ai.alert > 0;
+	const range = sightRange(c, i, alert);
+	const dx = o.x - t.x;
+	const dy = o.y - t.y;
+	if (dx * dx + dy * dy > range * range) return false;
+	if (alert || c.config.players[i]!.sight === 'circle') return true;
+	const along = dx * DIR_X[t.body]! + dy * DIR_Y[t.body]!;
+	const across = Math.abs(dx * DIR_Y[t.body]! - dy * DIR_X[t.body]!);
+	return along > 0 && across <= SIGHT_LINE_HALF && clearShot(s, c, t.x, t.y, o.x, o.y);
+}
+
+/** Refill or run down enemy `i`'s alert: whether it is hunting this frame. */
+function watch(s: TanksState, c: TanksConst, i: number): boolean {
+	const t = s.tanks[i]!;
+	const team = c.config.players[i]!.team;
+	const seen = s.tanks.some((o, j) => o.alive && c.config.players[j]!.team !== team && spots(s, c, i, o));
+	if (seen) t.ai.alert = TUNE.SIGHT_LOSE_FRAMES;
+	else if (t.ai.alert > 0) t.ai.alert--;
+	return t.ai.alert > 0;
+}
+
+/**
+ * Somewhere to roam to: a reachable cell near a spot drawn afresh every `ROAM_FRAMES`, a little of
+ * the way toward the nearest enemy — searching, so a patrol drifts the right way without knowing.
+ */
+function roamGoal(s: TanksState, c: TanksConst, i: number, start: number): number {
+	const t = s.tanks[i]!;
+	const team = c.config.players[i]!.team;
+	let near = Infinity;
+	let lean = [0, 0];
+	s.tanks.forEach((o, j) => {
+		if (!o.alive || c.config.players[j]!.team === team) return;
+		const d = Math.abs(o.x - t.x) + Math.abs(o.y - t.y);
+		if (d < near) {
+			near = d;
+			lean = [Math.round((o.x - t.x) * ROAM_LEAN), Math.round((o.y - t.y) * ROAM_LEAN)];
+		}
+	});
+	const [ox, oy] = frameDraw(c.seed, Math.floor(s.tick / ROAM_FRAMES), `cpu:${i}`, 'roam', (r) => [
+		r.int(-ROAM_REACH, ROAM_REACH),
+		r.int(-ROAM_REACH, ROAM_REACH),
+	]);
+	const gx = (start % c.w) + ox! + lean[0]!;
+	const gy = Math.floor(start / c.w) + oy! + lean[1]!;
+	let goal = -1;
+	let best = Infinity;
+	const guarded = (cell: number): boolean =>
+		c.turrets.some(
+			(turret) =>
+				s.tile[turret] === Tile.turret &&
+				Math.max(
+					Math.abs((turret % c.w) - (cell % c.w)),
+					Math.abs(Math.floor(turret / c.w) - Math.floor(cell / c.w))
+				) < TURRET_WATCH
+		);
+	for (let cell = 0; cell < c.w * c.h; cell++) {
+		if (dist[cell]! >= CLOSED || isBlock(s.tile[cell]!)) continue;
+		const d = Math.abs((cell % c.w) - gx) + Math.abs(Math.floor(cell / c.w) - gy) + (guarded(cell) ? 99 : 0);
+		if (d < best) {
+			best = d;
+			goal = cell;
+		}
+	}
+	return goal;
+}
+
+/** Frames between two roaming goals, and how far one may be from where it stands. **tuning** */
+const ROAM_FRAMES = 200;
+const ROAM_REACH = 5;
+/** The share of the way toward the nearest enemy each roaming goal is moved. **tuning** */
+const ROAM_LEAN = 0.35;
+
+function plan(s: TanksState, c: TanksConst, i: number, lv: Level, hunting = true): void {
 	const t = s.tanks[i]!;
 	const ai = t.ai;
 	const start = cellAt(c, t.x, t.y);
 	const team = c.config.players[i]!.team;
 	route(s, c, i, start);
+	if (!hunting) {
+		ai.target = -1;
+		ai.errand = true;
+		const goal = roamGoal(s, c, i, start);
+		let step = goal;
+		while (step >= 0 && step !== start && prev[step] !== start) step = prev[step]!;
+		ai.step = step === start ? -1 : step;
+		ai.dig = -1;
+		return;
+	}
 
 	let enemyCell = -1;
 	let enemyDist = Infinity;
@@ -281,7 +397,7 @@ function pick(t: TankState, weapon: number): boolean {
 }
 
 function affordable(t: TankState): boolean {
-	return t.carrying || t.mp >= WEAPONS[t.weapon]!.cost;
+	return t.mp >= WEAPONS[t.weapon]!.cost;
 }
 
 function armAgainstTank(t: TankState, d: number): void {
@@ -320,18 +436,21 @@ export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 	const t = s.tanks[i]!;
 	const ai = t.ai;
 	const lv = LEVELS[Math.min(CPU_LEVEL_MAX, c.config.players[i]!.cpu)]!;
-	if (--ai.think <= 0 || cellAt(c, t.x, t.y) === ai.step) {
+	const sighted = c.config.players[i]!.sight !== undefined;
+	const wasHunting = ai.alert > 0;
+	const hunting = !sighted || watch(s, c, i);
+	if (--ai.think <= 0 || cellAt(c, t.x, t.y) === ai.step || hunting !== (wasHunting || !sighted)) {
 		ai.think = lv.think;
-		plan(s, c, i, lv);
+		plan(s, c, i, lv, hunting);
 	}
 
 	const inp: TankInput = { ...IDLE_INPUT };
-	// A thrown rock and a charge go on a press, not a hold, so the trigger is tapped every other frame.
+	// A dash goes on a press, not a hold, so it is tapped every other frame.
 	const tap = (s.tick & 1) === 0;
 	const stepX = ai.step >= 0 ? (ai.step % c.w) + 0.5 : t.x;
 	const stepY = ai.step >= 0 ? Math.floor(ai.step / c.w) + 0.5 : t.y;
 
-	const e = s.tanks[ai.target];
+	const e = hunting ? s.tanks[ai.target] : undefined;
 	let engaged = false;
 	if (e?.alive) {
 		const dx = e.x - t.x;
@@ -339,14 +458,15 @@ export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 		const d = Math.sqrt(dx * dx + dy * dy);
 		if (d < lv.range && clearShot(s, c, t.x, t.y, e.x, e.y)) {
 			engaged = true;
-			if (!t.carrying) armAgainstTank(t, d);
+			armAgainstTank(t, d);
 			const melee = d < TUNE.MELEE_REACH + TUNE.MELEE_RADIUS && MELEE.some((w) => has(t, w));
 			inp.aim = wrapDir(dirOf(dx, dy) + ai.err);
 			const willing =
 				frameDraw(c.seed, Math.floor(s.tick / 20), `cpu:${i}`, 'trigger', (r) => r.next()) < lv.trigger;
-			inp.fire = willing && affordable(t) && (t.carrying ? tap : true);
+			inp.fire = willing && affordable(t);
 			const reach = SPECIAL_RANGE[t.special];
 			inp.special = willing && reach !== undefined && d >= reach[0] && d <= reach[1];
+			inp.bomb = willing && bombsAway(t, d);
 			if (melee || TIRES[t.tire]!.ram > 0) steer(inp, dx, dy);
 			else if (ai.errand || d > 4.5) steer(inp, stepX - t.x, stepY - t.y);
 			else if (d < 2.2) steer(inp, -dx, -dy);
@@ -362,11 +482,7 @@ export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 
 	if (!engaged) {
 		steer(inp, stepX - t.x, stepY - t.y);
-		if (t.carrying) {
-			// Nothing to throw it at: toss the rock back the way it came, out of the route.
-			inp.aim = wrapDir(t.body + DIRS / 2);
-			inp.fire = tap;
-		} else if (ai.dig >= 0 && isBlock(s.tile[ai.dig]!)) {
+		if (ai.dig >= 0 && isBlock(s.tile[ai.dig]!)) {
 			armAgainstBlock(t, s.tile[ai.dig]!);
 			inp.aim = dirOf(stepX - t.x, stepY - t.y);
 			inp.fire = affordable(t);
@@ -383,7 +499,7 @@ export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 		inp.fire = false;
 	const lost = blunder(s, c, i);
 	if (lost >= 0) {
-		inp.fire = inp.special = inp.dash = false;
+		inp.fire = inp.special = inp.bomb = inp.dash = false;
 		inp.aim = -1;
 		steer(inp, DIR_X[lost]!, DIR_Y[lost]!);
 	} else dodge(s, c, i, lv, inp);
