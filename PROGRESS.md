@@ -49,8 +49,12 @@ running match; unit-tested); the gatling burst on screen (unit-tested); the turr
 **Watch:** a fresh tank has 100 HP + armour; one fist (120) now kills it outright. The aurora with the
 chest open took ~2800 of the robot's 5000 in one load in the test run.
 
+**Deployed:** v0.15.0 (entries (16)–(20), rooms `hocti.tanks.v7`) on R2 bucket `tank-web`,
+<https://pub-c4fc89a0a637475aa083d39dacfab991.r2.dev/index.html> — title screen loads, shows v0.15.0,
+no page errors. Committed locally, **not pushed**.
+
 **Next:** the owner's view on those two numbers; the turret bug screenshot; `pnpm i18n:sync` for the
-new strings (owner's call); version bump and R2 publish (waiting for the owner).
+new strings (owner's call).
 
 ---
 
