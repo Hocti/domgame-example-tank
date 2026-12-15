@@ -1,6 +1,6 @@
 {
   "name": "tanks",
-  "version": "0.15.1",
+  "version": "0.16.0",
   "private": true,
   "type": "module",
   "game": {
@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@domgame-netkit/netplay": "workspace:*",
+    "connectpanel": "workspace:*",
     "controlwrap": "workspace:*",
     "domgameui": "workspace:*",
     "gamepad_fonts": "workspace:*",

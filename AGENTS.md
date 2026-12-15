@@ -489,10 +489,16 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
 |---|---|
 | The lobby, the room's settings, starting a match | `src/net/online.ts` |
 | The list of rooms; opening and joining one | `screens/OnlineScreen.ts` |
-| The room: who is in it, the host's settings, Start | `screens/RoomScreen.ts` |
+| TURN and server settings, manual connection, what each failure says | `screens/manualConnect.ts` (panels: `connectpanel`) |
+| The room: who is in it, the host's settings, Start, Invite a friend | `screens/RoomScreen.ts` |
 | The match | `screens/GameScreen.ts`, handed a `session` |
 | Default server, and which rooms are this game's | `SIGNAL_SERVER`, `ONLINE_GAME_ID` in `src/identity.ts` |
 
+- **The online screen is two columns** (owner, 2026-12-15): what the player can do on the left (open a
+  room, name, connection details, manual connection, back), the rooms in a scroll box of their own
+  on the right. Rooms never go into the menu: there may be hundreds.
+- **Manual connection needs no server** (owner, 2026-12-15): an invite (link, QR code, text) goes to
+  one friend, their reply code comes back. A link (`#join=`) opens the game straight on it.
 - **Every person at a machine plays** (root AGENTS.md 26). The host's Start takes every machine to
   `JoinScreen` (room data `phase: join`), the same screen as couch versus: each controller presses
   fire to sit down, again to say ready. Seats are member data (`seats`: `[{c, r}]`, `c` the
@@ -551,7 +557,7 @@ Online: a change to `src/game/**` or to how `GameScreen` drives the runner is no
 `test/matchLab.test.ts` passes. By eye it takes two browser windows (or two machines): one opens
 a room, the other joins, the host starts; pause from the guest; close the host's window. For a
 signalling server of your own, `node libs/netkit/netsignal/server/main.ts --port 9100`, then
-Online › Server › `http://localhost:9100` in both.
+Online › Connection details › `http://localhost:9100` in both.
 
 ## Why the extra level
 

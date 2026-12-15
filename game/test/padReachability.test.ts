@@ -10,7 +10,7 @@ import { P2pLobby, type Rendezvous } from '@domgame-netkit/netlobby';
 import { TanksGame } from '../src/game/TanksGame';
 import { blankLevel } from '../src/game/levels';
 import { MAX_TANKS, campaignConfig, levelConfig, versusConfig } from '../src/game/matchSetup';
-import { NET_DEFAULTS, disconnect, encodeSetup, useLobby } from '../src/net/online';
+import { NET_DEFAULTS, disconnect, encodeSetup, useLobby, type RoomSetup } from '../src/net/online';
 import { deleteLevel, myLevels, newLevel } from '../src/store/levels';
 import { settings } from '../src/store/settings';
 import '../src/components';
@@ -18,10 +18,23 @@ import '../src/screens';
 
 const settle = () => new Promise((r) => setTimeout(r, 120));
 
-/** A lobby with nobody else on it: enough to stand on the online screens. */
-async function lobbyAlone(): Promise<P2pLobby> {
+const SETUP: RoomSetup = {
+	mapId: 'river',
+	levelName: '',
+	timeLimitSec: 180,
+	lives: 1,
+	cpus: 2,
+	cpuLevel: 2,
+	mode: 'last',
+	scoreTarget: 10,
+	scoreHp: 50,
+	...NET_DEFAULTS,
+};
+
+/** A lobby with nobody else on it: enough to stand on the online screens. `null`: no room list server. */
+async function lobbyAlone(listed: Awaited<ReturnType<Rendezvous['list']>> | null = []): Promise<P2pLobby> {
 	const rendezvous: Rendezvous = {
-		list: async () => [],
+		list: async () => listed ?? [],
 		host: async () => ({ id: 'room-under-test', update() {}, close: async () => {} }),
 		join: async () => {
 			throw new Error('nobody to join');
@@ -29,7 +42,7 @@ async function lobbyAlone(): Promise<P2pLobby> {
 	};
 	const lobby = new P2pLobby({
 		name: 'ann',
-		rendezvous,
+		rendezvous: listed ? rendezvous : undefined,
 		factory: () => {
 			throw new Error('no peer connection in this test');
 		},
@@ -79,40 +92,42 @@ describe('every control is reachable on a pad', () => {
 
 	it('online: the room list with no rooms, and the room as its host', async () => {
 		const lobby = await lobbyAlone();
-		await expectNoIslands(await show('main', 'app-online'), 4);
+		await expectNoIslands(await show('main', 'app-online'), 5);
 		await lobby.createRoom({
 			name: 'den',
 			maxMembers: MAX_TANKS,
-			data: encodeSetup({
-				mapId: 'river',
-				levelName: '',
-				timeLimitSec: 180,
-				lives: 1,
-				cpus: 2,
-				cpuLevel: 2,
-				mode: 'last',
-				scoreTarget: 10,
-				scoreHp: 50,
-				...NET_DEFAULTS,
-			}),
+			data: encodeSetup(SETUP),
 		});
-		await expectNoIslands(await show('main', 'app-room'), 11);
-		// A score match has two settings of its own where the other mode has its lives.
-		await lobby.setRoomData(
-			encodeSetup({
-				mapId: 'river',
-				levelName: '',
-				timeLimitSec: 180,
-				lives: 1,
-				cpus: 2,
-				cpuLevel: 2,
-				mode: 'score',
-				scoreTarget: 10,
-				scoreHp: 50,
-				...NET_DEFAULTS,
-			})
-		);
 		await expectNoIslands(await show('main', 'app-room'), 12);
+		// A score match has two settings of its own where the other mode has its lives.
+		await lobby.setRoomData(encodeSetup({ ...SETUP, mode: 'score' }));
+		await expectNoIslands(await show('main', 'app-room'), 13);
+	});
+
+	it('online: the invite panel a screen opens by itself is the one being controlled', async () => {
+		const lobby = await lobbyAlone(null);
+		vi.spyOn(lobby, 'createInvite').mockReturnValue(new Promise(() => {}));
+		await lobby.createRoom({ name: 'unlisted', maxMembers: MAX_TANKS, data: encodeSetup(SETUP) });
+		await show('main', 'app-room');
+		expect((UIMaster.instance as unknown as { activeUI?: Element }).activeUI?.tagName.toLowerCase()).toBe(
+			'cp-host-invite'
+		);
+	});
+
+	it('online: every room in a list longer than its box, beside the actions', async () => {
+		await lobbyAlone(
+			Array.from({ length: 30 }, (_, i) => ({
+				id: `r${i}`,
+				name: `room ${i}`,
+				hostName: 'bob',
+				players: 1,
+				maxPlayers: 4,
+				joinable: true,
+				locked: false,
+				data: {},
+			}))
+		);
+		await expectNoIslands(await show('main', 'app-online'), 35);
 	});
 
 	it('stage select: the campaign, locked stages included, and the drawn levels', async () => {

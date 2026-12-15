@@ -29,6 +29,7 @@ import {
 import { myLevels } from '../store/levels';
 import { CPU_NAMES } from './labels';
 import { MODES, MODE_HELP, SCORE_HP_HELP, SCORE_TARGET_HELP, modeLabel, percentLabel } from './versusRules';
+import { inviteFriend } from './manualConnect';
 import { AnimScreen } from './transitions';
 import '../components';
 
@@ -83,8 +84,16 @@ export class RoomScreen extends AnimScreen {
 		);
 		// Back from a match: the room takes players again. A guest arriving while the room says
 		// who plays goes straight there.
-		if (this.isHost()) void reopenRoom();
-		else this.checkJoin();
+		if (!this.isHost()) this.checkJoin();
+		else void reopenRoom();
+	}
+
+	async enterAni(): Promise<void> {
+		await super.enterAni();
+		const l = lobby();
+		// Listed nowhere: an invite is the only way anyone can come.
+		if (this.isConnected && this.isHost() && l?.room && !l.caps.listRooms && l.room.members.length < 2)
+			inviteFriend();
 	}
 
 	disconnectedCallback(): void {
@@ -247,108 +256,122 @@ export class RoomScreen extends AnimScreen {
 		const chosen =
 			level && levels.includes(level) ? levelLabel(level, levels.indexOf(level)) : t(getRecipe(setup.mapId).name);
 		return html`<app-list class="block w-[34rem] text-[1.1rem]">
-			<app-select
-				dense
-				name="map"
-				options=${maps.join(',')}
-				value=${chosen}
-				help=${t2('The arena. A generated one is new every match; a numbered one is a level you drew.')}
-				@callback=${this.onMap}
-				>${t('Map')}</app-select
-			>
-			<app-select
-				name="mode"
-				options=${MODES.map(modeLabel).join(',')}
-				value=${modeLabel(setup.mode)}
-				help=${MODE_HELP}
-				@callback=${this.onMode}
-				>${t('Mode')}</app-select
-			>
-			<app-select
-				name="time"
-				options=${TIME_LIMITS.map(timeLabel).join(',')}
-				value=${timeLabel(setup.timeLimitSec)}
-				help=${t2('Last tank standing: over the last 30 seconds the arena collapses ring by ring. Score match: when time runs out, the most points win.')}
-				@callback=${this.onTime}
-				>${t('Time limit')}</app-select
-			>
-			${
-				setup.mode === 'score'
-					? html`<app-select
-								name="score-target"
-								options=${SCORE_TARGETS.join(',')}
-								value=${String(setup.scoreTarget)}
-								help=${SCORE_TARGET_HELP}
-								@callback=${this.onScoreTarget}
-								>${t('Points to win')}</app-select
-							>
-							<app-select
-								name="score-hp"
-								options=${SCORE_HPS.map(percentLabel).join(',')}
-								value=${percentLabel(setup.scoreHp)}
-								help=${SCORE_HP_HELP}
-								@callback=${this.onScoreHp}
-								>${t('HP and armour')}</app-select
-							>`
-					: html`<app-select
-							name="lives"
-							options=${LIVES.map(livesLabel).join(',')}
-							value=${livesLabel(setup.lives)}
-							help=${t2('Tanks per player. A destroyed tank comes back at its corner — but every extra life means less HP.')}
-							@callback=${this.onLives}
-							>${t('Lives')}</app-select
-						>`
-			}
-			<app-select
-				name="cpus"
-				options=${CPU_COUNTS.join(',')}
-				value=${String(setup.cpus)}
-				help=${t2('CPU tanks take the corners the players leave free.')}
-				@callback=${this.onCpus}
-				>${t('CPU tanks')}</app-select
-			>
-			<app-select
-				name="cpu-level"
-				options=${CPU_NAMES.map((name) => t(name)).join(',')}
-				value=${t(CPU_NAMES[setup.cpuLevel - 1] ?? CPU_NAMES[1]!)}
-				@callback=${this.onCpuLevel}
-				>${t('CPU level')}</app-select
-			>
-			<app-select
-				name="rollback"
-				options=${[t('On'), t('Off')].join(',')}
-				value=${onOff(setup.rollback)}
-				help=${t2('On: a tank moves at once and is corrected if the other machine pressed something else. Off: every machine waits for every press.')}
-				@callback=${this.onRollback}
-				>${t('Rollback')}</app-select
-			>
-			<app-select
-				name="udp"
-				options=${[t('On'), t('Off')].join(',')}
-				value=${onOff(setup.udp)}
-				help=${t2('On: presses also travel the fast way, which may lose some. They always travel the sure way too.')}
-				@callback=${this.onUdp}
-				>${t('UDP')}</app-select
-			>
-			<app-select
-				name="delay"
-				options=${[0, ...DELAYS].map(delayLabel).join(',')}
-				value=${delayLabel(setup.delay)}
-				help=${t2('Frames between a press and the tank moving. Auto measures the connection and keeps adjusting.')}
-				@callback=${this.onDelay}
-				>${t('Input delay')}</app-select
-			>
-			<app-btn
-				name="start"
-				?lock=${!!problem}
-				lockhelp=${problem}
-				help=${t2('Everyone says who plays on their machine, then the match begins.')}
-				@callback=${this.start}
-				>${t('Start')}</app-btn
-			>
-			<app-btn name="leave" help=${t2('Your machine is the room: leaving closes it.')} @callback=${this.leave}
-				>${t('Close the room')}</app-btn
-			>
+			<div class="flex h-[min(33rem,calc(100vh-13.5rem))] flex-col">
+				<app-scroll name="rules" .loopCursor=${false}>
+					<app-select
+						dense
+						name="map"
+						options=${maps.join(',')}
+						value=${chosen}
+						help=${t2('The arena. A generated one is new every match; a numbered one is a level you drew.')}
+						@callback=${this.onMap}
+						>${t('Map')}</app-select
+					>
+					<app-select
+						name="mode"
+						options=${MODES.map(modeLabel).join(',')}
+						value=${modeLabel(setup.mode)}
+						help=${MODE_HELP}
+						@callback=${this.onMode}
+						>${t('Mode')}</app-select
+					>
+					<app-select
+						name="time"
+						options=${TIME_LIMITS.map(timeLabel).join(',')}
+						value=${timeLabel(setup.timeLimitSec)}
+						help=${t2('Last tank standing: over the last 30 seconds the arena collapses ring by ring. Score match: when time runs out, the most points win.')}
+						@callback=${this.onTime}
+						>${t('Time limit')}</app-select
+					>
+					${
+						setup.mode === 'score'
+							? html`<app-select
+										name="score-target"
+										options=${SCORE_TARGETS.join(',')}
+										value=${String(setup.scoreTarget)}
+										help=${SCORE_TARGET_HELP}
+										@callback=${this.onScoreTarget}
+										>${t('Points to win')}</app-select
+									>
+									<app-select
+										name="score-hp"
+										options=${SCORE_HPS.map(percentLabel).join(',')}
+										value=${percentLabel(setup.scoreHp)}
+										help=${SCORE_HP_HELP}
+										@callback=${this.onScoreHp}
+										>${t('HP and armour')}</app-select
+									>`
+							: html`<app-select
+									name="lives"
+									options=${LIVES.map(livesLabel).join(',')}
+									value=${livesLabel(setup.lives)}
+									help=${t2('Tanks per player. A destroyed tank comes back at its corner — but every extra life means less HP.')}
+									@callback=${this.onLives}
+									>${t('Lives')}</app-select
+								>`
+					}
+					<app-select
+						name="cpus"
+						options=${CPU_COUNTS.join(',')}
+						value=${String(setup.cpus)}
+						help=${t2('CPU tanks take the corners the players leave free.')}
+						@callback=${this.onCpus}
+						>${t('CPU tanks')}</app-select
+					>
+					<app-select
+						name="cpu-level"
+						options=${CPU_NAMES.map((name) => t(name)).join(',')}
+						value=${t(CPU_NAMES[setup.cpuLevel - 1] ?? CPU_NAMES[1]!)}
+						@callback=${this.onCpuLevel}
+						>${t('CPU level')}</app-select
+					>
+					<app-select
+						name="rollback"
+						options=${[t('On'), t('Off')].join(',')}
+						value=${onOff(setup.rollback)}
+						help=${t2('On: a tank moves at once and is corrected if the other machine pressed something else. Off: every machine waits for every press.')}
+						@callback=${this.onRollback}
+						>${t('Rollback')}</app-select
+					>
+					<app-select
+						name="udp"
+						options=${[t('On'), t('Off')].join(',')}
+						value=${onOff(setup.udp)}
+						help=${t2('On: presses also travel the fast way, which may lose some. They always travel the sure way too.')}
+						@callback=${this.onUdp}
+						>${t('UDP')}</app-select
+					>
+					<app-select
+						name="delay"
+						options=${[0, ...DELAYS].map(delayLabel).join(',')}
+						value=${delayLabel(setup.delay)}
+						help=${t2('Frames between a press and the tank moving. Auto measures the connection and keeps adjusting.')}
+						@callback=${this.onDelay}
+						>${t('Input delay')}</app-select
+					>
+				</app-scroll>
+			</div>
+			<app-hori class="block" stretch>
+				<app-btn
+					name="start"
+					?lock=${!!problem}
+					lockhelp=${problem}
+					help=${t2('Everyone says who plays on their machine, then the match begins.')}
+					@callback=${this.start}
+					>${t('Start')}</app-btn
+				>
+				<app-btn
+					name="invite"
+					?lock=${lobby()!.room!.members.length >= MAX_TANKS}
+					lockhelp=${t2('The room is full.')}
+					help=${t2('A link, QR code or text to send to a friend. It works even when the room list server is down.')}
+					@callback=${inviteFriend}
+					>${t('Invite a friend')}</app-btn
+				>
+				<app-btn name="leave" help=${t2('Your machine is the room: leaving closes it.')} @callback=${this.leave}
+					>${t('Close the room')}</app-btn
+				>
+			</app-hori>
 		</app-list>`;
 	}
 

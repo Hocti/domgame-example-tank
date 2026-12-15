@@ -5,6 +5,22 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## 2026-12-15 (23) — v0.16.0: TURN settings, manual connection, two-column online screen
+
+- **Online screen**: actions on the left, rooms in their own scroll box on the right (no 8-room cap).
+- **Connection details**: room list server and the player's own TURN server, with a test button. A join
+  that fails for want of a path says a TURN server is needed and offers the settings.
+- **Manual connection**: invite link, QR code or text; the friend's reply code comes back. Needs no
+  server. Room › Invite a friend does the same for a listed room.
+- **Room screen**: the settings scroll, Start / Invite / Close stay in view (they ran off a 633 px window).
+- **Deployed** v0.16.0 to R2 `tank-web`. Checked live in headless Chrome: a join from the list, a
+  third player by invite link, no page errors.
+- **Checked on a local build**: server down → invite → reply pasted 25 s later → a match in step on
+  both sides; a guest allowed only relayed traffic: prompt, TURN entered and tested, joined
+  through it; the QR decodes to the link; a pasted code; 844×390; a room walked with the keyboard.
+- **Not checked:** a real phone (its browser may suspend the page while the player is in the chat
+  app), two real networks, a public TURN server, Firefox and Safari, a real pad.
+
 ## 2026-12-15 (22) — v0.15.1: hints follow the device in hand, names per controller seat
 
 - Hint bars, shop scrolling and hover fixes come from domgameui; names are stored per seat

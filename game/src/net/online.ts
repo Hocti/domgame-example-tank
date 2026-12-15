@@ -5,7 +5,7 @@
 // it over WebRTC, and `SIGNAL_SERVER` only lists rooms and passes the two descriptions a WebRTC
 // connection needs. Each machine brings as many tanks as it has people at its controllers.
 import { INPUT_DELAY, MatchSession, seatOwners, type MatchLink } from '@domgame-netkit/netplay';
-import { P2pLobby, type RoomBrief, type RoomDetail } from '@domgame-netkit/netlobby';
+import { P2pLobby, turnIceServer, type Rendezvous, type RoomBrief, type RoomDetail } from '@domgame-netkit/netlobby';
 import { SignalClient, signalBaseUrl } from '@domgame-netkit/netsignal';
 import { randomSeed } from 'utils/rng';
 import { t, t2 } from '../i18n';
@@ -18,7 +18,17 @@ import type { MatchConfig, PlayerSetup } from '../game/types';
 import { settings } from '../store/settings';
 
 /** Public STUN: it tells two players behind home routers their own outside address. */
-const ICE_SERVERS: RTCIceServer[] = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+const STUN: RTCIceServer = { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] };
+
+function iceServers(): RTCIceServer[] {
+	const turn = turnIceServer(settings.get().online.turn);
+	return turn ? [STUN, turn] : [STUN];
+}
+
+/** This player has set a TURN relay of their own. */
+export function hasTurn(): boolean {
+	return turnIceServer(settings.get().online.turn) !== null;
+}
 
 /** What the host decides for the room. Kept short: it is listed with the room. */
 export type RoomSetup = VersusRules & {
@@ -84,6 +94,8 @@ type Start = { n: number; seats: { m: string; c: number; name: string }[] };
 export type RoomPhase = 'room' | 'join';
 
 let live: P2pLobby | null = null;
+/** Names the newest {@link connect}: one that was overtaken while it waited installs nothing. */
+let connection = 0;
 /** The newest start this machine has acted on, and in which room, so returning to the room does not start it again. */
 let acted = { room: '', n: 0 };
 /** The drawn level the host chose for its room. It reaches the others inside the match config. */
@@ -113,26 +125,52 @@ function identityToken(): string {
 	return key;
 }
 
-/** Reach the signalling server and stand ready to list, open or join a room. */
-export async function connect(): Promise<P2pLobby> {
-	disconnect();
-	// Rooms are listed per set of balance numbers: machines that would play different ones never meet.
-	const rendezvous = new SignalClient(signalServer(), `${ONLINE_GAME_ID}.${tuningFingerprint()}`);
-	const health = await rendezvous.health();
-	if (!health.ok) throw new Error(t2('The online service is not available right now.'));
+/** Which rooms are ours. Machines with different balance numbers would play different games, so they never meet. */
+function gameKey(): string {
+	return `${ONLINE_GAME_ID}.${tuningFingerprint()}`;
+}
+
+async function stand(rendezvous?: Rendezvous): Promise<P2pLobby | null> {
+	const mine = connection;
 	const next = new P2pLobby({
 		name: playerName(),
 		identityToken: identityToken(),
+		game: gameKey(),
 		rendezvous,
-		iceServers: ICE_SERVERS,
+		iceServers,
 		maxMembers: MAX_TANKS,
 	});
 	await next.init();
+	if (mine !== connection) {
+		next.dispose();
+		return null;
+	}
 	live = next;
 	return next;
 }
 
+/**
+ * Reach the signalling server and stand ready to list, open or join a room. Null when another
+ * connection was asked for in the meantime.
+ */
+export async function connect(): Promise<P2pLobby | null> {
+	disconnect();
+	const mine = connection;
+	const rendezvous = new SignalClient(signalServer(), gameKey());
+	const health = await rendezvous.health().catch(() => null);
+	if (mine !== connection) return null;
+	if (!health?.ok) throw new Error(t2('The online service is not available right now.'));
+	return stand(rendezvous);
+}
+
+/** Stand ready with no server: rooms are listed nowhere, and players pass invites along by hand. */
+export async function connectManually(): Promise<P2pLobby | null> {
+	disconnect();
+	return stand();
+}
+
 export function disconnect(): void {
+	connection++;
 	live?.dispose();
 	live = null;
 	acted = { room: '', n: 0 };

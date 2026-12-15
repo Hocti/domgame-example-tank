@@ -100,6 +100,8 @@ export type GameSettings = {
 		clientKey: string;
 		/** A signalling server of the player's own choosing. '' = the game's (`identity.ts`). */
 		server: string;
+		/** A TURN relay of the player's own. Used once all three are filled in. */
+		turn: { url: string; username: string; credential: string };
 	};
 };
 
@@ -123,7 +125,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
 	touch: { mode: 'auto', size: 100, opacity: 70, layout: DEFAULT_TOUCH_LAYOUT },
 	view: { zoom: 100 },
 	seatNames: [],
-	online: { name: '', clientKey: '', server: '' },
+	online: { name: '', clientKey: '', server: '', turn: { url: '', username: '', credential: '' } },
 };
 
 export const settings = new SettingsStore<GameSettings>(storageKey('settings:v1'), DEFAULT_SETTINGS, {

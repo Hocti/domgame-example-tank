@@ -1,6 +1,7 @@
 // App router. Screens register their own tags and import `nav`; `nav` creates screens by tag,
 // so there is no import cycle between the router and the screens.
 import { UIMaster, hintPlayerIndex } from 'domgameui';
+import { inviteInLink } from '@domgame-netkit/netlobby';
 import { ControlWrap, ControllerId, UIInputMode } from 'controlwrap';
 import { createHud } from './components/Hud';
 import { controlHints } from './components/ControlHintBar';
@@ -55,7 +56,18 @@ function uiMode(mode: UIInputMode): void {
 export function boot(master: UIMaster): void {
 	uim = master;
 	void uim.showFG(createHud() as never);
-	setMain('app-title');
+	// A link opened while the game is already on this page changes the address and nothing else.
+	addEventListener('hashchange', () => {
+		if (inviteInLink(location.href)) location.reload();
+	});
+	const invite = inviteInLink(location.href);
+	if (!invite) {
+		setMain('app-title');
+		return;
+	}
+	// The title screen's first press is what says who plays here; an invite skips it.
+	ControlWrap.getInstance().mainControllerIndex = ControllerId.KEYBOARD_1;
+	nav.toOnline(invite);
 }
 
 export const nav = {
@@ -99,11 +111,11 @@ export const nav = {
 		controlHints.show();
 		setMain('app-shop', { visit }, true);
 	},
-	/** The rooms other players have opened, and the way to open one. */
-	toOnline(): void {
+	/** The rooms other players have opened, and the way to open one. `invite`: the code this page was opened with. */
+	toOnline(invite = ''): void {
 		uiMode(UIInputMode.single);
 		controlHints.show();
-		setMain('app-online', {}, true);
+		setMain('app-online', { invite }, true);
 	},
 	/** The online room says who plays: every machine seats its own people, as on the couch. */
 	toRoomJoin(): void {

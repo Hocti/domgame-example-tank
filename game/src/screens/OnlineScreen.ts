@@ -1,20 +1,20 @@
-// Online, step one: the rooms other players have opened, and the button that opens one.
+// Online, step one: what this player can do on the left, the rooms other players have opened on the right.
 //
 // Nothing here is a connection to another player yet — the list comes from the signalling server.
 // Joining a room is what opens the link to its host.
-import { AlertPanel, register, html } from 'domgameui';
+import { AlertPanel, register, html, repeat } from 'domgameui';
 import { NO, type Input } from 'controlwrap';
 import type { RoomBrief } from '@domgame-netkit/netlobby';
-import { signalBaseUrl } from '@domgame-netkit/netsignal';
 import { sfx } from '../audio/sfx';
+import { HelpHintBar } from '../components/HelpHintBar';
 import { TextPrompt } from '../components/TextPrompt';
 import { t, t2 } from '../i18n';
 import { nav } from '../app';
-import { SIGNAL_SERVER } from '../identity';
 import { getRecipe } from '../game/maps';
 import { MAX_TANKS } from '../game/matchSetup';
 import {
 	connect,
+	connectManually,
 	disconnect,
 	encodeSetup,
 	NET_DEFAULTS,
@@ -25,26 +25,19 @@ import {
 	signalServer,
 } from '../net/online';
 import { settings } from '../store/settings';
+import { explainFailure, joinByInvite, openConnectionDetails, openManualConnection } from './manualConnect';
 import { AnimScreen } from './transitions';
 import '../components';
 
 /** How often the list is read again. */
 const REFRESH_MS = 4000;
-/** As many rooms as the list shows without scrolling. */
-const MAX_ROWS = 8;
-
-/** Why a join failed, in the player's words. Untranslated. */
-const JOIN_ERRORS: Record<string, string> = {
-	room_full: t2('That room is full.'),
-	room_locked: t2('That room is in a match. Try again when it is over.'),
-	room_gone: t2('That room has closed.'),
-	peer_unreachable: t2('Could not connect to that room’s host. A router or firewall between you is blocking it.'),
-	banned: t2('You were removed from that room.'),
-};
 
 export class OnlineScreen extends AnimScreen {
 	static readonly tag = 'app-online';
 	static suspendOnExit = false;
+
+	/** The invite this page was opened with: answered instead of reading the list. */
+	invite = '';
 
 	private status: 'connecting' | 'ready' | 'failed' = 'connecting';
 	private failure = '';
@@ -56,16 +49,28 @@ export class OnlineScreen extends AnimScreen {
 
 	connectedCallback(): void {
 		super.connectedCallback();
-		if (lobby() && !lobby()!.room) {
+		if (this.invite) return;
+		if (lobby()?.caps.listRooms && !lobby()!.room) {
 			this.status = 'ready';
 			this.listen();
 		} else void this.open();
+	}
+
+	async enterAni(): Promise<void> {
+		await super.enterAni();
+		if (this.invite && !this.gone) this.join(this.invite);
 	}
 
 	disconnectedCallback(): void {
 		this.gone = true;
 		clearInterval(this.timer);
 		super.disconnectedCallback();
+	}
+
+	/** The selected button may have just been unlocked: its help line says so too. */
+	protected updated(): void {
+		super.updated();
+		document.querySelector<HelpHintBar>(HelpHintBar.tag)?.refresh();
 	}
 
 	captureInput(ip: Input): boolean {
@@ -85,7 +90,7 @@ export class OnlineScreen extends AnimScreen {
 		this.status = 'connecting';
 		this.requestUpdate();
 		try {
-			await connect();
+			if (!(await connect())) return;
 		} catch (err) {
 			if (this.gone) return;
 			this.status = 'failed';
@@ -106,9 +111,9 @@ export class OnlineScreen extends AnimScreen {
 
 	private refresh = async (): Promise<void> => {
 		const l = lobby();
-		if (!l || this.busy) return;
+		if (!l?.caps.listRooms || this.busy) return;
 		try {
-			this.rooms = (await l.listRooms()).slice(0, MAX_ROWS);
+			this.rooms = await l.listRooms();
 			this.failure = '';
 		} catch (err) {
 			this.failure = err instanceof Error ? err.message : String(err);
@@ -125,15 +130,28 @@ export class OnlineScreen extends AnimScreen {
 		});
 	};
 
-	private changeServer = (): void => {
-		void TextPrompt.ask({ heading: t('Server address'), value: signalServer(), maxLength: 80 }).then((address) => {
-			const base = address && signalBaseUrl(address);
-			if (!base || base === signalServer()) return;
-			// The game's own server is the absence of a choice, so a later change of it is followed.
-			settings.set({ online: { server: base === SIGNAL_SERVER ? '' : base } });
-			void this.open();
+	private details = (): void => {
+		const before = signalServer();
+		openConnectionDetails(() => {
+			if (signalServer() !== before || this.status === 'failed') void this.open();
 		});
 	};
+
+	private manual = (): void =>
+		openManualConnection({ host: () => void this.hostManually(), join: () => this.join() });
+
+	/** A room listed nowhere: the room screen then offers the invite that leads to it. */
+	private async hostManually(): Promise<void> {
+		if (this.busy || !(await connectManually())) return;
+		await this.create();
+	}
+
+	private join(invite = ''): void {
+		joinByInvite(invite, () => {
+			this.invite = '';
+			if (!this.gone) void this.open();
+		});
+	}
 
 	private create = async (): Promise<void> => {
 		const l = lobby();
@@ -166,7 +184,7 @@ export class OnlineScreen extends AnimScreen {
 		}
 	};
 
-	private join = async (room: RoomBrief): Promise<void> => {
+	private enter = async (room: RoomBrief): Promise<void> => {
 		const l = lobby();
 		// A mouse presses a locked row too: the room is asked again, not the cursor.
 		if (!l || this.busy || !room.joinable) return;
@@ -178,9 +196,7 @@ export class OnlineScreen extends AnimScreen {
 			nav.toRoom();
 		} catch (err) {
 			this.busy = false;
-			const e = err as { code?: string; message?: string };
-			const known = JOIN_ERRORS[e.code ?? ''];
-			void AlertPanel.alert(html`${known ? t(known) : t('Could not join: {{why}}', { why: e.message ?? '' })}`);
+			explainFailure(err);
 			void this.refresh();
 		}
 	};
@@ -191,70 +207,91 @@ export class OnlineScreen extends AnimScreen {
 		return `${room.name} · ${map} · ${room.memberCount}/${room.maxMembers}`;
 	}
 
-	render() {
-		const ready = this.status === 'ready';
-		return html`<div class="absolute inset-0 flex flex-col items-center justify-center gap-4 pb-20">
-			<h2 class="text-[2.4rem] font-black">${t('Online')}</h2>
-			<p class="h-[1.6rem] text-[1.1rem] text-white/75">
-				${
-					this.status === 'connecting'
-						? t('Connecting…')
-						: this.status === 'failed'
-							? html`<span class="text-amber-300">${t(this.failure)}</span>`
-							: this.busy
-								? t('Connecting to the room…')
-								: t('Playing as {{name}}', { name: playerName() })
-				}
-			</p>
-			<app-list class="block w-[44rem] text-[1.3rem]">
-				${
-					this.status === 'failed'
-						? html`<app-btn name="retry" @callback=${() => void this.open()}>${t('Try again')}</app-btn>`
-						: ''
-				}
-				<app-btn
-					name="create"
-					?lock=${!ready || this.busy}
-					lockhelp=${t2('Not connected yet.')}
-					help=${t2('Open a room of your own. Your machine is the room: it closes when you leave.')}
-					@callback=${() => void this.create()}
-					>${t('Open a room')}</app-btn
+	private statusLine() {
+		if (this.busy) return t('Connecting to the room…');
+		if (this.status === 'connecting') return t('Connecting…');
+		if (this.status === 'failed')
+			return html`<span class="text-amber-300"
+				>${t(this.failure)} ${t('Manual connection works without it.')}</span
+			>`;
+		if (this.failure) return html`<span class="text-amber-300">${t(this.failure)}</span>`;
+		return t('Playing as {{name}}', { name: playerName() });
+	}
+
+	private renderActions(ready: boolean) {
+		return html`<app-list class="block self-start text-[1.3rem]">
+			<app-btn
+				name="create"
+				?lock=${!ready || this.busy}
+				lockhelp=${t2('Not connected yet.')}
+				help=${t2('Open a room of your own. Your machine is the room: it closes when you leave.')}
+				@callback=${() => void this.create()}
+				>${t('Open a room')}</app-btn
+			>
+			<app-btn
+				name="name"
+				?lock=${this.busy}
+				help=${t2('The name other players see. Needs a keyboard.')}
+				@callback=${this.rename}
+				>${t('Change name')}</app-btn
+			>
+			<app-btn
+				name="details"
+				?lock=${this.busy}
+				help=${t2('The server that lists rooms, and a TURN server for networks that block direct connections.')}
+				@callback=${this.details}
+				>${t('Connection details')}</app-btn
+			>
+			<app-btn
+				name="manual"
+				?lock=${this.busy}
+				help=${t2('Play without the room list server: send a friend a link or a code yourself.')}
+				@callback=${this.manual}
+				>${t('Manual connection')}</app-btn
+			>
+			<app-btn name="back" @callback=${this.back}>${t('Back')}</app-btn>
+		</app-list>`;
+	}
+
+	private renderRooms(ready: boolean) {
+		const box = 'flex h-[30rem] min-w-0 flex-col rounded-xl border border-white/10 bg-black/40';
+		if (this.status === 'failed')
+			return html`<div class="${box} items-center justify-center">
+				<app-btn name="retry" class="text-[1.3rem]" @callback=${() => void this.open()}
+					>${t('Try again')}</app-btn
 				>
-				${this.rooms.map(
+			</div>`;
+		if (!ready || this.rooms.length === 0)
+			return html`<div class="${box} items-center justify-center px-6 text-center text-[1.2rem] text-white/60">
+				${ready ? t('No rooms are open. Open one and tell a friend.') : t('Connecting…')}
+			</div>`;
+		return html`<div class=${box}>
+			<app-scroll name="rooms" class="text-[1.2rem]">
+				${repeat(
+					this.rooms,
+					(room) => room.id,
 					(room) =>
 						html`<app-btn
 							name=${`room-${room.id}`}
 							?lock=${!room.joinable || this.busy}
 							lockhelp=${t2('Full, or in a match.')}
 							help=${t2('Join this room.')}
-							@callback=${() => void this.join(room)}
+							@callback=${() => void this.enter(room)}
 							>${this.roomLine(room)}</app-btn
 						>`
 				)}
-				${
-					ready && this.rooms.length === 0
-						? html`<div class="px-4 py-2 text-center text-[1.1rem] text-white/50">
-								${t('No rooms are open. Open one and tell a friend.')}
-							</div>`
-						: ''
-				}
-				<app-btn
-					name="name"
-					?lock=${!ready || this.busy}
-					lockhelp=${t2('Not connected yet.')}
-					help=${t2('The name other players see. Needs a keyboard.')}
-					@callback=${this.rename}
-					>${t('Change name')}</app-btn
-				>
-				<app-btn
-					name="server"
-					?lock=${this.busy}
-					help=${t2('Where rooms are listed. Leave it alone unless someone gave you another address. Needs a keyboard.')}
-					@callback=${this.changeServer}
-					>${t('Server')}: ${new URL(signalServer()).host}</app-btn
-				>
-				<app-btn name="back" @callback=${this.back}>${t('Back')}</app-btn>
-			</app-list>
+			</app-scroll>
+		</div>`;
+	}
+
+	render() {
+		const ready = this.status === 'ready';
+		return html`<div class="absolute inset-0 flex flex-col items-center justify-center gap-4 pb-20">
+			<h2 class="text-[2.4rem] font-black">${t('Online')}</h2>
+			<p class="min-h-[1.6rem] text-[1.1rem] text-white/75">${this.statusLine()}</p>
+			<app-hori class="block w-[64rem] max-w-[94%]" .loopCursor=${false} .template=${'20rem minmax(0,1fr)'}>
+				${this.renderActions(ready)} ${this.renderRooms(ready)}
+			</app-hori>
 		</div>`;
 	}
 }
