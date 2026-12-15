@@ -6,8 +6,8 @@ import { INPUT_DELAY, UI_MAX_TUNING_FRAMES } from '@domgame-netkit/netplay';
 import { Ch, PingMeter, type P2pLobby } from '@domgame-netkit/netlobby';
 import {
 	initRoomPanel,
+	type Departure,
 	type FrameInputs,
-	type PeerRoute,
 	type RoomMember,
 	type RoomPanelController,
 	type RoomPort,
@@ -23,6 +23,7 @@ import {
 	ROLLBACK_START,
 	activeSession,
 	encodeSetup,
+	isAway,
 	isHostHere,
 	lobby,
 	readPhase,
@@ -37,11 +38,17 @@ import {
 const VOICE = 'voice';
 /** Room data: a JSON list of the members the host has muted for everyone. */
 const MUTED = 'muted';
+/** How often an open panel asks which connections go through a TURN server. */
+const PATHS_MS = 2000;
 
 let controller: RoomPanelController | undefined;
 let bound: P2pLobby | null = null;
 let pings: PingMeter | null = null;
 let offs: (() => void)[] = [];
+/** The members reached through a TURN server, as of the last look. */
+let viaTurn = new Set<string>();
+let pathsAt = 0;
+const departures = new Map<string, Departure>();
 let onVoice: ((from: string, data: Uint8Array) => void) | undefined;
 const listeners = new Set<() => void>();
 
@@ -62,12 +69,10 @@ function muted(): string[] {
 	}
 }
 
-function route(id: string): PeerRoute {
-	const link = lobby()
-		?.links()
-		.find((l) => l.id === id)?.link;
-	if (link === 'rtc') return 'direct';
-	return link === 'connecting' ? 'connecting' : 'unknown';
+async function readPaths(l: P2pLobby): Promise<void> {
+	const others = (l.room?.members ?? []).filter((m) => m.id !== l.self?.id);
+	const paths = await Promise.all(others.map((m) => l.pathTo(m.id).catch(() => null)));
+	if (bound === l) viaTurn = new Set(others.filter((_, i) => paths[i]?.relayed).map((m) => m.id));
 }
 
 function members(): RoomMember[] {
@@ -88,7 +93,8 @@ function members(): RoomMember[] {
 			isSelf,
 			isHost: m.isHost,
 			pingMs: isSelf || ping === undefined ? undefined : Math.round(ping),
-			route: isSelf ? undefined : route(m.id),
+			turn: viaTurn.has(m.id),
+			reconnecting: isAway(m.id),
 		};
 		if (match && match.machines.includes(m.id) && at === 'match')
 			row.players = match.seats.flatMap((s, k) => (s.m === m.id ? [{ name: s.name, color: seatCss(k) }] : []));
@@ -121,6 +127,7 @@ const port: RoomPort = {
 	selfId: () => (lobby()?.room ? (lobby()?.self?.id ?? null) : null),
 	isHost: isHostHere,
 	members,
+	departure: (id) => departures.get(id),
 
 	powers() {
 		const l = lobby();
@@ -228,10 +235,16 @@ function bind(next: P2pLobby | null): void {
 	pings?.dispose();
 	pings = next && new PingMeter(next);
 	bound = next;
+	viaTurn = new Set();
+	departures.clear();
 	if (next)
 		offs = [
 			next.on('memberJoin', changed),
-			next.on('memberLeave', changed),
+			next.on('memberLeave', ({ id, reason }) => {
+				departures.set(id, reason === 'timeout' || reason === 'kicked' ? reason : 'left');
+				changed();
+			}),
+			next.on('peerState', changed),
 			next.on('memberDataChanged', changed),
 			next.on('roomDataChanged', changed),
 			next.on('hostChanged', changed),
@@ -251,6 +264,11 @@ export function initGameRoomPanel(): void {
 export function roomPanelFrame(inputs: FrameInputs): void {
 	if (!controller) return;
 	if (lobby() !== bound) bind(lobby());
+	const now = performance.now();
+	if (bound && controller.isOpen && now - pathsAt > PATHS_MS) {
+		pathsAt = now;
+		void readPaths(bound);
+	}
 	controller.frame(inputs);
 }
 

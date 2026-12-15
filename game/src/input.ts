@@ -128,6 +128,8 @@ export function initInput(): void {
 		// The arrow keys belong to the players during a match; menus still get them, because the
 		// fixed menu keys are live whenever one person is driving the UI.
 		preserveNavKeys: false,
+		// It opens the list of players in an online room, at any moment of a match.
+		reservedKeys: ['Tab'],
 		defaultKeyboardmappings: KEYBOARD_CLUSTERS,
 		mouse: false,
 		virtual: false,
@@ -206,10 +208,15 @@ export function withNewActions(saved: mappingGroup, shipped: mappingGroup | unde
 	return { ...saved, ...Object.fromEntries(added) };
 }
 
-/**
- * Put every saved mapping back on its controller. A stored mapping naming a key controlwrap now
- * refuses makes `setAllMapping` throw; that controller then keeps its defaults.
- */
+/** A saved mapping without the keys controlwrap refuses: one that was free when saved may be reserved now. */
+function withoutRefused(controllerIndex: number, saved: mappingGroup): mappingGroup {
+	const cw = ControlWrap.getInstance();
+	const fits = ([action, keys]: [string, string | string[]]): boolean =>
+		[keys].flat().every((key) => cw.checkMapping(controllerIndex, action, key));
+	return Object.fromEntries(Object.entries(saved).filter(fits));
+}
+
+/** Put every saved mapping back on its controller; an action left without a key gets its shipped one. */
 function applySavedMappings(): void {
 	const cw = ControlWrap.getInstance();
 	const saved = settings.get().controls.mappings;
@@ -217,7 +224,7 @@ function applySavedMappings(): void {
 		const entry = saved.find((m) => m.key === mappingKey(index));
 		if (!entry) continue;
 		try {
-			cw.setAllMapping(index, withNewActions(entry.mapping, defaultMapping(index)));
+			cw.setAllMapping(index, withNewActions(withoutRefused(index, entry.mapping), defaultMapping(index)));
 		} catch (e) {
 			console.warn(`[${GAME_ID}] a saved mapping no longer fits its controller; keeping the defaults`, e);
 		}

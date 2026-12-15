@@ -488,9 +488,10 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
 | What | Where |
 |---|---|
 | The lobby, the room's settings, starting a match | `src/net/online.ts` |
-| The list of rooms; opening and joining one | `screens/OnlineScreen.ts` |
+| The list of rooms; what a new room is | `screens/OnlineScreen.ts`, `screens/CreateRoomPanel.ts` |
+| Room links and codes, passwords | `screens/roomLink.ts` |
 | TURN and server settings, manual connection, what each failure says | `screens/manualConnect.ts` (panels: `connectpanel`) |
-| The room: who is in it, the host's settings, Start, Invite a friend | `screens/RoomScreen.ts` |
+| The room: who is in it, the host's settings, Start, the invite button | `screens/RoomScreen.ts` |
 | The match | `screens/GameScreen.ts`, handed a `session` |
 | The player panel, leaving, "joined / left" notes | `src/net/roomPanel.ts` (panels: `roompanel`) |
 | Default server, and which rooms are this game's | `SIGNAL_SERVER`, `ONLINE_GAME_ID` in `src/identity.ts` |
@@ -500,6 +501,14 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
   on the right. Rooms never go into the menu: there may be hundreds.
 - **Manual connection needs no server** (owner, 2026-12-15): an invite (link, QR code, text) goes to
   one friend, their reply code comes back. A link (`#join=`) opens the game straight on it.
+- **A room on the server is shared by one link, with no reply** (owner, 2026-12-15): the host's button
+  copies it (the bare code in Electron), it is good for any number of friends, and it opens straight
+  into the room. Inviting one friend with a reply code is for manual connection only.
+- **Opening a room asks first** what it is (`CreateRoomPanel`): its name, public or private, and for a
+  public one a password. A private room is in no list; its link stands in the room. The server
+  checks the password, and gives out no address before the right one.
+- **A code is pasted, never typed**: a read-only box and a paste button; a wrong format shows only a warning.
+- **Tab is reserved** for the player panel (`reservedKeys` in `src/input.ts`): no control can be put on it.
 - **Every person at a machine plays** (root AGENTS.md 26). The host's Start takes every machine to
   `JoinScreen` (room data `phase: join`), the same screen as couch versus: each controller presses
   fire to sit down, again to say ready. Seats are member data (`seats`: `[{c, r}]`, `c` the
@@ -536,13 +545,22 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
   from confirmed frames (`present`); the picture is the newest frame.
 - **A pause is everybody's.** Any machine asks; all stop on one frame; the player who asked, or
   the host, resumes.
+- **A player who drops off the network is waited for**, as long as the host set in the room
+  (`RoomSetup.wait`, one of `WAITS`; 10 seconds unless changed; owner, 2026-12-15). The match stops, and
+  after 2 s of silence `GameScreen` counts the wait down (`renderMissing`). Back in time: it goes on.
+  Too late: it goes on without them, and they return to the room for the next match. `takeStart` gives
+  the match that wait, `stand` gives it to the lobby (`resumeMs`): both read the same room data.
+- **Who is out of contact** is `isAway(id)`. The room, the join screen and the player panel all show it,
+  and nobody starts a match while somebody who joined is away (`joinProblem`).
+- **Only a connection through a TURN server is marked** (badge `TURN` in the player panel; owner,
+  2026-12-15). Every other route shows nothing.
+- **Losing the connection is never called leaving**: `roomOverText` for this machine, the panel's notes
+  and `GameScreen`'s for the others. `pathProblem` says why a join found no way.
 - **A host whose page closes ends the room and the match.** A guest leaving leaves their tanks standing.
-- Bump `ONLINE_GAME_ID` (v8 now) when the wire changes (`TankInput`, `MatchConfig`, the simulation's
-  rules): two builds that would desync then stop seeing each other's rooms. The balance files
+- Bump `ONLINE_GAME_ID` (v10 now) when the wire changes (`TankInput`, `MatchConfig`, `RoomSetup`, the
+  simulation's rules): two builds that would desync then stop seeing each other's rooms. The balance files
   need no bump: rooms are listed under `ONLINE_GAME_ID.<tuningFingerprint()>`, and F5 does
   nothing while this machine is online.
-
-Not there yet: a password on a room.
 
 ## Verifying a change
 

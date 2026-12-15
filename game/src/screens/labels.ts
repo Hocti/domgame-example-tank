@@ -1,4 +1,5 @@
 import { ControlWrap, ControllerId, localSeatOf } from 'controlwrap';
+import type { LeaveReason } from '@domgame-netkit/netlobby';
 import { t, t2 } from '../i18n';
 import { seatCss } from '../game/palette';
 import { SOLO_CONTROLLER, type MatchConfig, type PlayerSetup, type TanksState } from '../game/types';
@@ -6,6 +7,13 @@ import { settings } from '../store/settings';
 
 /** The CPU levels by name, level 1 first. Untranslated. */
 export const CPU_NAMES: readonly string[] = [t2('CPU · Easy'), t2('CPU · Normal'), t2('CPU · Hard')];
+
+/** Why this machine is out of its room. */
+export function roomOverText(reason: LeaveReason): string {
+	if (reason === 'kicked') return t('You were removed from the room.');
+	if (reason === 'timeout') return t('The connection to the host was lost, and you are out of the room.');
+	return t('The host closed the room.');
+}
 
 /** What a seat is called on the HUD and the result screen. */
 export function seatLabel(config: MatchConfig, i: number): string {

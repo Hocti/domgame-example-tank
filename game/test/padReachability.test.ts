@@ -6,12 +6,13 @@ import { UIMaster, auditReachability, describeElement, formatReachability } from
 import { initGameI18n, changeLanguage } from '../src/i18n';
 import { AIM_BUTTONS, BACK_BUTTONS, PLAY_BUTTONS, initInput } from '../src/input';
 import { SOLO_CONTROLLER } from '../src/game/types';
-import { P2pLobby, type Rendezvous } from '@domgame-netkit/netlobby';
+import { P2pLobby, type Rendezvous, type RendezvousHosting } from '@domgame-netkit/netlobby';
 import { TanksGame } from '../src/game/TanksGame';
 import { blankLevel } from '../src/game/levels';
 import { MAX_TANKS, campaignConfig, levelConfig, versusConfig } from '../src/game/matchSetup';
 import { NET_DEFAULTS, disconnect, encodeSetup, useLobby, type RoomSetup } from '../src/net/online';
 import { askToLeaveRoom, initGameRoomPanel, openRoomPanel, roomPanelFrame } from '../src/net/roomPanel';
+import { joinByCode } from '../src/screens/roomLink';
 import { deleteLevel, myLevels, newLevel } from '../src/store/levels';
 import { settings } from '../src/store/settings';
 import '../src/components';
@@ -32,11 +33,19 @@ const SETUP: RoomSetup = {
 	...NET_DEFAULTS,
 };
 
+const hosting: RendezvousHosting = {
+	id: 'abcdefgh23',
+	update() {},
+	close: async () => {},
+	release: () => ({ id: 'abcdefgh23', secret: '' }),
+};
+
 /** A lobby with nobody else on it: enough to stand on the online screens. `null`: no room list server. */
 async function lobbyAlone(listed: Awaited<ReturnType<Rendezvous['list']>> | null = []): Promise<P2pLobby> {
 	const rendezvous: Rendezvous = {
 		list: async () => listed ?? [],
-		host: async () => ({ id: 'room-under-test', update() {}, close: async () => {} }),
+		host: async () => hosting,
+		adopt: () => hosting,
 		join: async () => {
 			throw new Error('nobody to join');
 		},
@@ -62,6 +71,9 @@ function roomOfThree(hostId: string): void {
 		room: { id: 'r', name: 'den', hostId, maxMembers: 8, joinable: true, data: encodeSetup(SETUP), members },
 		caps: { kick: true, transferHost: true, listRooms: true, maxUnreliableBytes: 1200 },
 		on: () => () => {},
+		onListed: () => () => {},
+		listed: true,
+		pathTo: async () => null,
 		send() {},
 		links: () => [],
 		setRoomData: idle,
@@ -110,16 +122,16 @@ describe('every control is reachable on a pad', () => {
 
 	it('online: the room list with no rooms, and the room as its host', async () => {
 		const lobby = await lobbyAlone();
-		await expectNoIslands(await show('main', 'app-online'), 5);
+		await expectNoIslands(await show('main', 'app-online'), 6);
 		await lobby.createRoom({
 			name: 'den',
 			maxMembers: MAX_TANKS,
 			data: encodeSetup(SETUP),
 		});
-		await expectNoIslands(await show('main', 'app-room'), 13);
+		await expectNoIslands(await show('main', 'app-room'), 14);
 		// A score match has two settings of its own where the other mode has its lives.
 		await lobby.setRoomData(encodeSetup({ ...SETUP, mode: 'score' }));
-		await expectNoIslands(await show('main', 'app-room'), 14);
+		await expectNoIslands(await show('main', 'app-room'), 15);
 	});
 	it('online: the room as a guest, its panel as host and guest, and the way out', async () => {
 		initGameRoomPanel();
@@ -142,6 +154,20 @@ describe('every control is reachable on a pad', () => {
 		await expectNoIslands(await panel(askToLeaveRoom, 'rp-leave'), 4);
 	});
 
+
+	it('online: what a new room is, public and private, and the panel that takes a room code', async () => {
+		await lobbyAlone();
+		const panel = await show('panel', 'app-create-room');
+		await expectNoIslands(panel, 5);
+		const visibility = panel.querySelector('app-select[name=visibility]') as unknown as { add(n: number): void };
+		visibility.add(1);
+		await settle();
+		await expectNoIslands(panel, 4);
+		await UIMaster.instance.closeAllPanel();
+		joinByCode();
+		await settle();
+		await expectNoIslands(document.querySelector('cp-join-code')!, 2);
+	});
 
 	it('online: the invite panel a screen opens by itself is the one being controlled', async () => {
 		const lobby = await lobbyAlone(null);
@@ -166,7 +192,7 @@ describe('every control is reachable on a pad', () => {
 				data: {},
 			}))
 		);
-		await expectNoIslands(await show('main', 'app-online'), 35);
+		await expectNoIslands(await show('main', 'app-online'), 36);
 	});
 
 	it('stage select: the campaign, locked stages included, and the drawn levels', async () => {

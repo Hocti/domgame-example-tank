@@ -15,6 +15,7 @@
 // finger presses a controller's chip to join, a seat to say ready, and its × to leave.
 import { AlertPanel, register, html, renderKeyText, glyphCtxForPlayer, hintPlayerIndex, UIMaster } from 'domgameui';
 import { ControlWrap, ControllerId, GamepadMaster, NO, PAUSE, type Input, type InputGroup } from 'controlwrap';
+import type { LeaveReason } from '@domgame-netkit/netlobby';
 import { isMobileDevice } from 'platform_env';
 import { sfx } from '../audio/sfx';
 import { hiddenNow } from '../clock';
@@ -41,6 +42,7 @@ import {
 	closeJoin,
 	countdownRunning,
 	cpusThatFit,
+	isAway,
 	joinProblem,
 	lobby,
 	readPhase,
@@ -59,7 +61,7 @@ import {
 } from '../net/online';
 import { askToLeaveRoom, openRoomPanel } from '../net/roomPanel';
 import { JoinRoster } from './joinRoster';
-import { CPU_NAMES, localName, ownName, seatName, tapped } from './labels';
+import { CPU_NAMES, localName, ownName, roomOverText, seatName, tapped } from './labels';
 import { roomPanelLabel } from './roomPanelLabel';
 import { AnimScreen } from './transitions';
 import '../components';
@@ -84,7 +86,7 @@ const START_SECONDS = 3;
 type Slot =
 	| { kind: 'empty' }
 	| { kind: 'cpu'; level: number }
-	| { kind: 'player'; controllerIndex: number; name: string; ready: boolean };
+	| { kind: 'player'; controllerIndex: number; name: string; ready: boolean; away?: boolean };
 
 /** Whether `button` went down this frame on this controller. */
 function struck(ip: Input, button: string): boolean {
@@ -141,7 +143,8 @@ export class JoinScreen extends AnimScreen {
 			l.on('memberDataChanged', changed),
 			l.on('roomDataChanged', changed),
 			l.on('hostChanged', changed),
-			l.on('roomClosed', ({ reason }) => this.closed(reason === 'kicked'))
+			l.on('peerState', changed),
+			l.on('roomClosed', ({ reason }) => this.closed(reason))
 		);
 		setWhereabouts('join');
 		this.roomChanged();
@@ -247,10 +250,10 @@ export class JoinScreen extends AnimScreen {
 		askToLeaveRoom();
 	};
 
-	private closed(kicked: boolean): void {
+	private closed(reason: LeaveReason): void {
 		if (this.left) return;
 		this.left = true;
-		void AlertPanel.alert(html`${kicked ? t('You were removed from the room.') : t('The host closed the room.')}`)
+		void AlertPanel.alert(html`${roomOverText(reason)}`)
 			.catch(() => {})
 			.then(() => nav.toOnline());
 	}
@@ -315,6 +318,7 @@ export class JoinScreen extends AnimScreen {
 				controllerIndex: s.local ? s.controllerIndex : -1,
 				name: s.local ? `${s.name} · ${seatName(s.controllerIndex)}` : s.name,
 				ready: s.local ? this.roster.isReady(s.controllerIndex) : s.ready,
+				away: isAway(s.memberId),
 			}));
 		const cpus = setup ? cpusThatFit(setup, players.length) : 0;
 		return [...players, ...Array.from({ length: cpus }, (): Slot => ({ kind: 'cpu', level: setup!.cpuLevel }))];
@@ -436,6 +440,11 @@ export class JoinScreen extends AnimScreen {
 				${t('P{{n}}', { n: k + 1 })}
 			</div>
 			<div class="max-w-[13rem] truncate text-[1.2rem] font-bold text-white/80">${name}</div>`;
+		if (slot.away)
+			return frame(
+				html`${head}
+					<div class="animate-pulse text-[1.2rem] font-black text-amber-300">${t('Reconnecting…')}</div>`
+			);
 		if (index === -1)
 			return frame(
 				html`${head}

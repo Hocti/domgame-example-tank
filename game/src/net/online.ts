@@ -5,7 +5,14 @@
 // it over WebRTC, and `SIGNAL_SERVER` only lists rooms and passes the two descriptions a WebRTC
 // connection needs. Each machine brings as many tanks as it has people at its controllers; one
 // that brings none watches.
-import { INPUT_DELAY, MatchSession, UI_MAX_TUNING_FRAMES, seatOwners, type MatchLink } from '@domgame-netkit/netplay';
+import {
+	INPUT_DELAY,
+	INTERRUPTED_MS,
+	MatchSession,
+	UI_MAX_TUNING_FRAMES,
+	seatOwners,
+	type MatchLink,
+} from '@domgame-netkit/netplay';
 import { P2pLobby, turnIceServer, type Rendezvous, type RoomBrief, type RoomDetail } from '@domgame-netkit/netlobby';
 import { SignalClient, signalBaseUrl } from '@domgame-netkit/netsignal';
 import { randomSeed } from 'utils/rng';
@@ -46,13 +53,19 @@ export type RoomSetup = VersusRules & {
 	udp: boolean;
 	/** Frames between a press and its effect; 0 lets the host's machine choose and keep choosing. */
 	delay: number;
+	/** Seconds a player who dropped off the network is waited for: one of {@link WAITS}. */
+	wait: number;
 };
+
+/** What a host may set {@link RoomSetup.wait} to (owner, 2026-12-15: 10 unless the host says otherwise). */
+export const WAITS: readonly number[] = [5, 10, 15, 20, 30];
+const DEFAULT_WAIT = 10;
 
 /** {@link RoomSetup.rollback}: the host's machine chooses, and keeps choosing. */
 export const AUTO_ROLLBACK = -1;
 
 /** How the room's match travels, unless the host changes it. */
-export const NET_DEFAULTS = { rollback: AUTO_ROLLBACK, udp: true, delay: 0 } as const;
+export const NET_DEFAULTS = { rollback: AUTO_ROLLBACK, udp: true, delay: 0, wait: DEFAULT_WAIT } as const;
 
 /** The delays and predictions a host may choose by hand, in frames. */
 export const FRAME_CHOICES = Array.from({ length: UI_MAX_TUNING_FRAMES }, (_, k) => k + 1);
@@ -108,6 +121,8 @@ export type RoomPhase = 'room' | 'join';
 export type Whereabouts = 'room' | 'join' | 'match';
 
 let live: P2pLobby | null = null;
+/** The members of the room who are out of contact, their place kept. */
+const away = new Set<string>();
 /** Names the newest {@link connect}: one that was overtaken while it waited installs nothing. */
 let connection = 0;
 /** The newest match this machine has heard begin, so returning to the room does not start it again. */
@@ -155,14 +170,30 @@ async function stand(rendezvous?: Rendezvous): Promise<P2pLobby | null> {
 		rendezvous,
 		iceServers,
 		maxMembers: MAX_MACHINES,
+		resumeMs: () => ((live?.room && readSetup(live.room)?.wait) || DEFAULT_WAIT) * 1000,
 	});
 	await next.init();
 	if (mine !== connection) {
 		next.dispose();
 		return null;
 	}
-	live = next;
+	install(next);
 	return next;
+}
+
+function install(next: P2pLobby): void {
+	live = next;
+	next.on('peerState', ({ id, state }) => {
+		if (state === 'unstable') away.add(id);
+		else away.delete(id);
+	});
+	next.on('memberLeave', ({ id }) => away.delete(id));
+	next.on('roomClosed', () => away.clear());
+}
+
+/** This member dropped off the network and is being waited for. Said by the lobby's `peerState`. */
+export function isAway(id: string): boolean {
+	return away.has(id);
 }
 
 /**
@@ -189,6 +220,7 @@ export function disconnect(): void {
 	connection++;
 	live?.dispose();
 	live = null;
+	away.clear();
 	heard = '';
 	level = undefined;
 }
@@ -196,7 +228,7 @@ export function disconnect(): void {
 /** Test seam: stand on a lobby built some other way, in place of {@link connect}. */
 export function useLobby(next: P2pLobby): void {
 	disconnect();
-	live = next;
+	install(next);
 }
 
 export function activeSession(): TanksMatchSession | null {
@@ -239,7 +271,8 @@ export function readSetup(room: { data: Readonly<Record<string, string>> } | Roo
 			v.rollback! < AUTO_ROLLBACK ||
 			typeof v.udp !== 'boolean' ||
 			!Number.isInteger(v.delay) ||
-			v.delay! < 0
+			v.delay! < 0 ||
+			!WAITS.includes(v.wait!)
 		)
 			return null;
 		return v as RoomSetup;
@@ -385,13 +418,14 @@ export function watchers(): string[] {
 }
 
 /**
- * Why the host cannot start yet, or '' once somebody has joined and everybody who has is ready.
+ * Why the host cannot start yet, or '' once somebody has joined and everybody who has is ready and
+ * in contact.
  * Translated: it names a player.
  */
 export function joinProblem(setup: RoomSetup): string {
 	const seats = roomSeats();
 	if (!seats.length) return t('Nobody has joined yet.');
-	const late = seats.find((s) => !s.ready);
+	const late = seats.find((s) => !s.ready || isAway(s.memberId));
 	if (late) return t('Waiting for {{who}}…', { who: late.name });
 	const problem = startProblem(setup, seats.length);
 	return problem && t(problem);
@@ -519,6 +553,7 @@ export function takeStart(): OnlineMatch | null {
 			rollbackFrames: setup.rollback === AUTO_ROLLBACK ? ROLLBACK_START : setup.rollback,
 		},
 		autoTuning: { delay: setup.delay === 0, rollback: setup.rollback === AUTO_ROLLBACK },
+		peerTimeoutMs: INTERRUPTED_MS + setup.wait * 1000,
 	});
 	running = session;
 	return { config, session };

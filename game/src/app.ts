@@ -2,6 +2,7 @@
 // so there is no import cycle between the router and the screens.
 import { UIMaster, hintPlayerIndex } from 'domgameui';
 import { inviteInLink } from '@domgame-netkit/netlobby';
+import { roomInLink } from '@domgame-netkit/netsignal';
 import { ControlWrap, ControllerId, UIInputMode } from 'controlwrap';
 import { createHud } from './components/Hud';
 import { controlHints } from './components/ControlHintBar';
@@ -58,16 +59,26 @@ export function boot(master: UIMaster): void {
 	void uim.showFG(createHud() as never);
 	// A link opened while the game is already on this page changes the address and nothing else.
 	addEventListener('hashchange', () => {
-		if (inviteInLink(location.href)) location.reload();
+		if (wayInLink()) location.reload();
 	});
-	const invite = inviteInLink(location.href);
-	if (!invite) {
+	const way = wayInLink();
+	if (!way) {
 		setMain('app-title');
 		return;
 	}
-	// The title screen's first press is what says who plays here; an invite skips it.
+	// The title screen's first press is what says who plays here; a link skips it.
 	ControlWrap.getInstance().mainControllerIndex = ControllerId.KEYBOARD_1;
-	nav.toOnline(invite);
+	nav.toOnline(way);
+}
+
+/** A link into somebody's room: a listed one by its code, or an invite carried by hand. */
+export type WayIn = { room?: string; invite?: string };
+
+function wayInLink(): WayIn | null {
+	const room = roomInLink(location.href);
+	if (room) return { room };
+	const invite = inviteInLink(location.href);
+	return invite ? { invite } : null;
 }
 
 export const nav = {
@@ -111,11 +122,11 @@ export const nav = {
 		controlHints.show();
 		setMain('app-shop', { visit }, true);
 	},
-	/** The rooms other players have opened, and the way to open one. `invite`: the code this page was opened with. */
-	toOnline(invite = ''): void {
+	/** The rooms other players have opened, and the way to open one. `way`: where this page's link leads. */
+	toOnline(way: WayIn = {}): void {
 		uiMode(UIInputMode.single);
 		controlHints.show();
-		setMain('app-online', { invite }, true);
+		setMain('app-online', way, true);
 	},
 	/** The online room says who plays: every machine seats its own people, as on the couch. */
 	toRoomJoin(): void {

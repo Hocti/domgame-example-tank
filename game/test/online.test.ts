@@ -1,7 +1,7 @@
 // The room's settings and the start of a networked match, on the host's side — which needs no
 // connection to anybody: the host's own page is the room.
 import { afterEach, describe, expect, it } from 'vitest';
-import { P2pLobby, type Rendezvous } from '@domgame-netkit/netlobby';
+import { P2pLobby, type Rendezvous, type RendezvousHosting } from '@domgame-netkit/netlobby';
 import { MAX_TANKS } from '../src/game/matchSetup';
 import {
 	announceStart,
@@ -25,6 +25,7 @@ import {
 	takeStart,
 	useLobby,
 	watchers,
+	WAITS,
 	type RoomSetup,
 	type SeatData,
 } from '../src/net/online';
@@ -42,10 +43,18 @@ const SETUP: RoomSetup = {
 	...NET_DEFAULTS,
 };
 
+const hosting: RendezvousHosting = {
+	id: 'abcdefgh23',
+	update() {},
+	close: async () => {},
+	release: () => ({ id: 'abcdefgh23', secret: '' }),
+};
+
 /** A rendezvous nobody else is on. */
 const alone: Rendezvous = {
 	list: async () => [],
-	host: async () => ({ id: 'room-under-test', update() {}, close: async () => {} }),
+	host: async () => hosting,
+	adopt: () => hosting,
 	join: async () => {
 		throw new Error('nobody to join');
 	},
@@ -85,6 +94,12 @@ describe('room settings', () => {
 		const { udp: _, ...noUdp } = SETUP;
 		expect(readSetup({ data: { setup: JSON.stringify(noUdp) } })).toBeNull();
 		expect(readSetup({ data: encodeSetup({ ...SETUP, rollback: -2 }) })).toBeNull();
+		expect(readSetup({ data: encodeSetup({ ...SETUP, wait: 9999 }) })).toBeNull();
+	});
+
+	it('wait ten seconds for a lost player unless the host chooses otherwise', () => {
+		expect(NET_DEFAULTS.wait).toBe(10);
+		expect(WAITS).toContain(NET_DEFAULTS.wait);
 	});
 
 	it('fit CPU tanks into the corners the players leave, and want two tanks to start', () => {
@@ -154,12 +169,16 @@ describe('who plays on each machine', () => {
 				else data[k] = v;
 			}
 		};
+		let peerState: (e: { id: string; state: 'unstable' | 'connected' }) => void = () => {};
 		useLobby({
 			room,
 			self: { id: 'A' },
 			caps: { unreliable: true, maxUnreliableBytes: 1200, topology: 'relay' },
 			send() {},
-			on: () => () => {},
+			on: (event: string, cb: (e: never) => void) => {
+				if (event === 'peerState') peerState = cb as typeof peerState;
+				return () => {};
+			},
 			dispose() {},
 			setRoomData: patched(room.data),
 			setSelfData: patched(room.members[0]!.data),
@@ -168,7 +187,7 @@ describe('who plays on each machine', () => {
 			room.members[m]!.data = { at: 'join', seats: JSON.stringify(list) };
 			syncOrder();
 		};
-		return { room, seats };
+		return { room, seats, peerState };
 	}
 
 	it('makes P1 whoever pressed first on any machine', () => {
@@ -204,6 +223,17 @@ describe('who plays on each machine', () => {
 		// Alone in the arena is not a match.
 		seats(2, []);
 		expect(joinProblem({ ...SETUP, cpus: 0 })).not.toBe('');
+	});
+
+	it('does not start while somebody who joined is out of contact', () => {
+		const { seats, peerState } = threeMachines();
+		seats(1, [{ c: 0, r: true }]);
+		peerState({ id: 'C', state: 'unstable' });
+		expect(joinProblem(SETUP)).toBe('');
+		peerState({ id: 'B', state: 'unstable' });
+		expect(joinProblem(SETUP)).not.toBe('');
+		peerState({ id: 'B', state: 'connected' });
+		expect(joinProblem(SETUP)).toBe('');
 	});
 
 	it('takes the machines on the join screen into the match, and leaves the others waiting', async () => {

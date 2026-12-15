@@ -12,6 +12,7 @@
 // left button fires and the right one is the special weapon — so a right-click is not "back"
 // while a match is running.
 import { AlertPanel, register, html, UIMaster } from 'domgameui';
+import type { LeaveReason } from '@domgame-netkit/netlobby';
 import { MatchRunner } from '@domgame-netkit/netplay';
 import { ControlWrap, ControllerId, PAUSE, UIInputMode, type InputGroup } from 'controlwrap';
 import { sfx, type SfxName } from '../audio/sfx';
@@ -54,7 +55,7 @@ import { MousePointer } from '../mouseAim';
 import { endMatch, isHostHere, lobby, memberName, readPhase, roomMatch, sessionClosed } from '../net/online';
 import { openRoomPanel, roomNotice } from '../net/roomPanel';
 import { settings } from '../store/settings';
-import { outcomeOf, seatLabel, seatTag } from './labels';
+import { outcomeOf, roomOverText, seatLabel, seatTag } from './labels';
 import { roomPanelLabel } from './roomPanelLabel';
 import { pauseKeyDown } from './pauseKey';
 import { AnimScreen } from './transitions';
@@ -143,6 +144,9 @@ export class GameScreen extends AnimScreen {
 	/** "Bob left the match." */
 	private note = '';
 	private noteTimer = 0;
+	/** The machines the match is waiting for: out of contact, not given up on. */
+	private readonly missing = new Set<string>();
+	private missingTimer = 0;
 	/** This machine is on its way out of a networked match: nothing more is simulated or said. */
 	private leaving = false;
 	private offs: (() => void)[] = [];
@@ -248,6 +252,7 @@ export class GameScreen extends AnimScreen {
 	disconnectedCallback(): void {
 		for (const off of this.offs.splice(0)) off();
 		clearTimeout(this.noteTimer);
+		clearInterval(this.missingTimer);
 		this.runner.dispose();
 		if (this.session) sessionClosed(this.session);
 		this.resizeObserver?.disconnect();
@@ -429,8 +434,19 @@ export class GameScreen extends AnimScreen {
 		this.runner.wire(session);
 		session.onPeerLost((id, wasHost, why) => {
 			if (this.leaving) return;
-			if (wasHost) this.matchOver(t('The host ended the match.'));
+			this.setMissing(id, false);
+			if (id === lobby()?.self?.id)
+				this.matchOver(t('You were out of contact for too long. The match went on without you.'));
+			else if (wasHost)
+				this.matchOver(
+					why === 'left' ? t('The host ended the match.') : t('The connection to the host was lost.')
+				);
 			else this.dropPeer(id, why === 'left' ? t2('{{who}} left the match.') : t2('{{who}} lost connection.'));
+		});
+		session.onConnection((id, what) => {
+			const back = what === 'resumed' && this.missing.has(id);
+			this.setMissing(id, what === 'interrupted');
+			if (back) this.say(t('{{who}} is back.', { who: this.nameOf(id) }));
 		});
 		// Said out loud, with the frame: a silent desync is two players arguing about what happened.
 		session.onDesync((frame) => this.say(t('Out of sync at frame {{n}}.', { n: frame })));
@@ -448,7 +464,7 @@ export class GameScreen extends AnimScreen {
 		if (!room) return;
 		this.offs.push(
 			room.on('memberLeave', ({ id }) => this.dropPeer(id)),
-			room.on('roomClosed', ({ reason }) => this.roomGone(reason === 'kicked')),
+			room.on('roomClosed', ({ reason }) => this.roomGone(reason)),
 			room.on('roomDataChanged', () => this.roomChanged())
 		);
 	}
@@ -464,10 +480,44 @@ export class GameScreen extends AnimScreen {
 
 	/** `note` says why, about a machine still in the room; one that left the room has been announced already. */
 	private dropPeer(id: string, note = ''): void {
-		const seat = this.session?.seatsForPeer(id)[0];
+		const plays = !!this.session?.seatsForPeer(id).length;
+		this.setMissing(id, false);
 		this.runner.dropPeer(id);
-		if (!note || seat === undefined || this.finished) return;
-		this.say(t(note, { who: memberName(id) || seatLabel(this.config, seat) }));
+		if (!note || !plays || this.finished) return;
+		this.say(t(note, { who: this.nameOf(id) }));
+	}
+
+	private nameOf(id: string): string {
+		const seat = this.session?.seatsForPeer(id)[0];
+		return memberName(id) || (seat === undefined ? '' : seatLabel(this.config, seat));
+	}
+
+	/** A machine that only watches holds nobody up, unless it is the host. */
+	private setMissing(id: string, missing: boolean): void {
+		const holdsUp = id === lobby()?.room?.hostId || !!this.session?.seatsForPeer(id).length;
+		if (missing && holdsUp) this.missing.add(id);
+		else this.missing.delete(id);
+		clearInterval(this.missingTimer);
+		if (this.missing.size) this.missingTimer = window.setInterval(() => this.requestUpdate(), 250);
+		this.requestUpdate();
+	}
+
+	private renderMissing() {
+		const ids = [...this.missing];
+		if (!ids.length || this.finished || this.leaving) return '';
+		const left = ids.map((id) => this.session?.peerStats(id)).map((s) => (s ? s.timeoutMs - s.silentMs : 0));
+		const seconds = Math.max(0, Math.ceil(Math.max(...left) / 1000));
+		return html`<div
+			class="missing pointer-events-none absolute left-1/2 top-[30%] flex -translate-x-1/2 items-center gap-5 rounded-xl bg-black/80 px-7 py-3 text-amber-300"
+		>
+			<div>
+				<div class="text-[1.4rem] font-black">
+					${t('No contact with {{who}}', { who: ids.map((id) => this.nameOf(id)).join(' · ') })}
+				</div>
+				<div class="text-[1.1rem] font-bold text-white/80">${t('Reconnecting…')}</div>
+			</div>
+			<div class="text-[2.8rem] font-black tabular-nums leading-none">${seconds}</div>
+		</div>`;
 	}
 
 	/** A line over the arena for a few seconds. */
@@ -481,12 +531,12 @@ export class GameScreen extends AnimScreen {
 		}, NOTE_MS);
 	}
 
-	private roomGone(kicked: boolean): void {
+	private roomGone(reason: LeaveReason): void {
 		if (this.leaving) return;
 		this.leaving = true;
 		this.closePause();
 		ControlWrap.getInstance().uiInputMode = UIInputMode.single;
-		void AlertPanel.alert(html`${kicked ? t('You were removed from the room.') : t('The host closed the room.')}`)
+		void AlertPanel.alert(html`${roomOverText(reason)}`)
 			.catch(() => {})
 			.then(() => nav.toOnline());
 	}
@@ -1019,7 +1069,8 @@ export class GameScreen extends AnimScreen {
 
 	private renderOverlays(s: TanksState) {
 		const count = Math.ceil(s.phaseTimer / FPS);
-		return html`${
+		return html`${this.renderMissing()}
+		${
 			this.note
 				? html`<div
 						class="pointer-events-none absolute left-1/2 top-[8.6rem] -translate-x-1/2 rounded-lg bg-black/70 px-4 py-1 text-[1.1rem] font-bold text-amber-300"

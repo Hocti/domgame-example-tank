@@ -1,0 +1,82 @@
+// A room on the list is shared by its code: one text that lets in any number of friends, with no
+// reply to carry back. A web build shares it as a link; an Electron build has no page to link to.
+import { AlertPanel, html } from 'domgameui';
+import { copyText, openJoinCode } from 'connectpanel';
+import { NetError, type P2pLobby } from '@domgame-netkit/netlobby';
+import { readRoomCode, roomLink } from '@domgame-netkit/netsignal';
+import { isElectron } from 'platform_env';
+import { sfx } from '../audio/sfx';
+import { TextPrompt } from '../components/TextPrompt';
+import { t } from '../i18n';
+import { nav } from '../app';
+import { lobby } from '../net/online';
+import { explainFailure } from './manualConnect';
+
+/** The longest password a room may have. */
+export const MAX_PASSWORD = 32;
+
+/** What to send a friend, to bring them into the room this machine is in. */
+export function roomInvite(): string {
+	const id = lobby()?.room?.id ?? '';
+	return isElectron() ? id : roomLink(location.href, id);
+}
+
+export function copyInviteLabel(): string {
+	return isElectron() ? t('Copy invite code') : t('Copy invite link');
+}
+
+/** Resolves true once it is on the clipboard. Shown for copying by hand where the browser refuses. */
+export async function copyRoomInvite(): Promise<boolean> {
+	const invite = roomInvite();
+	if (await copyText(invite)) return true;
+	void AlertPanel.alert(
+		html`${t('Could not copy. Select the text and copy it yourself.')}
+			<div class="mt-3 rounded-lg bg-black/50 px-3 py-2 font-mono text-[1rem] break-all select-text">
+				${invite}
+			</div>`
+	).catch(() => {});
+	return false;
+}
+
+/**
+ * Into a room on the list, asking for its password for as long as the player has another to try.
+ * Rejects with `cancelled` when they have not.
+ */
+export async function enterRoom(l: P2pLobby, id: string, locked = false): Promise<void> {
+	let heading = t('This room has a password');
+	let ask = locked;
+	for (;;) {
+		const password = ask
+			? await TextPrompt.ask({ heading, maxLength: MAX_PASSWORD, confirm: t('Join') })
+			: undefined;
+		if (password === null) throw new NetError('cancelled', 'no password given');
+		try {
+			await l.joinRoom(id, { password });
+			return;
+		} catch (err) {
+			if ((err as NetError).code !== 'wrong_password') throw err;
+			if (ask) heading = t('That is not the password. Try again.');
+			ask = true;
+		}
+	}
+}
+
+export function joinByCode(): void {
+	openJoinCode(
+		{
+			fits: (text) => readRoomCode(text) !== null,
+			join: async (text) => {
+				const l = lobby();
+				if (!l) throw new NetError('cancelled', 'no longer online');
+				await enterRoom(l, readRoomCode(text)!);
+			},
+			cancel: () => void lobby()?.leaveRoom(),
+			joined: () => {
+				sfx('click');
+				nav.toRoom();
+			},
+			failed: explainFailure,
+		},
+		t
+	);
+}

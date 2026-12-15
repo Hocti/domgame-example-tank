@@ -5,6 +5,40 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## 2026-12-15 (26) — v0.19.0: room links, private rooms, passwords
+
+Rules: [AGENTS.md](AGENTS.md) › Online.
+
+- **One link for everybody**: the invite button of a listed room copies a link (a code in Electron). No reply.
+- **Opening a room asks** its name, public or private, and a password for a public one.
+- **Join by room code**: a private room is entered by its link or code.
+- **Pasting only**: no text box for codes; a wrong format only warns.
+- **Tab is reserved** for the player panel, which now draws a ring around each player by voice volume.
+- Rooms are `hocti.tanks.v10`.
+- **Deployed** to R2, netsignal to Vercel. Checked live: private room, link, wrong and right password.
+- **Not checked:** two real networks, a real phone, Firefox and Safari, a real pad.
+
+## 2026-12-15 (25) — v0.18.0: a player who drops off the network is waited for
+
+Rules: [AGENTS.md](AGENTS.md) › Online.
+
+- **The host sets the wait** in the room (5, 10, 15, 20 or 30 s; 10 by default). The match stops and
+  counts down; a player back in time plays on, one too late returns to the room.
+- **"Reconnecting…"** in the room, on the join screen and in the player panel. No start meanwhile.
+- **Left, lost connection and removed** are three different notes.
+- **A failed join says why**: your TURN server, your network, or the other player's.
+- **The host is told** when the room list server stops answering.
+- **`TURN` badge** in the player panel; other routes show nothing.
+- **Fixed on the way:** the host's room screen ran off the top at 720p and showed 1½ settings on a phone.
+- Rooms are `hocti.tanks.v9`: v0.17.0 and v0.18.0 do not see each other's rooms.
+- **Deployed** v0.18.0 to R2 `tank-web` and netsignal to Vercel. Checked live in headless Chrome: a join
+  from the list, a match in step, a closed tab noticed at once.
+- **Checked on a local build**, two Chrome pages over a wire that can be cut: a 6 s outage resumed, one
+  too long, an outage in the room and on the join screen, the list server down and back, a whole
+  match through a TURN server, a wrong TURN password, the wait set by keyboard, 844×390.
+- **Not checked:** two real networks, a real phone, Firefox and Safari, a real pad (the reachability
+  test covers the new row). 82 older strings have no Chinese yet.
+
 ## 2026-12-15 (24) — v0.17.0: the room outlives its matches, player panel, spectators
 
 Rules: [AGENTS.md](AGENTS.md) › Online.

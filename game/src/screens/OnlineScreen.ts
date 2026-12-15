@@ -9,6 +9,7 @@ import { sfx } from '../audio/sfx';
 import { HelpHintBar } from '../components/HelpHintBar';
 import { TextPrompt } from '../components/TextPrompt';
 import { t, t2 } from '../i18n';
+import { icon } from '../icons';
 import { nav } from '../app';
 import { getRecipe } from '../game/maps';
 import { MAX_TANKS } from '../game/matchSetup';
@@ -27,7 +28,9 @@ import {
 	signalServer,
 } from '../net/online';
 import { settings } from '../store/settings';
-import { explainFailure, joinByInvite, openConnectionDetails, openManualConnection } from './manualConnect';
+import { CreateRoomPanel, defaultRoomName, type NewRoom } from './CreateRoomPanel';
+import { explainFailure, forgetLink, joinByInvite, openConnectionDetails, openManualConnection } from './manualConnect';
+import { enterRoom, joinByCode } from './roomLink';
 import { AnimScreen } from './transitions';
 import '../components';
 
@@ -40,6 +43,8 @@ export class OnlineScreen extends AnimScreen {
 
 	/** The invite this page was opened with: answered instead of reading the list. */
 	invite = '';
+	/** The room this page's link leads to: entered as soon as the server is reached. */
+	room = '';
 
 	private status: 'connecting' | 'ready' | 'failed' = 'connecting';
 	private failure = '';
@@ -48,6 +53,7 @@ export class OnlineScreen extends AnimScreen {
 	private busy = false;
 	private timer = 0;
 	private gone = false;
+	private opening: Promise<void> = Promise.resolve();
 
 	connectedCallback(): void {
 		super.connectedCallback();
@@ -55,12 +61,14 @@ export class OnlineScreen extends AnimScreen {
 		if (lobby()?.caps.listRooms && !lobby()!.room) {
 			this.status = 'ready';
 			this.listen();
-		} else void this.open();
+		} else this.opening = this.open();
 	}
 
 	async enterAni(): Promise<void> {
 		await super.enterAni();
-		if (this.invite && !this.gone) this.join(this.invite);
+		if (this.gone) return;
+		if (this.invite) this.join(this.invite);
+		else if (this.room) void this.followLink();
 	}
 
 	disconnectedCallback(): void {
@@ -83,6 +91,15 @@ export class OnlineScreen extends AnimScreen {
 		return super.captureInput(ip);
 	}
 
+	private async followLink(): Promise<void> {
+		await this.opening;
+		if (this.gone || this.status !== 'ready') return;
+		const id = this.room;
+		this.room = '';
+		forgetLink();
+		await this.enter(id);
+	}
+
 	private back = (): void => {
 		disconnect();
 		nav.toMenu();
@@ -103,6 +120,7 @@ export class OnlineScreen extends AnimScreen {
 		if (this.gone) return;
 		this.status = 'ready';
 		this.listen();
+		this.requestUpdate();
 	}
 
 	private listen(): void {
@@ -145,7 +163,7 @@ export class OnlineScreen extends AnimScreen {
 	/** A room listed nowhere: the room screen then offers the invite that leads to it. */
 	private async hostManually(): Promise<void> {
 		if (this.busy || !(await connectManually())) return;
-		await this.create();
+		await this.openRoom({ name: defaultRoomName(), visibility: 'private', password: '' });
 	}
 
 	private join(invite = ''): void {
@@ -156,6 +174,12 @@ export class OnlineScreen extends AnimScreen {
 	}
 
 	private create = async (): Promise<void> => {
+		if (this.busy || !lobby()) return;
+		const room = await CreateRoomPanel.ask();
+		if (room && !this.gone) await this.openRoom(room);
+	};
+
+	private async openRoom(room: NewRoom): Promise<void> {
 		const l = lobby();
 		if (!l || this.busy) return;
 		this.busy = true;
@@ -163,7 +187,7 @@ export class OnlineScreen extends AnimScreen {
 		setHostLevel(undefined);
 		try {
 			await l.createRoom({
-				name: t('{{who}}’s room', { who: playerName() }),
+				...room,
 				maxMembers: MAX_MACHINES,
 				data: encodeSetup({
 					mapId: getRecipe(v.mapId).id,
@@ -182,18 +206,18 @@ export class OnlineScreen extends AnimScreen {
 			nav.toRoom();
 		} catch (err) {
 			this.busy = false;
+			this.requestUpdate();
 			void AlertPanel.alert(html`${t('Could not open a room: {{why}}', { why: (err as Error).message })}`);
 		}
-	};
+	}
 
-	private enter = async (room: RoomBrief): Promise<void> => {
+	private enter = async (id: string, locked = false): Promise<void> => {
 		const l = lobby();
-		// A mouse presses a locked row too: the room is asked again, not the cursor.
-		if (!l || this.busy || !room.joinable) return;
+		if (!l || this.busy) return;
 		this.busy = true;
 		this.requestUpdate();
 		try {
-			await l.joinRoom(room.id);
+			await enterRoom(l, id, locked);
 			sfx('click');
 			nav.toRoom();
 		} catch (err) {
@@ -203,11 +227,12 @@ export class OnlineScreen extends AnimScreen {
 		}
 	};
 
-	private roomLine(room: RoomBrief): string {
+	private roomLine(room: RoomBrief) {
 		const setup = readSetup(room);
 		const map = setup ? setup.levelName || t(getRecipe(setup.mapId).name) : '';
 		const state = roomMatch(room) ? ` · ${t('Playing')}` : '';
-		return `${room.name} · ${map} · ${room.memberCount}/${room.maxMembers}${state}`;
+		const line = `${room.name} · ${map} · ${room.memberCount}/${room.maxMembers}${state}`;
+		return room.locked ? html`${icon('ui-lock')} ${line}` : line;
 	}
 
 	private statusLine() {
@@ -227,9 +252,17 @@ export class OnlineScreen extends AnimScreen {
 				name="create"
 				?lock=${!ready || this.busy}
 				lockhelp=${t2('Not connected yet.')}
-				help=${t2('Open a room of your own. Your machine is the room, until you hand it to somebody else.')}
+				help=${t2('Open a room of your own, for everyone or only for friends. Your machine is the room, until you hand it to somebody else.')}
 				@callback=${() => void this.create()}
 				>${t('Open a room')}</app-btn
+			>
+			<app-btn
+				name="code"
+				?lock=${!ready || this.busy}
+				lockhelp=${t2('Not connected yet.')}
+				help=${t2('Into a friend’s room, by the room code or the link they sent you.')}
+				@callback=${() => this.status === 'ready' && !this.busy && joinByCode()}
+				>${t('Join by room code')}</app-btn
 			>
 			<app-btn
 				name="name"
@@ -279,7 +312,7 @@ export class OnlineScreen extends AnimScreen {
 							?lock=${!room.joinable || this.busy}
 							lockhelp=${t2('This room is full.')}
 							help=${roomMatch(room) ? t2('They are playing: you wait in the room for the next match.') : t2('Join this room.')}
-							@callback=${() => void this.enter(room)}
+							@callback=${() => room.joinable && void this.enter(room.id, room.locked)}
 							>${this.roomLine(room)}</app-btn
 						>`
 				)}
