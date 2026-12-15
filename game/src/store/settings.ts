@@ -91,8 +91,8 @@ export type GameSettings = {
 	};
 	/** Camera zoom, percent of the default cell size. */
 	view: { zoom: number };
-	/** This machine's players' own names, by the order they join: `[0]` is P1's. '' or absent = "P1". */
-	playerNames: string[];
+	/** Each controller seat's own name, at its slot (K1–K4 = 0–3, G1–G4 = 4–7). '' or absent = "Keyboard1"…. */
+	seatNames: string[];
 	online: {
 		/** '' = never chosen: a name is made up for the session. */
 		name: string;
@@ -122,7 +122,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
 	controls: { keyboardPlayers: 2, mappings: [], autoAim: false, autoEquip: true },
 	touch: { mode: 'auto', size: 100, opacity: 70, layout: DEFAULT_TOUCH_LAYOUT },
 	view: { zoom: 100 },
-	playerNames: [],
+	seatNames: [],
 	online: { name: '', clientKey: '', server: '' },
 };
 

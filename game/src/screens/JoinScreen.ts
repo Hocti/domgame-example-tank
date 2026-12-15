@@ -272,8 +272,8 @@ export class JoinScreen extends AnimScreen {
 
 	private seats(): Slot[] {
 		if (this.coop)
-			return this.roster.joined.map((c, k): Slot => {
-				const own = ownName(k);
+			return this.roster.joined.map((c): Slot => {
+				const own = ownName(c);
 				return {
 					kind: 'player',
 					controllerIndex: c,
@@ -287,7 +287,7 @@ export class JoinScreen extends AnimScreen {
 				if (seat.kind === 'cpu') return seat;
 				if (seat.kind !== 'pad') return { kind: 'empty' };
 				const c = seat.controllerIndex;
-				const own = ownName(this.roster.joined.indexOf(c));
+				const own = ownName(c);
 				const name = own ? `${own} · ${seatName(c)}` : seatName(c);
 				return { kind: 'player', controllerIndex: c, name, ready: this.roster.isReady(c) };
 			});
@@ -322,7 +322,7 @@ export class JoinScreen extends AnimScreen {
 	private changed(): void {
 		if (this.online()) {
 			// The room hears about it, and its answer comes back through `roomChanged`.
-			writeMySeats(this.roster.joined.map((c, k) => ({ c, r: this.roster.isReady(c), n: localName(k) })));
+			writeMySeats(this.roster.joined.map((c) => ({ c, r: this.roster.isReady(c), n: localName(c) })));
 		} else this.timeCountdown(this.roster.allReady() && !this.problem());
 		this.requestUpdate();
 	}
@@ -360,8 +360,8 @@ export class JoinScreen extends AnimScreen {
 		const seats = versusSeats(this.roster.joined, s.cpus, s.cpuLevel);
 		const config = versusConfig(s.mapId, s.timeLimitSec, seats, s.lives, s.level, scoreRules(s));
 		// A player who chose a name is called by it; the rest stay "Player n".
-		this.roster.joined.forEach((_, k) => {
-			const own = ownName(k);
+		this.roster.joined.forEach((c, k) => {
+			const own = ownName(c);
 			if (own && config.players[k]) config.players[k]!.name = own;
 		});
 		nav.toGame(config, { kind: 'versus' });
@@ -371,8 +371,8 @@ export class JoinScreen extends AnimScreen {
 	private startCoop({ stage, asBoss }: CoopSetup): void {
 		const seats = [...this.roster.joined];
 		const config = campaignConfig(stage, seats, stageStarts(stage), settings.get().difficulty, asBoss);
-		this.roster.joined.forEach((_, k) => {
-			const own = ownName(k);
+		this.roster.joined.forEach((c, k) => {
+			const own = ownName(c);
 			if (own && config.players[k]) config.players[k]!.name = own;
 		});
 		nav.toGame(config, { kind: 'campaign' });

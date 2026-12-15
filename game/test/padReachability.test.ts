@@ -157,8 +157,11 @@ describe('every control is reachable on a pad', () => {
 		await expectNoIslands(await show('panel', 'app-settings'), 7);
 	});
 
-	it('player names: one row per player, reset and back', async () => {
-		await expectNoIslands(await show('panel', 'app-player-names'), 6);
+	it('player names: one row per keyboard seat in use and per pad, reset and back', async () => {
+		const panel = await show('panel', 'app-player-names');
+		const rows = [...panel.querySelectorAll('app-btn[name^=seat-]')].map((b) => b.textContent?.replace(/\s+/g, ''));
+		expect(rows).toEqual(['▶K1Keyboard1', '▶K2Keyboard2']); // two keyboard seats by default, no pad
+		await expectNoIslands(panel, 4);
 	});
 
 	it('controls', async () => {

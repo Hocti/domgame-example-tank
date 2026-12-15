@@ -191,7 +191,7 @@ export class ShopScreen extends AnimScreen {
 		const fix = repairOffer(seat);
 		const cleared = campaignStages()[stage - 1];
 		const items = cleared ? shopItems(levelRules(cleared).shop) : [];
-		return html`<div class="absolute inset-0 flex flex-col items-center gap-2 pb-20 pt-3">
+		return html`<div class="absolute inset-0 flex flex-col items-center gap-2 pb-28 pt-3">
 			<h2 class="text-[1.9rem] font-black">${t('Stage {{n}} cleared — shop', { n: stage })}</h2>
 			${this.renderSeat()}
 			<div class="min-h-0 w-[44rem] flex-1">

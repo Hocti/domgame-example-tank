@@ -1,6 +1,6 @@
 // App router. Screens register their own tags and import `nav`; `nav` creates screens by tag,
 // so there is no import cycle between the router and the screens.
-import { UIMaster } from 'domgameui';
+import { UIMaster, hintPlayerIndex } from 'domgameui';
 import { ControlWrap, ControllerId, UIInputMode } from 'controlwrap';
 import { createHud } from './components/Hud';
 import { controlHints } from './components/ControlHintBar';
@@ -161,15 +161,9 @@ export const nav = {
 	openHowTo(controllerIndex: number = ControlWrap.getInstance().mainControllerIndex): void {
 		showPanel('app-howto', { controllerIndex });
 	},
-	/**
-	 * The controller driving the menus right now. A browser window needs a click before it has
-	 * focus, so the title screen is often claimed by the mouse (keyboard 1) and then played on a
-	 * pad: the last device that pressed something wins over whoever claimed the title.
-	 */
+	/** The controller driving the menus right now — the one the hint bars name. */
 	mainController(): number {
-		const cw = ControlWrap.getInstance();
-		const last = cw.lastInputIndex;
-		if (ControllerId.isKeyboard(last) || ControllerId.isGamepad(last)) return last;
-		return cw.mainControllerIndex >= 0 ? cw.mainControllerIndex : ControllerId.KEYBOARD_1;
+		const index = hintPlayerIndex();
+		return ControllerId.isVirtual(index) ? ControllerId.KEYBOARD_1 : index;
 	},
 };

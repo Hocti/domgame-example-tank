@@ -1,17 +1,18 @@
-// Settings › Player names: what this machine's players are called, by the order they join — P1 is
-// whoever presses first. Online a player is shown as "<machine>-<name>" (`net/online.ts`); one with
-// no name of their own is "<machine>-P1". A phone has one player, so it lists P1 alone.
+// Settings › Player names: a name for each controller seat at this machine — K1–K4 for the keyboard
+// seats in use, G1–G4 for the pads connected, nothing else (controlwrap `localSeats`). A seat nobody
+// renamed is Keyboard1… / Gamepad1…. Online a player is shown as "<machine>-<name>"
+// (`net/online.ts`). A phone has one seat, every controller at once, so it lists that one alone.
 import { register, html } from 'domgameui';
-import { NO, type Input } from 'controlwrap';
+import { GamepadMaster, NO, localSeats, type Input } from 'controlwrap';
 import { isMobileDevice } from 'platform_env';
 import { sfx } from '../audio/sfx';
 import { t, t2 } from '../i18n';
-import { MAX_TANKS } from '../game/matchSetup';
+import { SOLO_CONTROLLER } from '../game/types';
 import { settings } from '../store/settings';
 import { TextPrompt } from '../components/TextPrompt';
 import { PANEL_STYLE } from './panelStyle';
 import { AnimPanel } from './transitions';
-import { MAX_PLAYER_NAME, localName } from './labels';
+import { MAX_PLAYER_NAME, localName, seatName } from './labels';
 import '../components';
 
 export class PlayerNamesPanel extends AnimPanel {
@@ -21,7 +22,20 @@ export class PlayerNamesPanel extends AnimPanel {
 	connectedCallback(): void {
 		this.style.cssText = PANEL_STYLE;
 		super.connectedCallback();
+		const pads = GamepadMaster.getInstance();
+		pads.addListener('add', this.refresh);
+		pads.addListener('remove', this.refresh);
 	}
+
+	disconnectedCallback(): void {
+		const pads = GamepadMaster.getInstance();
+		pads.removeListener('add', this.refresh);
+		pads.removeListener('remove', this.refresh);
+		super.disconnectedCallback();
+	}
+
+	/** A pad plugged in or out is a seat more or less. */
+	private refresh = (): void => this.requestUpdate();
 
 	captureInput(ip: Input): boolean {
 		if (NO(ip)) {
@@ -36,45 +50,50 @@ export class PlayerNamesPanel extends AnimPanel {
 		void this.close();
 	};
 
-	private rename(index: number): void {
+	private rename(controllerIndex: number, slot: number): void {
 		void TextPrompt.ask({
-			heading: t('P{{n}}’s name', { n: index + 1 }),
-			value: settings.get().playerNames[index] ?? '',
+			heading: t('{{seat}}’s name', { seat: seatName(controllerIndex) }),
+			value: settings.get().seatNames[slot] ?? '',
 			maxLength: MAX_PLAYER_NAME,
 		}).then((name) => {
 			if (!name) return;
-			const names = [...settings.get().playerNames];
-			while (names.length < index) names.push('');
-			names[index] = name;
-			settings.set({ playerNames: names });
+			const names = [...settings.get().seatNames];
+			while (names.length < slot) names.push('');
+			names[slot] = name;
+			settings.set({ seatNames: names });
 			this.requestUpdate();
 		});
 	}
 
 	private reset = () => {
-		settings.set({ playerNames: [] });
+		settings.set({ seatNames: [] });
 		sfx('click');
 		this.requestUpdate();
 	};
 
+	/** The seats to list: every one at this machine, or a phone's one seat. */
+	private rows(): { controllerIndex: number; slot: number }[] {
+		if (isMobileDevice()) return [{ controllerIndex: SOLO_CONTROLLER, slot: 0 }];
+		return localSeats().map((seat) => ({ controllerIndex: seat.controllerIndex, slot: seat.slot }));
+	}
+
 	render() {
-		const rows = isMobileDevice() ? 1 : MAX_TANKS;
 		return html`<div class="w-[32rem]">
 			<h2 class="mb-5 text-center text-[2rem] font-black">${t('Player names')}</h2>
 			<app-list class="block text-[1.25rem]">
-				${Array.from(
-					{ length: rows },
-					(_, k) =>
+				${this.rows().map(
+					({ controllerIndex, slot }) =>
 						html`<app-btn
-							name=${`player-${k + 1}`}
-							help=${t2('P1 is whoever presses first on this machine, P2 the next.')}
-							@callback=${() => this.rename(k)}
+							name=${`seat-${slot}`}
+							help=${t2('Each keyboard player and each gamepad has its own name.')}
+							@callback=${() => this.rename(controllerIndex, slot)}
 							><span class="flex w-full justify-between gap-4"
-								><span>${t('P{{n}}', { n: k + 1 })}</span><span>${localName(k)}</span></span
+								><span>${seatName(controllerIndex)}</span
+								><span>${localName(controllerIndex)}</span></span
 							></app-btn
 						>`
 				)}
-				<app-btn name="reset" help=${t2('Every player back to P1, P2…')} @callback=${this.reset}
+				<app-btn name="reset" help=${t2('Every player back to Keyboard1, Gamepad1…')} @callback=${this.reset}
 					>${t('Reset names')}</app-btn
 				>
 				<app-btn name="back" @callback=${this.done}>${t('Back')}</app-btn>

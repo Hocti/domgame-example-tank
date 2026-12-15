@@ -507,8 +507,9 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
 - **How the match travels is the host's** (root AGENTS.md 27): Rollback (on), UDP (on) and Input
   delay (Auto, or a number of frames) are room settings (`RoomSetup.rollback/udp/delay`), applied
   in `takeStart` (`NET_DEFAULTS`, `DELAYS`). Input also goes reliably whatever they say.
-- **Names online are `<machine>-<player>`** (`onlineName`): the online name, then the player's
-  own name from Settings › Player names (by local join order) or P1, P2… It travels in the seat
+- **Names online are `<machine>-<player>`** (`onlineName`): the online name, then the name
+  of the controller seat they play on (root AGENTS.md 28): Keyboard1… / Gamepad1… unless renamed in
+  Settings › Player names (`settings.seatNames`, `labels.ts` `localName`). It travels in the seat
   data (`n`), then in `start` and `PlayerSetup.name`, which the HUD and result read (`seatLabel`).
   On the couch a chosen name replaces "Player n".
 - **A match starts from one room write** (`start`: a counter and, per corner, which machine and

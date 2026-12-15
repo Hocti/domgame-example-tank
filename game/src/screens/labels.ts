@@ -1,4 +1,4 @@
-import { ControlWrap, ControllerId } from 'controlwrap';
+import { ControlWrap, ControllerId, localSeatOf } from 'controlwrap';
 import { t, t2 } from '../i18n';
 import { seatCss } from '../game/palette';
 import { SOLO_CONTROLLER, type MatchConfig, type PlayerSetup, type TanksState } from '../game/types';
@@ -19,14 +19,32 @@ export function seatLabel(config: MatchConfig, i: number): string {
 /** The longest name a player may give themselves. */
 export const MAX_PLAYER_NAME = 12;
 
-/** The name this machine's `index`-th player chose (0 = whoever joined first), or ''. */
-export function ownName(index: number): string {
-	return (settings.get().playerNames[index] ?? '').trim().slice(0, MAX_PLAYER_NAME);
+/**
+ * Where a controller's name is stored in `settings.seatNames`: its seat's slot (K1–K4 = 0–3,
+ * G1–G4 = 4–7, controlwrap `localSeatOf`). A phone has one seat, every controller at once; it
+ * keeps its name in slot 0.
+ */
+function nameSlot(controllerIndex: number): number | undefined {
+	if (controllerIndex === SOLO_CONTROLLER) return 0;
+	return localSeatOf(controllerIndex)?.slot;
 }
 
-/** What this machine's `index`-th player is called: their own name, or P1, P2… by join order. */
-export function localName(index: number): string {
-	return ownName(index) || `P${index + 1}`;
+/** The name the player on this controller gave their seat, or ''. */
+export function ownName(controllerIndex: number): string {
+	const slot = nameSlot(controllerIndex);
+	if (slot === undefined) return '';
+	return (settings.get().seatNames[slot] ?? '').trim().slice(0, MAX_PLAYER_NAME);
+}
+
+/**
+ * What the player on this controller is called, here and on every other machine: their own name,
+ * else Keyboard1… / Gamepad1…. A phone's one player is P1: "You" would be wrong on anyone else's screen.
+ */
+export function localName(controllerIndex: number): string {
+	const own = ownName(controllerIndex);
+	if (own) return own;
+	if (controllerIndex === SOLO_CONTROLLER) return 'P1';
+	return localSeatOf(controllerIndex)?.defaultName ?? seatName(controllerIndex);
 }
 
 /** How hard a CPU is, in a word: a stage enemy's grade, or a versus CPU's level. '' for a player, and for the boss: its name says it. */
@@ -37,9 +55,9 @@ export function strengthLabel(p: PlayerSetup): string {
 }
 
 /**
- * What a controller is called wherever one is named: keyboard seats are K1–K4, gamepads G1–G4
- * in the order they are connected; a phone's one seat, every controller at once, is "You". A
- * controller is not a player: who is P1 is decided by who joins a match first.
+ * A controller's short label: keyboard seats are K1–K4, gamepads G1–G4 in the order they are
+ * connected (controlwrap `localSeatOf`); a phone's one seat, every controller at once, is "You".
+ * Who is P1 is a different question, decided by who joins a match first.
  */
 export function seatName(controllerIndex: number): string {
 	if (controllerIndex === SOLO_CONTROLLER) return t('You');
