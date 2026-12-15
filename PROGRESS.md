@@ -5,6 +5,14 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## 2026-12-15 (22) — v0.15.1: hints follow the device in hand, names per controller seat
+
+- Hint bars, shop scrolling and hover fixes come from domgameui; names are stored per seat
+  (`settings.seatNames`), names saved before are not carried over. Rooms stay `hocti.tanks.v7`.
+- **Deployed** v0.15.1 to R2 `tank-web`. Checked live in headless Chrome: title, menu, Settings ›
+  Player names, renaming K1; no page errors (only `favicon.ico` 404).
+- **Not checked:** a real phone, a real pad, an online room with the new names.
+
 ## 2026-12-15 (21) — the repo is public; hit-effect moved out
 
 - This repo is public now (github.com/Hocti/domgame-example-tank), the second example game beside the template.
