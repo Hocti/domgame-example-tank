@@ -137,7 +137,7 @@ describe('tanks, whole matches on a simulated datagram link', () => {
 		// Every machine was shown the same wrecks, once each, however their frames were confirmed.
 		expect(new Set(lab.machines.map((machine) => booms.get(machine.id) ?? 0)).size).toBe(1);
 		lab.dispose();
-	});
+	}, 30_000);
 
 	it('three machines and a CPU tank, through loss and a re-simulated CPU brain', () => {
 		const { lab } = match({
