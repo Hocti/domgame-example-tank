@@ -5,6 +5,14 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## 2026-12-15 (21) — the repo is public; hit-effect moved out
+
+- This repo is public now (github.com/Hocti/tanks), the second example game beside the template.
+- `hit-effect` was never used by the game. It moved to the framework's private `experiments/` repo,
+  and was removed from this repo's whole history before it went public, so every commit id changed.
+  An old clone must be re-cloned, not pulled.
+- New `README.md` for visitors. The game itself is unchanged since (20).
+
 ## 2026-12-15 (20) — aurora pours to the end, stage 10 robot rework, F1 developer panel
 
 **Done** (tests 718 → 723; rules in AGENTS.md › The rules in one table, › The giant robot, › The level editor):
@@ -474,7 +482,7 @@ gun loses most fights inside a minute and wins some in 45–70 s; a real pad and
 - **Online connects again.** The `netsignal` deployment was still the old memory-store build: every room
   call answered 503. Redeployed with the Postgres store (`/api/health` → `"store":"shared"`). Vercel had
   blocked earlier deploys over the git author; deploying a copy from outside git avoids it
-  (`libs/netsignal/scripts/deploy.mjs`, now what `pnpm run deploy` runs).
+  (`libs/netkit/netsignal/scripts/deploy.mjs`, now what `pnpm run deploy` runs).
 - **No CPU starts with the rocket pod** — stage enemies of every grade and versus CPUs (`newTank`).
 - **Auto-aim** (Settings › Controls, off by default): fire or special with nothing aiming turns the turret
   to the enemy with the least HP in a clear straight line. A new input bit (`TankInput.auto`).
@@ -637,14 +645,14 @@ the armory hands out heavy cannon + homing missile + treads; heavy cannon damage
 **Online: database ready, server not redeployed.** `netsignal.vercel.app` had no database, so
 every room call answered 503 ("The online service is not available right now."). Now:
 
-- `libs/netsignal` has a `PostgresStore` on Neon's HTTP SQL endpoint (one `fetch`, no driver),
+- `libs/netkit/netsignal` has a `PostgresStore` on Neon's HTTP SQL endpoint (one `fetch`, no driver),
   passing the same store conformance suite as Memory / Redis against a real Neon database.
 - Neon project `netsignal` (HereSplash org, aws-us-east-1) holds its tables
   (`pnpm migrate:postgres`); Vercel `netsignal` has `DATABASE_URL` (production, sensitive).
 - **Not live yet:** Vercel blocked the deploy — "the commit author doesn't have permission". The
   CLI sends the git author `hocti@hotmail.com`, which the Vercel account does not know. Owner:
   add that e-mail to the Vercel account (or commit as the account's e-mail), then
-  `pnpm run deploy` in `libs/netsignal`. `/api/health` then says `"ok":true,"store":"shared"`.
+  `pnpm run deploy` in `libs/netkit/netsignal`. `/api/health` then says `"ok":true,"store":"shared"`.
 
 **Not deployed.** The build is fine (`GAME=tanks npx vite build`, checked locally: title, stage 1), but this session was not allowed to run `vercel deploy … --project tank2004`.
 
@@ -660,7 +668,7 @@ CSVs (it loads files over `file://`; dev and web are fine).
 - Help lines that quote a number ("Double damage for 10 seconds", "3 rounds") do not follow the
   CSVs yet.
 
-**Next.** Owner: let Vercel accept the git e-mail and run `pnpm run deploy` in `libs/netsignal`; then play online between two machines. Then tune the CSVs; then entry (6)'s list.
+**Next.** Owner: let Vercel accept the git e-mail and run `pnpm run deploy` in `libs/netkit/netsignal`; then play online between two machines. Then tune the CSVs; then entry (6)'s list.
 
 ## 2026-12-12 (6) — online play: rooms, WebRTC between players, rollback netcode
 
@@ -668,7 +676,7 @@ CSVs (it loads files over `file://`; dev and web are fine).
 not work there yet:** the signalling server at <https://netsignal.vercel.app> has no database, so
 the Online screen says "The online service is not available right now." until the owner adds one
 (Vercel dashboard › `netsignal` › Storage › Upstash Redis, then `pnpm run deploy` in
-`libs/netsignal`). Nothing in the game needs redeploying for that.
+`libs/netkit/netsignal`). Nothing in the game needs redeploying for that.
 
 **Done** (tests 370 → 385; how it works is AGENTS.md › Online):
 

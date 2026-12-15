@@ -17,7 +17,7 @@ export const GAME_VERSION: string = version;
 export const ONLINE_GAME_ID = 'hocti.tanks.v7';
 
 /**
- * Where online rooms are listed and found (`libs/netsignal`). It carries no game traffic: players
+ * Where online rooms are listed and found (`libs/netkit/netsignal`). It carries no game traffic: players
  * connect to each other.
  */
 export const SIGNAL_SERVER = 'https://netsignal.vercel.app';

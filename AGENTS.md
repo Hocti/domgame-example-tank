@@ -1,4 +1,4 @@
-# tanks — a private game that is its own mono repo
+# tanks — a public example game that is its own mono repo
 
 A grid-arena tank battler for 1–4 players, modelled on Bomberman and on the owner's 2004 design
 ("TANK WAR"): **no cell of a map is empty**. An arena is either drawn in the level editor or generated
@@ -14,11 +14,10 @@ level deeper. The framework's public repo ignores this whole folder (root `.giti
 whitelist), so nothing here — not even a gitlink — is published when the framework is pushed.
 
 ```
-games/tanks/                 ← .git lives here. Private.
+games/tanks/                 ← .git lives here. Public: github.com/Hocti/tanks
 ├── .env / .env.example      STEAM_APP_ID and anything else this game alone needs
 ├── electron-builder.json    appId / productName / where installers land
 ├── PROGRESS.md              where the work is up to — read this first
-├── hit-effect/              standalone pixi effects library (own node_modules, not wired in yet)
 ├── test_repo/               placeholder sibling package; nothing imports it yet
 └── game/                    the mounted game — "game" in package.json, exports mountGame()
     ├── assets/tuning/       the balance files: weapons, tires, items, objects .csv (see below)
@@ -482,7 +481,7 @@ a hit also glows red at the screen's edge.
 ## Online
 
 Main menu › Online. **There is no game server**: the host's page is the room, players reach it
-over WebRTC, and a small HTTP service (`libs/netsignal`, `SIGNAL_SERVER` in `src/identity.ts`)
+over WebRTC, and a small HTTP service (`libs/netkit/netsignal`, `SIGNAL_SERVER` in `src/identity.ts`)
 lists the rooms and passes the two descriptions a WebRTC connection needs. How the connection
 works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
 
@@ -550,14 +549,14 @@ must be visible with the browser's bars showing (the web shell sizes itself in `
 Online: a change to `src/game/**` or to how `GameScreen` drives the runner is not done until
 `test/matchLab.test.ts` passes. By eye it takes two browser windows (or two machines): one opens
 a room, the other joins, the host starts; pause from the guest; close the host's window. For a
-signalling server of your own, `node libs/netsignal/server/main.ts --port 9100`, then
+signalling server of your own, `node libs/netkit/netsignal/server/main.ts --port 9100`, then
 Online › Server › `http://localhost:9100` in both.
 
 ## Why the extra level
 
 A game grows packages of its own — a level editor, a shared rules module, an asset pipeline — and
-those are nobody else's business. Putting them under one private git root keeps them together and
-out of the public framework, while `pnpm-workspace.yaml`'s two-level `games` glob still links them
+those are nobody else's business. Putting them under one git root of its own keeps them together and
+out of the framework, while `pnpm-workspace.yaml`'s two-level `games` glob still links them
 like any other workspace package. Something a **second game** would want belongs in the
 framework's `libs/` or `packages/`; something only this game will ever use belongs here.
 
