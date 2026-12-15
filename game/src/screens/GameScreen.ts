@@ -12,7 +12,7 @@
 // left button fires and the right one is the special weapon — so a right-click is not "back"
 // while a match is running.
 import { AlertPanel, register, html, UIMaster } from 'domgameui';
-import { MatchRunner } from '@hocti/netplay';
+import { MatchRunner } from '@domgame-netkit/netplay';
 import { ControlWrap, ControllerId, PAUSE, UIInputMode, type InputGroup } from 'controlwrap';
 import { sfx, type SfxName } from '../audio/sfx';
 import { hiddenNow } from '../clock';

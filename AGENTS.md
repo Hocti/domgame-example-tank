@@ -14,7 +14,7 @@ level deeper. The framework's public repo ignores this whole folder (root `.giti
 whitelist), so nothing here — not even a gitlink — is published when the framework is pushed.
 
 ```
-games/tanks/                 ← .git lives here. Public: github.com/Hocti/tanks
+games/tanks/                 ← .git lives here. Public: github.com/Hocti/domgame-example-tank
 ├── .env / .env.example      STEAM_APP_ID and anything else this game alone needs
 ├── electron-builder.json    appId / productName / where installers land
 ├── PROGRESS.md              where the work is up to — read this first
@@ -72,12 +72,12 @@ Run it: `pnpm shell -F shell-web -Game tanks` (web), `pnpm play steam -G tanks` 
 | `world.ts` | grid queries, edge walls; `tables.ts` — the 256 headings; `random.ts` — derived draws |
 | `inputAdapter.ts` | controlwrap input → one quantised `TankInput` per seat (`SOLO_CONTROLLER` merges keyboard 1, every gamepad, the mouse and touch) |
 | `matchSetup.ts` | stage / drawn level (and who plays it: one solo seat, or up to four controllers) / who joined a versus match → `MatchConfig` |
-| `matchGame.ts` | the match as `@hocti/netplay` sees it: the input on the wire (6 bytes; the last is the developer panel's switches), the check on a host's config, and `TanksSim` — the game stepped on a fresh copy each frame, so a state handed out never changes |
+| `matchGame.ts` | the match as `@domgame-netkit/netplay` sees it: the input on the wire (6 bytes; the last is the developer panel's switches), the check on a host's config, and `TanksSim` — the game stepped on a fresh copy each frame, so a state handed out never changes |
 | `render.ts` | the pixi renderer; reads state, writes nothing |
 | `iconTextures.ts` | the SVGs of `assets/icons/` as pixi textures, loaded before a match's first frame |
 
 Rules a change here must keep — they are what lets this match run online through
-`@hocti/netplay`, and `test/matchLab.test.ts` plays whole networked matches to hold them:
+`@domgame-netkit/netplay`, and `test/matchLab.test.ts` plays whole networked matches to hold them:
 
 - **The simulation is a pure function of the seed and the inputs.** No `Math.random`, no clock,
   no radians (`Math.sin`/`atan2` differ across machines): headings are integers into `tables.ts`,

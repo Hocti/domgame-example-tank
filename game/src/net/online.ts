@@ -4,9 +4,9 @@
 // There is no game server. The host's page is the room (`netlobby`'s `P2pLobby`), players reach
 // it over WebRTC, and `SIGNAL_SERVER` only lists rooms and passes the two descriptions a WebRTC
 // connection needs. Each machine brings as many tanks as it has people at its controllers.
-import { INPUT_DELAY, MatchSession, seatOwners, type MatchLink } from '@hocti/netplay';
-import { P2pLobby, type RoomBrief, type RoomDetail } from 'netlobby';
-import { SignalClient, signalBaseUrl } from 'netsignal';
+import { INPUT_DELAY, MatchSession, seatOwners, type MatchLink } from '@domgame-netkit/netplay';
+import { P2pLobby, type RoomBrief, type RoomDetail } from '@domgame-netkit/netlobby';
+import { SignalClient, signalBaseUrl } from '@domgame-netkit/netsignal';
 import { randomSeed } from 'utils/rng';
 import { t, t2 } from '../i18n';
 import { ONLINE_GAME_ID, SIGNAL_SERVER } from '../identity';

@@ -8,8 +8,8 @@
 // The players are not scripts: each seat aims at the tank it is shown, speculative frames
 // included, so a misprediction changes the next input as it does in play.
 import { describe, expect, it } from 'vitest';
-import { Impairer, PRESETS, Rng, VirtualClock, type LinkImpair } from 'netlobby';
-import { MatchLab, type LabReport } from '@hocti/netplay/lab';
+import { Impairer, PRESETS, Rng, VirtualClock, type LinkImpair } from '@domgame-netkit/netlobby';
+import { MatchLab, type LabReport } from '@domgame-netkit/netplay/lab';
 import { TanksSim, tanksMatchGame } from '../src/game/matchGame';
 import { DIRS } from '../src/game/tables';
 import { IDLE_INPUT, type MatchConfig, type TankInput, type TanksState } from '../src/game/types';

@@ -1,7 +1,7 @@
 // The match as `@hocti/netplay` sees it: how a frame is long, how one seat's input fits on the
 // wire, how the host's config is checked on arrival, and a simulation whose snapshots stay put.
-import type { FixedInputCodec, ValueCodec } from 'framesync';
-import type { MatchGame, MatchSession } from '@hocti/netplay';
+import type { FixedInputCodec, ValueCodec } from '@domgame-netkit/framesync';
+import type { MatchGame, MatchSession } from '@domgame-netkit/netplay';
 import { hashState } from 'utils/state';
 import { FPS } from './constants';
 import { TIRE_COUNT, WEAPON_COUNT } from './items';

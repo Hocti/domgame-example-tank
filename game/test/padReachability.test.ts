@@ -6,7 +6,7 @@ import { UIMaster, auditReachability, describeElement, formatReachability } from
 import { initGameI18n, changeLanguage } from '../src/i18n';
 import { AIM_BUTTONS, BACK_BUTTONS, PLAY_BUTTONS, initInput } from '../src/input';
 import { SOLO_CONTROLLER } from '../src/game/types';
-import { P2pLobby, type Rendezvous } from 'netlobby';
+import { P2pLobby, type Rendezvous } from '@domgame-netkit/netlobby';
 import { TanksGame } from '../src/game/TanksGame';
 import { blankLevel } from '../src/game/levels';
 import { MAX_TANKS, campaignConfig, levelConfig, versusConfig } from '../src/game/matchSetup';

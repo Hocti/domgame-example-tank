@@ -12,7 +12,7 @@ Play the web build: <https://pub-c4fc89a0a637475aa083d39dacfab991.r2.dev/index.h
 This repository is a game folder, not a whole workspace. Clone it into a domgameonline checkout:
 
 ```bash
-git clone https://github.com/Hocti/tanks.git games/tanks
+git clone https://github.com/Hocti/domgame-example-tank.git games/tanks
 pnpm install
 pnpm play -G tanks
 ```

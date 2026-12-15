@@ -1,7 +1,7 @@
 // The room's settings and the start of a networked match, on the host's side — which needs no
 // connection to anybody: the host's own page is the room.
 import { afterEach, describe, expect, it } from 'vitest';
-import { P2pLobby, type Rendezvous } from 'netlobby';
+import { P2pLobby, type Rendezvous } from '@domgame-netkit/netlobby';
 import { MAX_TANKS } from '../src/game/matchSetup';
 import {
 	announceStart,

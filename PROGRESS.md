@@ -7,7 +7,7 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ## 2026-12-15 (21) — the repo is public; hit-effect moved out
 
-- This repo is public now (github.com/Hocti/tanks), the second example game beside the template.
+- This repo is public now (github.com/Hocti/domgame-example-tank), the second example game beside the template.
 - `hit-effect` was never used by the game. It moved to the framework's private `experiments/` repo,
   and was removed from this repo's whole history before it went public, so every commit id changed.
   An old clone must be re-cloned, not pulled.
@@ -227,7 +227,7 @@ Screenshots: `docs/online/2026-12-14-net-options/`.
 - `ONLINE_GAME_ID` → v7 (the `start` record changed).
 
 **Verified**: typecheck, 633 tests. Headless Chrome, production build, real WebRTC over a local
-`netsignal`, screenshots in `docs/online/2026-12-14-local-seats/`:
+`@domgame-netkit/netsignal`, screenshots in `docs/online/2026-12-14-local-seats/`:
 
 - Desktop host (K1 + K2) and desktop guest (K1). The guest pressed first and became P1. The match
   started, and both machines held the same state at frame 280.
@@ -479,7 +479,7 @@ gun loses most fights inside a minute and wins some in 45–70 s; a real pad and
 
 **Done** (tests 438 → 448; rules in AGENTS.md › The rules in one table, › Controls):
 
-- **Online connects again.** The `netsignal` deployment was still the old memory-store build: every room
+- **Online connects again.** The `@domgame-netkit/netsignal` deployment was still the old memory-store build: every room
   call answered 503. Redeployed with the Postgres store (`/api/health` → `"store":"shared"`). Vercel had
   blocked earlier deploys over the git author; deploying a copy from outside git avoids it
   (`libs/netkit/netsignal/scripts/deploy.mjs`, now what `pnpm run deploy` runs).
@@ -502,7 +502,7 @@ gun loses most fights inside a minute and wins some in 45–70 s; a real pad and
 stage CPUs have an empty special slot, money cannon 100 → 95 coins and a 20-damage number, auto-aim turned
 to the 6-HP enemy below rather than the full one beside, flash visible on the barrel, result of stage 7
 with 7 rows. Phone 844×390 touch — corner tank with the map filling the view, result, touch layout drag
-saved `{x:46.3, y:59.4}`. Online — two browser profiles through the live `netsignal`: room listed, joined,
+saved `{x:46.3, y:59.4}`. Online — two browser profiles through the live `@domgame-netkit/netsignal`: room listed, joined,
 match running in step (ticks 452 / 451); the live site lists rooms.
 
 **Not verified**: a real phone and pad; two real networks (no TURN for a symmetric NAT); the hit stop's feel
@@ -616,7 +616,7 @@ rules by eye: `matchLab` passes, two windows were not opened this time.
 - On a phone the player's card stays small: the kit is on the touch controls.
 
 **Next.** Owner plays it on a real phone and pad, then tunes `objects.csv` (`SOLO_TIME_LIMIT`,
-`SHRINK_FRAMES`, `FOE*_REWARD`). Then entry (7)'s open item: redeploy `netsignal`.
+`SHRINK_FRAMES`, `FOE*_REWARD`). Then entry (7)'s open item: redeploy `@domgame-netkit/netsignal`.
 
 ## 2026-12-12 (7) — balance in CSV files (F5 reloads), drawn-level rules, upgrade limits
 
@@ -647,8 +647,8 @@ every room call answered 503 ("The online service is not available right now.").
 
 - `libs/netkit/netsignal` has a `PostgresStore` on Neon's HTTP SQL endpoint (one `fetch`, no driver),
   passing the same store conformance suite as Memory / Redis against a real Neon database.
-- Neon project `netsignal` (HereSplash org, aws-us-east-1) holds its tables
-  (`pnpm migrate:postgres`); Vercel `netsignal` has `DATABASE_URL` (production, sensitive).
+- Neon project `@domgame-netkit/netsignal` (HereSplash org, aws-us-east-1) holds its tables
+  (`pnpm migrate:postgres`); Vercel `@domgame-netkit/netsignal` has `DATABASE_URL` (production, sensitive).
 - **Not live yet:** Vercel blocked the deploy — "the commit author doesn't have permission". The
   CLI sends the git author `hocti@hotmail.com`, which the Vercel account does not know. Owner:
   add that e-mail to the Vercel account (or commit as the account's e-mail), then
@@ -675,7 +675,7 @@ CSVs (it loads files over `file://`; dev and web are fine).
 **Live:** <https://tank2004.vercel.app> — deployed with this entry and entry (5). **Online does
 not work there yet:** the signalling server at <https://netsignal.vercel.app> has no database, so
 the Online screen says "The online service is not available right now." until the owner adds one
-(Vercel dashboard › `netsignal` › Storage › Upstash Redis, then `pnpm run deploy` in
+(Vercel dashboard › `@domgame-netkit/netsignal` › Storage › Upstash Redis, then `pnpm run deploy` in
 `libs/netkit/netsignal`). Nothing in the game needs redeploying for that.
 
 **Done** (tests 370 → 385; how it works is AGENTS.md › Online):
@@ -683,7 +683,7 @@ the Online screen says "The online service is not available right now." until th
 - **Main menu › Online**: the list of open rooms, Open a room, Change name, Server.
 - **The room**: up to four machines, one tank each. The host sets map (generated arenas or a
   level they drew), time limit, lives and CPU tanks, and starts.
-- **The match runs on `@hocti/netplay`**: `GameScreen`'s own frame loop is gone, replaced by
+- **The match runs on `@domgame-netkit/netplay`**: `GameScreen`'s own frame loop is gone, replaced by
   `MatchRunner` for every match, online or not. Pause is shared; a guest leaving leaves their
   tank standing; the host leaving ends the match with a notice.
 - `test/matchLab.test.ts` plays whole networked matches on a simulated lossy link (rollback, a
@@ -711,7 +711,7 @@ guest is told within a second when the host's window closes.
 - Seats read "Player n" in a match; names show in the room only (`labels.ts` `seatLabel`).
 - A room has no password.
 
-**Next.** Add the database to `netsignal`, redeploy it, and play it between two homes. Then
+**Next.** Add the database to `@domgame-netkit/netsignal`, redeploy it, and play it between two homes. Then
 entry (5)'s list: a real pad, a real phone, balance.
 
 ## 2026-12-12 (5) — self-turning treads, special slot, armour, enemy grades, wreck loot, press-to-join

@@ -4,8 +4,8 @@
 // Joining a room is what opens the link to its host.
 import { AlertPanel, register, html } from 'domgameui';
 import { NO, type Input } from 'controlwrap';
-import type { RoomBrief } from 'netlobby';
-import { signalBaseUrl } from 'netsignal';
+import type { RoomBrief } from '@domgame-netkit/netlobby';
+import { signalBaseUrl } from '@domgame-netkit/netsignal';
 import { sfx } from '../audio/sfx';
 import { TextPrompt } from '../components/TextPrompt';
 import { t, t2 } from '../i18n';
