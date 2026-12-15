@@ -4,8 +4,8 @@
 // the match starts a moment after everyone who joined is ready. CPUs fill the corners that are left.
 //
 // Online, every machine seats its own people the same way, as many as it has controllers, and
-// the room's P1 is whoever pressed first on any machine (`net/online.ts`, `roomSeats`). The host
-// starts the countdown once every machine has seated somebody and everyone seated is ready.
+// the room's P1 is whoever pressed first on any machine (`net/online.ts`, `roomSeats`). Once
+// everyone who joined is ready the host may start the countdown; a machine nobody joined on watches.
 //
 // A phone or tablet has one player: its only controller is the solo seat (touch and every pad
 // together), offered on the same screen.
@@ -13,7 +13,7 @@
 // It holds no `domgameui` controls: each controller acts for itself, on its own buttons, so the
 // screen is read per controller (`UIInputMode.multi`) rather than through a cursor. A mouse or a
 // finger presses a controller's chip to join, a seat to say ready, and its × to leave.
-import { AlertPanel, register, html, renderKeyText, glyphCtxForPlayer } from 'domgameui';
+import { AlertPanel, register, html, renderKeyText, glyphCtxForPlayer, hintPlayerIndex, UIMaster } from 'domgameui';
 import { ControlWrap, ControllerId, GamepadMaster, NO, PAUSE, type Input, type InputGroup } from 'controlwrap';
 import { isMobileDevice } from 'platform_env';
 import { sfx } from '../audio/sfx';
@@ -46,15 +46,21 @@ import {
 	readPhase,
 	readSetup,
 	roomSeats,
-	seatsLeftHere,
+	isHostHere,
+	seatsLeft,
 	setCountdown,
+	seatsTooLate,
+	setWhereabouts,
+	watchers,
 	syncOrder,
 	takeStart,
 	writeMySeats,
 	type RoomSetup,
 } from '../net/online';
+import { askToLeaveRoom, openRoomPanel } from '../net/roomPanel';
 import { JoinRoster } from './joinRoster';
-import { CPU_NAMES, localName, ownName, seatName } from './labels';
+import { CPU_NAMES, localName, ownName, seatName, tapped } from './labels';
+import { roomPanelLabel } from './roomPanelLabel';
 import { AnimScreen } from './transitions';
 import '../components';
 
@@ -86,9 +92,14 @@ function struck(ip: Input, button: string): boolean {
 	return !!b && ((b.press && b.just) || b.tap);
 }
 
-/** Played with the fingers: there are no buttons to name, so the seat says to tap. */
-function tapped(controllerIndex: number): boolean {
-	return controllerIndex === SOLO_CONTROLLER || ControllerId.isVirtual(controllerIndex);
+/** Whether anything at all is held, or has just been tapped, on any controller. */
+function anythingDown(ips: InputGroup): boolean {
+	return [ips.system, ...Object.values(ips.player)].some(
+		(ip) =>
+			ip.ui_pressing.length > 0 ||
+			ip.ui_tap.length > 0 ||
+			Object.values(ip.button ?? {}).some((b) => b.press || b.tap)
+	);
 }
 
 export class JoinScreen extends AnimScreen {
@@ -104,6 +115,7 @@ export class JoinScreen extends AnimScreen {
 	private startAt = 0;
 	private shownSecond = -1;
 	private announced = false;
+	private armed = true;
 	private left = false;
 	private offs: (() => void)[] = [];
 	private onPads = () => {
@@ -128,9 +140,10 @@ export class JoinScreen extends AnimScreen {
 			l.on('memberLeave', changed),
 			l.on('memberDataChanged', changed),
 			l.on('roomDataChanged', changed),
+			l.on('hostChanged', changed),
 			l.on('roomClosed', ({ reason }) => this.closed(reason === 'kicked'))
 		);
-		writeMySeats([]);
+		setWhereabouts('join');
 		this.roomChanged();
 	}
 
@@ -174,11 +187,19 @@ export class JoinScreen extends AnimScreen {
 	}
 
 	captureAllInput(ips: InputGroup): boolean {
+		// The press that closes a panel over this screen is not a press on this screen.
+		if (UIMaster.instance.hasPanel) this.armed = false;
+		else if (!this.armed) this.armed = !anythingDown(ips);
+		if (!this.armed) {
+			this.tick();
+			return true;
+		}
 		if (PAUSE(ips.system)) this.back();
 		for (const [key, ip] of Object.entries(ips.player)) {
 			const index = this.seatOf(Number(key));
 			if (struck(ip, 'fire')) this.press(index);
 			else if (struck(ip, 'swap')) this.cancel(index);
+			else if (struck(ip, 'gear')) this.startOnline();
 		}
 		this.tick();
 		return true;
@@ -193,7 +214,7 @@ export class JoinScreen extends AnimScreen {
 	private press(index: number): void {
 		if (this.left || !this.controllers().includes(index)) return;
 		// Online the room decides how many more fit here; the roster only knows this machine.
-		const full = this.online() && !this.roster.joined.includes(index) && seatsLeftHere() <= 0;
+		const full = this.online() && !this.roster.joined.includes(index) && seatsLeft() <= 0;
 		sfx(!full && this.roster.press(index) ? 'click' : 'deny');
 		this.changed();
 	}
@@ -214,8 +235,7 @@ export class JoinScreen extends AnimScreen {
 			else nav.toVersus();
 			return;
 		}
-		const l = lobby();
-		if (l?.room?.hostId === l?.self?.id) {
+		if (isHostHere()) {
 			// The host takes everybody back to the room's settings.
 			this.left = true;
 			sfx('back');
@@ -224,18 +244,7 @@ export class JoinScreen extends AnimScreen {
 				.then(() => nav.toRoom());
 			return;
 		}
-		AlertPanel.confirm(html`${t('Leave the room?')}`).then(
-			(ok) => {
-				if (!ok || this.left) return;
-				this.left = true;
-				sfx('back');
-				void lobby()
-					?.leaveRoom()
-					.catch(() => {})
-					.then(() => nav.toOnline());
-			},
-			() => {}
-		);
+		askToLeaveRoom();
 	};
 
 	private closed(kicked: boolean): void {
@@ -265,7 +274,13 @@ export class JoinScreen extends AnimScreen {
 			return;
 		}
 		syncOrder();
-		setCountdown(!joinProblem(setup));
+		const late = seatsTooLate().filter((c) => this.roster.joined.includes(c));
+		if (late.length) {
+			for (const c of late) this.roster.drop(c);
+			this.changed();
+		}
+		// Somebody sat down, or took "ready" back: the host starts again when they are.
+		if (joinProblem(setup)) setCountdown(false);
 		this.timeCountdown(countdownRunning());
 		this.requestUpdate();
 	}
@@ -378,11 +393,21 @@ export class JoinScreen extends AnimScreen {
 		nav.toGame(config, { kind: 'campaign' });
 	}
 
+	/** Online, the host: run the countdown, as soon as everyone who joined is ready. */
+	private startOnline = (): void => {
+		const setup = this.roomSetup();
+		if (this.left || !this.online() || !isHostHere() || countdownRunning()) return;
+		if (!setup || joinProblem(setup)) {
+			sfx('deny');
+			return;
+		}
+		setCountdown(true);
+	};
+
 	/** Online, the countdown is over: the host says so to the room; everyone else waits to hear it. */
 	private go(): void {
-		const l = lobby();
 		const setup = this.roomSetup();
-		if (this.announced || l?.room?.hostId !== l?.self?.id || !setup || joinProblem(setup)) return;
+		if (this.announced || !isHostHere() || !setup || joinProblem(setup)) return;
 		this.announced = true;
 		void announceStart().catch(() => (this.announced = false));
 	}
@@ -453,13 +478,45 @@ export class JoinScreen extends AnimScreen {
 		</div>`;
 	}
 
+	private renderButton(label: unknown, press: () => void, cls = 'border-white/25 bg-black/50 hover:bg-white/15') {
+		return html`<button
+			type="button"
+			class="cursor-pointer rounded-lg border-2 px-5 py-1.5 text-[1.1rem] font-bold ${cls}"
+			@click=${press}
+		>
+			${label}
+		</button>`;
+	}
+
+	/** Start is the host's, on any of its controllers; the mouse has the same buttons. */
+	private renderRoomButtons(ready: boolean) {
+		const host = isHostHere();
+		const last = hintPlayerIndex();
+		const index = this.roster.joined[0] ?? (this.controllers().includes(last) ? last : this.controllers()[0]!);
+		const start = tapped(index) ? t('Start') : renderKeyText(t('%gear% Start'), glyphCtxForPlayer(index));
+		return html`<div class="flex items-center gap-3">
+			${
+				host && !countdownRunning()
+					? this.renderButton(
+							start,
+							this.startOnline,
+							ready ? 'border-accent bg-accent text-black' : 'border-white/25 bg-black/50 opacity-40'
+						)
+					: ''
+			}
+			${this.renderButton(roomPanelLabel(index), openRoomPanel)}
+			${this.renderButton(host ? t('Back') : t('Leave the room'), this.back)}
+		</div>`;
+	}
+
 	render() {
 		const seats = this.seats();
 		const waiting = this.controllers().filter((index) => !this.roster.joined.includes(index));
-		const full = this.online() ? seatsLeftHere() <= 0 : this.roster.joined.length >= MAX_TANKS;
+		const full = this.online() ? seatsLeft() <= 0 : this.roster.joined.length >= MAX_TANKS;
 		const problem = this.problem();
 		const second = this.startAt ? Math.ceil((this.startAt - performance.now()) / 1000) : 0;
 		const room = this.online() ? lobby()?.room : undefined;
+		const watching = room ? watchers() : [];
 		return html`<div class="absolute inset-0 flex flex-col items-center justify-center gap-6 pb-10">
 			<h2 class="text-[2.2rem] font-black">${room ? room.name : t('Who is playing?')}</h2>
 			<p class="text-[1.2rem] text-white/75">
@@ -468,6 +525,7 @@ export class JoinScreen extends AnimScreen {
 						? t('Tap to join.')
 						: t('Press fire to join. The first to press is P1, the next is P2.')
 				}
+				${room ? t('A machine nobody joins on watches the match.') : ''}
 			</p>
 			<div class="flex gap-4">${[0, 1, 2, 3].map((k) => this.renderSlot(seats[k], k))}</div>
 			<div class="flex min-h-[3.4rem] flex-wrap items-center justify-center gap-3">
@@ -494,6 +552,13 @@ export class JoinScreen extends AnimScreen {
 							)
 				}
 			</div>
+			${
+				room
+					? html`<p class="min-h-[1.5rem] text-[1.05rem] text-white/60">
+							${watching.length ? t('Watching: {{who}}', { who: watching.join(' · ') }) : ''}
+						</p>`
+					: ''
+			}
 			<div class="h-[3rem] text-center text-[1.6rem] font-black">
 				${
 					second > 0
@@ -502,16 +567,14 @@ export class JoinScreen extends AnimScreen {
 							>`
 						: problem
 							? html`<span class="text-amber-300">${problem}</span>`
-							: ''
+							: room
+								? html`<span class="text-emerald-300"
+										>${isHostHere() ? t('Everyone is ready.') : t('Waiting for the host to start…')}</span
+									>`
+								: ''
 				}
 			</div>
-			<button
-				type="button"
-				class="cursor-pointer rounded-lg border-2 border-white/25 bg-black/50 px-5 py-1.5 text-[1.1rem] font-bold hover:bg-white/15"
-				@click=${this.back}
-			>
-				${room && room.hostId !== lobby()?.self?.id ? t('Leave the room') : t('Back')}
-			</button>
+			${room ? this.renderRoomButtons(!problem) : this.renderButton(t('Back'), this.back)}
 		</div>`;
 	}
 }

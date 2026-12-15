@@ -2,8 +2,14 @@ key,en,tc
 {{n}} frames,{{n}} frames,{{n}} 影格
 {{n}} tanks,{{n}} tanks,{{n}} 輛
 {{seat}}’s name,{{seat}}’s name,
+"{{who}} cannot connect to {{other}}. Choose somebody else, or close the room.","{{who}} cannot connect to {{other}}. Choose somebody else, or close the room.",{{who}} 無法連接 {{other}}。請選擇其他人，或關閉房間。
+"{{who}} could not take over the room. Choose somebody else, or close the room.","{{who}} could not take over the room. Choose somebody else, or close the room.",{{who}} 無法接手房間。請選擇其他人，或關閉房間。
+{{who}} could not take over the room. You are still the host.,{{who}} could not take over the room. You are still the host.,{{who}} 無法接手房間，你仍然是房主。
 {{who}} has joined.,{{who}} has joined.,{{who}} 已加入。
+{{who}} is the host now,{{who}} is the host now,{{who}} 成為房主
+{{who}} joined the room,{{who}} joined the room,{{who}} 加入了房間
 {{who}} left the match.,{{who}} left the match.,{{who}} 已離開對戰。
+{{who}} left the room,{{who}} left the room,{{who}} 離開了房間
 {{who}} lost connection.,{{who}} lost connection.,{{who}} 連線中斷。
 {{who}} paused the match.,{{who}} paused the match.,{{who}} 暫停了對戰。
 {{who}} wins!,{{who}} wins!,{{who}} 獲勝！
@@ -16,6 +22,7 @@ key,en,tc
 %fire% Fire · %special% Special weapon · %bomb% Bomb,%fire% Fire · %special% Special weapon · %bomb% Bomb,
 %fire% Ready,%fire% Ready,%fire% 準備
 %gear% Next tyres · %gearBack% Previous — hold it: back on wheels,%gear% Next tyres · %gearBack% Previous — hold it: back on wheels,
+%gear% Start,%gear% Start,%gear% 開始
 %l_all% Drive: push the way you want to go,%l_all% Drive: push the way you want to go,%l_all% 行駛：推向想去的方向
 %r_all% Aim the turret. Aiming does not fire,%r_all% Aim the turret. Aiming does not fire,%r_all% 轉動炮台。瞄準不會開火
 %swap% Leave,%swap% Leave,%swap% 退出
@@ -37,11 +44,14 @@ A copy of that stage to draw on. Export JSON from its menu writes a stage file.,
 "A frame marks gear that lasts: red a weapon, green a special weapon, orange a bomb, blue tyres, yellow an upgrade.","A frame marks gear that lasts: red a weapon, green a special weapon, orange a bomb, blue tyres, yellow an upgrade.",
 A held beam of light that burns energy.,A held beam of light that burns energy.,按住射出光柱，持續消耗能量。
 "A link, QR code or text to send to a friend. It works even when the room list server is down.","A link, QR code or text to send to a friend. It works even when the room list server is down.",產生連結、QR code 或代碼，傳給朋友。房間列表伺服器停止運作時也能使用。
+A machine nobody joins on watches the match.,A machine nobody joins on watches the match.,沒有人加入的裝置會觀戰。
+A match is being played. You are in the next one.,A match is being played. You are in the next one.,對戰進行中，下一場你便可以加入。
 A match needs at least two tanks.,A match needs at least two tanks.,對戰至少需要兩架坦克。
 A router or firewall blocks the direct connection between you. You need a TURN server. Set one now?,A router or firewall blocks the direct connection between you. You need a TURN server. Set one now?,路由器或防火牆阻擋了雙方直接連線，需要 TURN 伺服器。現在設定嗎？
 A smaller size cuts off what no longer fits.,A smaller size cuts off what no longer fits.,改小後，放不下的部分會被裁走。
 "A special weapon sits in its own slot, one at a time, and has its own button. It costs no energy; when its rounds are spent it is gone.","A special weapon sits in its own slot, one at a time, and has its own button. It costs no energy; when its rounds are spent it is gone.",特攻武器有獨立的一格，只能帶一件，用專屬按鍵發射。不耗能量；彈數用完就消失。
 A stage cleared keeps your bomb and your melee weapons for the next one; a stage lost takes them away.,A stage cleared keeps your bomb and your melee weapons for the next one; a stage lost takes them away.,
+"A tank moves at once and is corrected if the other machine pressed something else, up to this many frames back. Off: every machine waits for every press.","A tank moves at once and is corrected if the other machine pressed something else, up to this many frames back. Off: every machine waits for every press.",坦克會立即移動，如對方的操作與預測不同便自動修正，最多回溯這個幀數。關閉：每部裝置都等待所有操作。
 "A TURN server needs an address like turn:example.com:3478, a username and a password.","A TURN server needs an address like turn:example.com:3478, a username and a password.",TURN 伺服器需要地址（例如 turn:example.com:3478）、使用者名稱和密碼。
 Address,Address,地址
 Aim down,Aim down,向下瞄準
@@ -49,6 +59,7 @@ Aim left,Aim left,向左瞄準
 Aim right,Aim right,向右瞄準
 Aim stick,Aim stick,瞄準搖桿
 Aim up,Aim up,向上瞄準
+Allow voice chat in this room,Allow voice chat in this room,允許此房間使用語音通話
 Already at its best.,Already at its best.,
 Already in hand.,Already in hand.,
 Already in the bomb slot.,Already in the bomb slot.,
@@ -68,6 +79,7 @@ Back in {{n}},Back in {{n}},{{n}} 秒後復活
 Back to drawing,Back to drawing,返回繪製
 Back to the editor,Back to the editor,返回編輯器
 Back to the room,Back to the room,返回房間
+Back to the waiting room,Back to the waiting room,返回等候室
 Banknote,Banknote,鈔票
 Barrier,Barrier,護盾
 Battery,Battery,電池
@@ -106,7 +118,7 @@ Change tyres,Change tyres,換輪胎
 Choose players,Choose players,選擇玩家
 Close,Close,關閉
 Close the room,Close the room,關閉房間
-Close the room? Everyone in it is sent back to the list.,Close the room? Everyone in it is sent back to the list.,關閉房間？房內所有玩家會回到房間列表。
+Close the room for everyone,Close the room for everyone,關閉房間，所有人離開
 Coin,Coin,金幣
 "Coins the player starts with, to try the shops.","Coins the player starts with, to try the shops.",玩家開局的金錢，方便試用商店。
 Colosseum,Colosseum,鬥技場
@@ -147,12 +159,14 @@ CPU tanks take the corners the players leave free. With four players there is no
 Crown,Crown,王冠
 Dash,Dash,衝刺
 Defeat,Defeat,戰敗
+Delay frame,Delay frame,延遲幀數
 Delete this level,Delete this level,刪除此關卡
 Delete this level for good?,Delete this level for good?,確定永久刪除此關卡？
 "Destroy every enemy tank in time. What you finish with — coins, gear, HP — goes with you to the next stage.","Destroy every enemy tank in time. What you finish with — coins, gear, HP — goes with you to the next stage.",
 Destroy the marked enemies. The others keep coming back.,Destroy the marked enemies. The others keep coming back.,
 Developer,Developer,
 Difficulty,Difficulty,難度
+Direct,Direct,直接連線
 DLC,DLC,DLC
 Done,Done,完成
 Double damage for 10 seconds.,Double damage for 10 seconds.,10 秒內傷害加倍。
@@ -168,6 +182,7 @@ Easy,Easy,簡單
 Electric strip,Electric strip,電流線路
 "Electric strip — every few seconds it flickers, then hurts whoever is on it.","Electric strip — every few seconds it flickers, then hurts whoever is on it.",電流線路：每隔數秒先閃爍，然後通電傷害上面的坦克。
 Empty,Empty,空位
+End the match for everyone? You all go back to the room.,End the match for everyone? You all go back to the room.,為所有人結束對戰？大家會一起返回等候室。
 Endless HP,Endless HP,
 Endless special,Endless special,
 Enemies,Enemies,敵人
@@ -181,6 +196,7 @@ Energy tank,Energy tank,能量槽
 Erase,Erase,擦除
 "Every hit you land does more damage, permanently.","Every hit you land does more damage, permanently.",每次命中的傷害永久提高。
 "Every player back to Keyboard1, Gamepad1…","Every player back to Keyboard1, Gamepad1…",
+Everyone is ready.,Everyone is ready.,所有人已準備好。
 "Everyone says who plays on their machine, then the match begins.","Everyone says who plays on their machine, then the match begins.",各裝置先確認由誰出戰，然後開始對戰。
 Everything is already saved.,Everything is already saved.,所有改動已自動儲存。
 Exit,Exit,退出
@@ -208,7 +224,6 @@ Foundry,Foundry,鑄造廠
 Four round wheels: drive straight in any direction. Dash: a lunge two cells the way you are driving.,Four round wheels: drive straight in any direction. Dash: a lunge two cells the way you are driving.,四個圓輪：可直接向任何方向行駛。衝刺：向行駛方向加速兩格。
 Frames between a press and the tank moving. Auto measures the connection and keeps adjusting.,Frames between a press and the tank moving. Auto measures the connection and keeps adjusting.,由按鍵到坦克移動相隔的影格數。「自動」會量度連線並持續調整。
 Full screen,Full screen,全螢幕
-"Full, or in a match.","Full, or in a match.",房間已滿，或正在對戰。
 G{{n}},G{{n}},G{{n}}
 Gamepad,Gamepad,手把
 Gatling,Gatling,機關炮
@@ -220,10 +235,15 @@ Giant robot,Giant robot,巨型機械人
 Go on,Go on,繼續
 Half as fast again for 10 seconds.,Half as fast again for 10 seconds.,10 秒內速度提升五成。
 Hammer,Hammer,錘子
+Hand the room to somebody and leave:,Hand the room to somebody and leave:,把房間交給其他人，然後離開：
+"Hand the room to somebody else, or close it.","Hand the room to somebody else, or close it.",把房間交給其他人，或關閉房間。
 Handed out when the match runs again.,Handed out when the match runs again.,恢復對戰時發放。
 Handed out with a full load when the match runs again.,Handed out with a full load when the match runs again.,恢復對戰時發放，彈數全滿。
+Handing the room to {{who}}…,Handing the room to {{who}}…,正在把房間交給 {{who}}…
 Hard,Hard,困難
+Hold %info% to turn your microphone on and off.,Hold %info% to turn your microphone on and off.,按住 %info% 可開關麥克風。
 Homing missile,Homing missile,追蹤導彈
+Host,Host,房主
 Hover skirt,Hover skirt,氣墊
 How close the camera follows your tank. In a match: mouse wheel or pinch.,How close the camera follows your tank. In a match: mouse wheel or pinch.,鏡頭跟隨戰車的距離。對戰中可用滑鼠滾輪或雙指縮放調整。
 How many people share this keyboard. Each gets their own key cluster.,How many people share this keyboard. Each gets their own key cluster.,多少人共用這個鍵盤。每人有自己的一組按鍵。
@@ -237,10 +257,13 @@ I was given an invite,I was given an invite,我收到了邀請
 Ice,Ice,冰面
 Ice — no grip: a tank on it cannot stop.,Ice — no grip: a tank on it cannot stop.,冰面：沒有抓地力，坦克停不下來。
 Import JSON,Import JSON,
+In the match,In the match,對戰中
+In the room,In the room,房間內
 Inferno,Inferno,煉獄
 Input delay,Input delay,輸入延遲
 Invite a friend,Invite a friend,邀請朋友
 Invite another friend,Invite another friend,邀請另一位朋友
+Invite friends,Invite friends,邀請朋友
 Invite link or code,Invite link or code,邀請連結或代碼
 Items,Items,道具
 Join,Join,加入
@@ -263,10 +286,9 @@ Last tank standing,Last tank standing,生存戰
 Lava,Lava,熔岩
 Lava — stay too long and the tank catches fire. Water puts it out.,Lava — stay too long and the tank catches fire. Water puts it out.,熔岩：停留太久會著火，駛入水中可熄滅。
 Leave,Leave,離開
-Leave the match,Leave the match,離開對戰
-Leave the match? You cannot come back to it.,Leave the match? You cannot come back to it.,離開對戰？離開後無法返回這一場。
 Leave the room,Leave the room,離開房間
-Leave the room?,Leave the room?,
+Leave the room?,Leave the room?,離開房間？
+Leave this match? You stay in the room and play in the next one.,Leave this match? You stay in the room and play in the next one.,離開這場對戰？你會留在房間，並可參加下一場。
 Left,Left,左
 Left to right,Left to right,左右位置
 Level {{n}},Level {{n}},關卡 {{n}}
@@ -274,6 +296,8 @@ Level editor,Level editor,關卡編輯器
 Levels by,Levels by,關卡來源
 Lives,Lives,機數
 Main gun,Main gun,主砲
+Make {{who}} the host?,Make {{who}} the host?,讓 {{who}} 成為房主？
+Make host,Make host,設為房主
 Manual connection,Manual connection,手動連線
 Manual connection works without it.,Manual connection works without it.,「手動連線」不需要此服務。
 Map,Map,地圖
@@ -281,6 +305,7 @@ Meadow,Meadow,草原
 Medium,Medium,中
 Melee,Melee,近身
 Menu,Menu,選單
+Microphone permission was refused. Allow it in your browser settings to talk.,Microphone permission was refused. Allow it in your browser settings to talk.,麥克風權限被拒。請在瀏覽器設定中允許，才可說話。
 Mode,Mode,模式
 Money bag,Money bag,錢袋
 Money cannon,Money cannon,金錢炮
@@ -299,6 +324,10 @@ Move stick,Move stick,移動搖桿
 Move this start corner here,Move this start corner here,把這個出發點移到這裡
 Mud,Mud,泥漿
 Mud — slows a tank to 40% of its speed; the hover skirt glides over it. The best loot hides in the middle.,Mud — slows a tank to 40% of its speed; the hover skirt glides over it. The best loot hides in the middle.,泥漿：坦克只剩 40% 速度，氣墊不受影響。最好的寶物藏在正中央。
+Mute for everyone,Mute for everyone,對所有人靜音
+Mute for you only,Mute for you only,只對你靜音
+Muted for everyone,Muted for everyone,已對所有人靜音
+Muted for you only,Muted for you only,已只對你靜音
 My levels,My levels,我的關卡
 Name of the level,Name of the level,關卡名稱
 Needs a keyboard.,Needs a keyboard.,需要鍵盤輸入。
@@ -312,7 +341,9 @@ No gamepad is connected.,No gamepad is connected.,未連接手把。
 No keyboard is connected.,No keyboard is connected.,未連接鍵盤。
 No levels yet. Draw one in the level editor.,No levels yet. Draw one in the level editor.,尚未有關卡。請到關卡編輯器畫一個。
 No limit,No limit,不限時
+No microphone was found.,No microphone was found.,找不到麥克風。
 No rooms are open. Open one and tell a friend.,No rooms are open. Open one and tell a friend.,目前沒有房間。開設一個，再通知朋友加入。
+Nobody has joined yet.,Nobody has joined yet.,尚未有人加入。
 Normal,Normal,普通
 Not connected yet.,Not connected yet.,尚未連線。
 Not enough coins.,Not enough coins.,
@@ -325,9 +356,9 @@ Off,Off,關閉
 OK,OK,確定
 On,On,開啟
 "On a touch screen: drive with the left stick, aim and fire with the right, tap an icon to change weapon or tyres.","On a touch screen: drive with the left stick, aim and fire with the right, tap an icon to change weapon or tyres.",觸控螢幕：左搖桿行駛，右搖桿瞄準並開火，點圖示更換武器或輪胎。
+On the way,On the way,正在前來
 On-screen controls,On-screen controls,螢幕操作鍵
 On-screen sticks and buttons. Auto shows them on a touch screen.,On-screen sticks and buttons. Auto shows them on a touch screen.,畫面上的搖桿與按鈕。「自動」會在觸控螢幕上顯示。
-On: a tank moves at once and is corrected if the other machine pressed something else. Off: every machine waits for every press.,On: a tank moves at once and is corrected if the other machine pressed something else. Off: every machine waits for every press.,開啟：坦克立即移動，若對方的操作與預測不同再修正。關閉：每部裝置都等待所有按鍵。
 "On: a weapon or tyre you pick up is put on at once. Off: it is yours, but what you hold and drive on stays until you change it yourself.","On: a weapon or tyre you pick up is put on at once. Off: it is yours, but what you hold and drive on stays until you change it yourself.",開啟：拾到武器或輪胎會立即換上。關閉：只收進裝備，手上的武器和輪胎不變，要自己切換。
 "On: presses also travel the fast way, which may lose some. They always travel the sure way too.","On: presses also travel the fast way, which may lose some. They always travel the sure way too.",開啟：按鍵同時經快速通道傳送，該通道可能遺失資料。可靠通道一直都會傳送。
 One invite is for one friend. Keep the game open until they are in.,One invite is for one friend. Keep the game open until they are in.,一個邀請只供一位朋友使用。對方進入之前，請保持遊戲開啟。
@@ -338,7 +369,7 @@ Only needed when a room cannot be reached directly. It passes the game along bet
 Opacity,Opacity,不透明度
 Open a room,Open a room,開設房間
 Open a room and invite friends,Open a room and invite friends,開設房間並邀請朋友
-Open a room of your own. Your machine is the room: it closes when you leave.,Open a room of your own. Your machine is the room: it closes when you leave.,開設自己的房間。房間設在你的裝置上：你離開，房間即關閉。
+"Open a room of your own. Your machine is the room, until you hand it to somebody else.","Open a room of your own. Your machine is the room, until you hand it to somebody else.",開設自己的房間。房間就在你的裝置上，直至你交給其他人。
 "Open this level to draw on it, test it, rename it or delete it.","Open this level to draw on it, test it, rename it or delete it.",開啟此關卡：繪製、試玩、改名或刪除。
 Out of sync at frame {{n}}.,Out of sync at frame {{n}}.,第 {{n}} 幀出現不同步。
 Overdrive,Overdrive,火力強化
@@ -361,11 +392,15 @@ Play this level against its own enemies.,Play this level against its own enemies
 Play without the room list server: send a friend a link or a code yourself.,Play without the room list server: send a friend a link or a code yourself.,不經房間列表伺服器，自行把連結或代碼傳給朋友。
 Player {{n}},Player {{n}},玩家 {{n}}
 Player names,Player names,
+Players,Players,玩家
+Players in the room,Players in the room,房間內的玩家
 Players on one keyboard,Players on one keyboard,共用鍵盤的人數
 Players: alone,Players: alone,
 Players: together,Players: together,
+Playing,Playing,對戰中
 Playing as {{name}},Playing as {{name}},玩家名稱：{{name}}
 Points to win,Points to win,勝利分數
+Predict frame,Predict frame,預測幀數
 Preparing an invite…,Preparing an invite…,正在準備邀請…
 Preparing your reply…,Preparing your reply…,正在準備回覆碼…
 press any key or click to start,press any key or click to start,按任意鍵或點擊開始
@@ -385,11 +420,14 @@ Racing tyres,Racing tyres,賽車輪胎
 Rail (a line runs station to station),Rail (a line runs station to station),
 Railgun,Railgun,電磁炮
 "Rails — pay the fare at a station to ride to the other end. Nothing can hurt you on the cart, and it runs over any tank on the track.","Rails — pay the fare at a station to ride to the other end. Nothing can hurt you on the cart, and it runs over any tank on the track.",路軌：在車站付車費，可乘運輸車高速到另一端。乘車期間無敵；路軌上的坦克會被撞傷。
-Ready,Ready,
+Ready,Ready,準備好
 Ready!,Ready!,準備完成！
 Refills energy.,Refills energy.,回滿能量。
 Reinforced hull,Reinforced hull,強化車身
+Relayed,Relayed,經中繼
 Rematch,Rematch,再戰一場
+Remove {{who}} from the room? They cannot rejoin while it is open.,Remove {{who}} from the room? They cannot rejoin while it is open.,把 {{who}} 移出房間？房間開放期間對方無法再加入。
+Remove from the room,Remove from the room,移出房間
 Rename,Rename,改名
 Repair,Repair,
 Repair kit,Repair kit,修理包
@@ -430,6 +468,8 @@ Sell it back for part of its price.,Sell it back for part of its price.,
 Send this reply code back to {{who}},Send this reply code back to {{who}},把回覆碼傳回給 {{who}}
 Send this to one friend,Send this to one friend,傳給一位朋友
 Server,Server,伺服器
+Set the delay automatically,Set the delay automatically,自動設定延遲
+Set the prediction automatically,Set the prediction automatically,自動設定預測
 Set up a gamepad,Set up a gamepad,設定手把
 Sets tanks alight and burns trees down. Short reach.,Sets tanks alight and burns trees down. Short reach.,點燃坦克、燒毀樹木。射程短。
 Settings,Settings,設定
@@ -462,6 +502,7 @@ Start stage {{n}},Start stage {{n}},
 Starting coins,Starting coins,起始金錢
 Starting in {{n}},Starting in {{n}},{{n}} 秒後開始
 Station (one at each end of a rail line),Station (one at each end of a rail line),
+Stay,Stay,留下
 Steel,Steel,鋼柱
 Strong,Strong,強
 Super aurora cannon,Super aurora cannon,超級極光炮
@@ -481,14 +522,15 @@ Terrain,Terrain,地形
 Test play,Test play,試玩
 Test TURN,Test TURN,測試 TURN
 Testing the TURN server…,Testing the TURN server…,正在測試 TURN 伺服器…
+That did not work: {{why}},That did not work: {{why}},操作失敗：{{why}}
 That does not look like a server address.,That does not look like a server address.,這不像伺服器地址。
 That file is not a level.,That file is not a level.,
 That invite is from another version of the game. Both of you need the same version: reload the page.,That invite is from another version of the game. Both of you need the same version: reload the page.,邀請來自另一個遊戲版本。雙方必須使用相同版本，請重新載入頁面。
 That is not a complete code. Copy the whole of it and try again.,That is not a complete code. Copy the whole of it and try again.,代碼不完整。請複製全部內容再試。
 That reply does not match any open invite. Send a new invite and use the reply to that one.,That reply does not match any open invite. Send a new invite and use the reply to that one.,回覆碼與現有邀請不符。請傳送新的邀請，再使用該邀請的回覆碼。
 That room has closed.,That room has closed.,該房間已關閉。
+That room is changing hands. Try again in a moment.,That room is changing hands. Try again in a moment.,該房間正在更換房主，請稍後再試。
 That room is full.,That room is full.,該房間已滿。
-That room is in a match. Try again when it is over.,That room is in a match. Try again when it is over.,該房間正在對戰。請待對戰結束後再試。
 That room’s host did not answer. They may have just left.,That room’s host did not answer. They may have just left.,房主沒有回應，可能剛剛離開。
 The arena. A generated one is new every match; a numbered one is a level you drew.,The arena. A generated one is new every match; a numbered one is a level you drew.,戰場。隨機生成的戰場每場都不同；有編號的是你繪製的關卡。
 The arena. Everyone starts in a corner; a generated one is new every match.,The arena. Everyone starts in a corner; a generated one is new every match.,戰場。每架坦克從角落出發；隨機生成的戰場每場都不同。
@@ -501,8 +543,11 @@ The campaign stage the button below copies.,The campaign stage the button below 
 "The first to this many points wins. If time runs out first, the most points win.","The first to this many points wins. If time runs out first, the most points win.",最先達到這個分數者勝。時間先到，則最高分者勝。
 "The giant robot: five cells across. Its fists fly and come back, its eyes sweep, its stomps send out rings — stand in an opening. Its back is its weak point.","The giant robot: five cells across. Its fists fly and come back, its eyes sweep, its stomps send out rings — stand in an opening. Its back is its weak point.",巨型機械人：身體佔五格。拳頭會飛出再收回，眼睛會掃射光束，踏地會發出衝擊波環——站進缺口就能躲過。背部是弱點。
 The host closed the room.,The host closed the room.,房主已關閉房間。
-The host left — the match has ended.,The host left — the match has ended.,房主已離開，對戰結束。
+The host ended the match.,The host ended the match.,房主結束了對戰。
+The host has muted you.,The host has muted you.,房主已把你靜音。
+The host has turned voice chat off for this room.,The host has turned voice chat off for this room.,房主已關閉此房間的語音通話。
 "The keyboard, and gamepads after the first.","The keyboard, and gamepads after the first.",
+The microphone could not be opened.,The microphone could not be opened.,無法開啟麥克風。
 The name other players see. Needs a keyboard.,The name other players see. Needs a keyboard.,其他玩家看到的名稱。需要鍵盤輸入。
 The online service is not available right now.,The online service is not available right now.,線上服務暫時無法使用。
 "The pause menu hands out any weapon, special weapon or tyre.","The pause menu hands out any weapon, special weapon or tyre.",暫停選單可領取任何武器、特攻武器或輪胎。
@@ -511,14 +556,18 @@ The room is full.,The room is full.,房間已滿。
 "The server that lists rooms, and a TURN server for networks that block direct connections.","The server that lists rooms, and a TURN server for networks that block direct connections.",設定房間列表伺服器，以及供受阻網路使用的 TURN 伺服器。
 The shelf is full. Delete a level to make room.,The shelf is full. Delete a level to make room.,關卡數量已滿。請先刪除一個關卡。
 The special weapon is loaded again when its last round is spent.,The special weapon is loaded again when its last round is spent.,
+The tuner is setting this — turn Auto off to choose it yourself,The tuner is setting this — turn Auto off to choose it yourself,目前自動調整，關閉「自動」便可自行選擇
 "The TURN server did not answer, or refused this username and password.","The TURN server did not answer, or refused this username and password.",TURN 伺服器沒有回應，或不接受此使用者名稱和密碼。
 The TURN server works.,The TURN server works.,TURN 伺服器運作正常。
+They are playing: you wait in the room for the next match.,They are playing: you wait in the room for the next match.,對戰進行中：你會在房間等候下一場。
+This room is full.,This room is full.,房間已滿。
 "Three bosses at once, one from each corner. Do not let them pin you down between them.","Three bosses at once, one from each corner. Do not let them pin you down between them.",三架頭目同時從三個角落出擊。不要被夾在它們之間。
 "Three pellets each way, three ways, at short range.","Three pellets each way, three ways, at short range.",三個方向各射三粒彈丸，射程短。
 Time limit,Time limit,時間限制
 Time limit — a stage lasts two minutes. In the last 30 seconds the arena blows up ring by ring from the outside; a tank on a ring that goes is destroyed.,Time limit — a stage lasts two minutes. In the last 30 seconds the arena blows up ring by ring from the outside; a tank on a ring that goes is destroyed.,時間限制 — 每關兩分鐘。最後 30 秒，場地由外向內一圈一圈爆炸消失；站在爆炸格上的戰車立即被毀。
 Time up!,Time up!,時間到！
-Too many players: an arena has four corners.,Too many players: an arena has four corners.,
+"To hand the room to somebody, end the match first.","To hand the room to somebody, end the match first.",如要把房間交給其他人，請先結束對戰。
+Too many players: an arena has four corners.,Too many players: an arena has four corners.,玩家太多：場地只有四個角落。
 Top to bottom,Top to bottom,上下位置
 Touch,Touch,觸控
 Touch controls,Touch controls,觸控操作
@@ -543,16 +592,20 @@ used twice,used twice,重複使用
 Username,Username,使用者名稱
 Versus,Versus,多人對戰
 Victory!,Victory!,勝利！
+Voice chat is not available in this build.,Voice chat is not available in this build.,此版本不支援語音通話。
 Wait here. You go in as soon as they paste it.,Wait here. You go in as soon as they paste it.,在此等候。對方貼上後，你會自動進入房間。
 Waiting for {{who}}…,Waiting for {{who}}…,等待 {{who}}…
 Waiting for the host to start…,Waiting for the host to start…,等待房主開始…
 Waiting for the host…,Waiting for the host…,等待房主…
+Waiting for the next match,Waiting for the next match,等候下一場
 Waiting for the other players…,Waiting for the other players…,等待其他玩家…
 Wall on the bottom edge,Wall on the bottom edge,下邊的牆
 Wall on the left edge,Wall on the left edge,左邊的牆
 Wall on the right edge,Wall on the right edge,右邊的牆
 Wall on the top edge,Wall on the top edge,上邊的牆
 Walls,Walls,牆
+Watching,Watching,觀戰中
+Watching: {{who}},Watching: {{who}},觀戰：{{who}}
 Water,Water,水
 "Water — only the hover skirt crosses it, and it goes on by itself when you drive in. Shots fly over.","Water — only the hover skirt crosses it, and it goes on by itself when you drive in. Shots fly over.",水 — 只有氣墊能通過；行李中有氣墊時，駛入水中便會自動換上。炮彈可越過水面。
 Weak,Weak,弱
@@ -563,6 +616,9 @@ Weapon,Weapon,武器
 Weapons,Weapons,武器
 "What your players are called. Online they show as your name, a dash, then theirs.","What your players are called. Online they show as your name, a dash, then theirs.",
 Wheels,Wheels,圓輪
+"Who is here and how far away, and voice chat.","Who is here and how far away, and voice chat.",查看房間內的人、連線延遲及語音通話。
+"Who is here and how far away, voice chat, and leaving the room.","Who is here and how far away, voice chat, and leaving the room.",查看房間內的人、連線延遲及語音通話，或離開房間。
+"Who is here and how far away, voice chat, and removing somebody.","Who is here and how far away, voice chat, and removing somebody.",查看房間內的人、連線延遲及語音通話，或移出玩家。
 Who is playing?,Who is playing?,誰要參戰？
 "Who plays on this machine, the touch controls, and the camera.","Who plays on this machine, the touch controls, and the camera.",本機玩家、觸控操作與鏡頭設定。
 Who the level is played against in single player. Tougher enemies roll out as the first fall.,Who the level is played against in single player. Tougher enemies roll out as the first fall.,單人遊玩此關卡時的對手。先出場的敵人被擊毀後，更強的敵人才會出場。
@@ -570,10 +626,13 @@ Who the level is played against in single player. Tougher enemies roll out as th
 "Works without the room list server. You and your friend send each other a code, by WhatsApp or any chat.","Works without the room list server. You and your friend send each other a code, by WhatsApp or any chat.",不需要房間列表伺服器。雙方以 WhatsApp 等通訊軟體互傳代碼即可連線。
 Yes,Yes,是
 You,You,你
+You are the host now,You are the host now,你現在是房主
+You can hear them,You can hear them,你聽得到對方
 You cleared the whole campaign!,You cleared the whole campaign!,已通過全部關卡！
 You were removed from that room.,You were removed from that room.,你已被移出該房間。
 You were removed from the room.,You were removed from the room.,你已被移出房間。
 "Your cannon learns to charge: hold, then let go. Keep holding for a giant shell that breaks through three things.","Your cannon learns to charge: hold, then let go. Keep holding for a giant shell that breaks through three things.",基本炮可以蓄力：按住後放開即發射。繼續按住可發射巨型炮彈，能連續擊破三樣東西。
-Your machine is the room: leaving closes it.,Your machine is the room: leaving closes it.,房間設在你的裝置上：離開即關閉房間。
+Your microphone is off,Your microphone is off,你的麥克風已關閉
+Your microphone is on,Your microphone is on,你的麥克風已開啟
 Your name,Your name,你的名稱
 Zoom,Zoom,縮放

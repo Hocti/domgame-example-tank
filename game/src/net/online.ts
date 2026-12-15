@@ -3,8 +3,9 @@
 //
 // There is no game server. The host's page is the room (`netlobby`'s `P2pLobby`), players reach
 // it over WebRTC, and `SIGNAL_SERVER` only lists rooms and passes the two descriptions a WebRTC
-// connection needs. Each machine brings as many tanks as it has people at its controllers.
-import { INPUT_DELAY, MatchSession, seatOwners, type MatchLink } from '@domgame-netkit/netplay';
+// connection needs. Each machine brings as many tanks as it has people at its controllers; one
+// that brings none watches.
+import { INPUT_DELAY, MatchSession, UI_MAX_TUNING_FRAMES, seatOwners, type MatchLink } from '@domgame-netkit/netplay';
 import { P2pLobby, turnIceServer, type Rendezvous, type RoomBrief, type RoomDetail } from '@domgame-netkit/netlobby';
 import { SignalClient, signalBaseUrl } from '@domgame-netkit/netsignal';
 import { randomSeed } from 'utils/rng';
@@ -39,22 +40,28 @@ export type RoomSetup = VersusRules & {
 	lives: number;
 	cpus: number;
 	cpuLevel: number;
-	/** Predict the other machines' input instead of waiting for it. */
-	rollback: boolean;
+	/** Frames the other machines' input is predicted for; 0 waits for it, {@link AUTO_ROLLBACK} adjusts itself. */
+	rollback: number;
 	/** Send input as datagrams too, where the connection can. Input always goes reliably as well. */
 	udp: boolean;
 	/** Frames between a press and its effect; 0 lets the host's machine choose and keep choosing. */
 	delay: number;
 };
 
+/** {@link RoomSetup.rollback}: the host's machine chooses, and keeps choosing. */
+export const AUTO_ROLLBACK = -1;
+
 /** How the room's match travels, unless the host changes it. */
-export const NET_DEFAULTS = { rollback: true, udp: true, delay: 0 } as const;
+export const NET_DEFAULTS = { rollback: AUTO_ROLLBACK, udp: true, delay: 0 } as const;
 
-/** The input delays a host may choose by hand. **tuning** */
-export const DELAYS = [1, 2, 3, 4, 5, 6, 8, 10];
+/** The delays and predictions a host may choose by hand, in frames. */
+export const FRAME_CHOICES = Array.from({ length: UI_MAX_TUNING_FRAMES }, (_, k) => k + 1);
 
-/** The prediction a match with rollback starts on, before the first measurement moves it. **tuning** */
-const ROLLBACK_START = 6;
+/** Machines a room holds: the players', and some that watch or wait for the next match. **tuning** */
+export const MAX_MACHINES = 8;
+
+/** The prediction an automatic match starts on, before the first measurement moves it. **tuning** */
+export const ROLLBACK_START = 6;
 
 /**
  * One player seated on one machine, as it travels in that machine's member data. `c` is the
@@ -87,17 +94,26 @@ export type RoomSeat = {
 	index: number;
 };
 
-/** The host's word that a match begins: who has which corner — machine, controller, name. `n` tells one start from the next. */
-type Start = { n: number; seats: { m: string; c: number; name: string }[] };
+/**
+ * The match the room is playing, from the host's word that it begins until the host is back in the
+ * room. `machines` are those taking part, the ones that only watch included; `seats` is who has
+ * which corner — machine, controller, name.
+ */
+export type RoomMatch = { id: string; machines: string[]; seats: { m: string; c: number; name: string }[] };
 
 /** Where the room is: `room` while the host sets it up, `join` while every machine says who plays. */
 export type RoomPhase = 'room' | 'join';
 
+/** Which of the online screens a machine is on. Only those on `join` when a match starts are in it. */
+export type Whereabouts = 'room' | 'join' | 'match';
+
 let live: P2pLobby | null = null;
 /** Names the newest {@link connect}: one that was overtaken while it waited installs nothing. */
 let connection = 0;
-/** The newest start this machine has acted on, and in which room, so returning to the room does not start it again. */
-let acted = { room: '', n: 0 };
+/** The newest match this machine has heard begin, so returning to the room does not start it again. */
+let heard = '';
+/** The match this machine is in, from {@link takeStart} until its screen closes. */
+let running: TanksMatchSession | null = null;
 /** The drawn level the host chose for its room. It reaches the others inside the match config. */
 let level: LevelDef | undefined;
 const SESSION_NAME = `Tank-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -138,7 +154,7 @@ async function stand(rendezvous?: Rendezvous): Promise<P2pLobby | null> {
 		game: gameKey(),
 		rendezvous,
 		iceServers,
-		maxMembers: MAX_TANKS,
+		maxMembers: MAX_MACHINES,
 	});
 	await next.init();
 	if (mine !== connection) {
@@ -173,7 +189,7 @@ export function disconnect(): void {
 	connection++;
 	live?.dispose();
 	live = null;
-	acted = { room: '', n: 0 };
+	heard = '';
 	level = undefined;
 }
 
@@ -181,6 +197,15 @@ export function disconnect(): void {
 export function useLobby(next: P2pLobby): void {
 	disconnect();
 	live = next;
+}
+
+export function activeSession(): TanksMatchSession | null {
+	return running;
+}
+
+/** The match screen is done with its session. */
+export function sessionClosed(session: TanksMatchSession): void {
+	if (running === session) running = null;
 }
 
 export function hostLevel(): LevelDef | undefined {
@@ -210,7 +235,8 @@ export function readSetup(room: { data: Readonly<Record<string, string>> } | Roo
 			!Number.isInteger(v.scoreHp) ||
 			!Number.isInteger(v.cpus) ||
 			!Number.isInteger(v.cpuLevel) ||
-			typeof v.rollback !== 'boolean' ||
+			!Number.isInteger(v.rollback) ||
+			v.rollback! < AUTO_ROLLBACK ||
 			typeof v.udp !== 'boolean' ||
 			!Number.isInteger(v.delay) ||
 			v.delay! < 0
@@ -236,7 +262,8 @@ export function startProblem(setup: RoomSetup, players: number): string {
 //who plays=====================================================================
 // Every machine seats its own people, in the order they pressed fire, in its own member data —
 // the only data it may write. Who is P1 across the room is the order the host saw the seats
-// appear in (`order`, room data): the first to press anywhere is P1.
+// appear in (`order`, room data): the first to press anywhere is P1. A machine that seats nobody
+// watches.
 
 export function readPhase(room: { data: Readonly<Record<string, string>> }): RoomPhase {
 	return room.data.phase === 'join' ? 'join' : 'room';
@@ -254,8 +281,18 @@ export async function closeJoin(): Promise<void> {
 	await live!.setRoomData({ phase: 'room', go: null });
 }
 
-function isHostHere(): boolean {
+export function isHostHere(): boolean {
 	return !!live?.room && live.room.hostId === live.self?.id;
+}
+
+/** Tell the room which screen this machine is on. It seats nobody anywhere until it says so again. */
+export function setWhereabouts(at: Whereabouts): void {
+	void live?.setSelfData({ at, seats: null }).catch(() => {});
+}
+
+export function whereabouts(member: { data: Readonly<Record<string, string>> }): Whereabouts {
+	const { at } = member.data;
+	return at === 'join' || at === 'match' ? at : 'room';
 }
 
 function parseSeats(raw: string | undefined): SeatData[] {
@@ -326,35 +363,36 @@ export function syncOrder(): void {
 	void live!.setRoomData({ order: JSON.stringify(next) }).catch(() => {});
 }
 
-/**
- * How many more players this machine may seat: the corners nobody has taken, less one kept for
- * every other machine that has not seated anyone yet, so nobody is left without a tank.
- */
-export function seatsLeftHere(): number {
+/** How many more players may sit down, on this machine or any other. */
+export function seatsLeft(): number {
+	return Math.max(0, MAX_TANKS - roomSeats().length);
+}
+
+/** This machine's controllers that sat down as somebody elsewhere took the last corner: the host saw that one first. */
+export function seatsTooLate(): number[] {
 	const room = live?.room;
-	const self = live?.self;
-	if (!room || !self) return 0;
-	let taken = 0;
-	for (const m of room.members) {
-		const n = parseSeats(m.data.seats).length;
-		if (m.id === self.id) taken += n;
-		else taken += Math.max(1, n);
-	}
-	return Math.max(0, MAX_TANKS - taken);
+	if (!room) return [];
+	const late = new Set(readOrder(room).slice(MAX_TANKS));
+	return roomSeats()
+		.filter((s) => s.local && late.has(s.id))
+		.map((s) => s.controllerIndex);
+}
+
+/** The machines on the join screen that nobody plays on: they watch. */
+export function watchers(): string[] {
+	const playing = new Set(roomSeats().map((s) => s.memberId));
+	return (live?.room?.members ?? []).filter((m) => whereabouts(m) === 'join' && !playing.has(m.id)).map((m) => m.name);
 }
 
 /**
- * Why the room cannot go yet, or '' once every machine has seated somebody and everybody seated
- * is ready. Translated: it names a player.
+ * Why the host cannot start yet, or '' once somebody has joined and everybody who has is ready.
+ * Translated: it names a player.
  */
 export function joinProblem(setup: RoomSetup): string {
-	const room = live?.room;
-	if (!room) return '';
 	const seats = roomSeats();
-	for (const m of room.members) {
-		const mine = seats.filter((s) => s.memberId === m.id);
-		if (mine.length === 0 || mine.some((s) => !s.ready)) return t('Waiting for {{who}}…', { who: m.name });
-	}
+	if (!seats.length) return t('Nobody has joined yet.');
+	const late = seats.find((s) => !s.ready);
+	if (late) return t('Waiting for {{who}}…', { who: late.name });
 	const problem = startProblem(setup, seats.length);
 	return problem && t(problem);
 }
@@ -372,44 +410,44 @@ export function countdownRunning(): boolean {
 
 //starting======================================================================
 
-function readStart(room: RoomDetail): Start | null {
+/** The match the room is playing, or null between matches. */
+export function roomMatch(room: { data: Readonly<Record<string, string>> } | null | undefined): RoomMatch | null {
 	try {
-		const v = JSON.parse(room.data.start ?? '') as Partial<Start>;
+		const v = JSON.parse(room?.data.match ?? '') as Partial<RoomMatch>;
 		if (
-			!Number.isInteger(v.n) ||
+			typeof v.id !== 'string' ||
+			!Array.isArray(v.machines) ||
+			!v.machines.every((m) => typeof m === 'string') ||
 			!Array.isArray(v.seats) ||
 			!v.seats.every((s) => typeof s?.m === 'string' && Number.isInteger(s.c) && typeof s.name === 'string')
 		)
 			return null;
-		return v as Start;
+		return v as RoomMatch;
 	} catch {
 		return null;
 	}
 }
 
 /**
- * Host: close the room to newcomers and tell every machine which corner is whose, P1 first.
- * The room goes back to its settings at the same time, so a machine back from the match lands there.
+ * Host: tell every machine that the match begins and which corner is whose, P1 first. The machines
+ * on the join screen are in it; anyone else in the room waits for the next one. The room goes back
+ * to its settings at the same time, so a machine back from the match lands there.
  */
 export async function announceStart(): Promise<void> {
 	const room = live?.room;
-	if (!live || !room) return;
+	if (!room || !isHostHere()) return;
 	const seats = roomSeats()
 		.slice(0, MAX_TANKS)
 		.map((s) => ({ m: s.memberId, c: s.controllerIndex, name: s.name }));
-	await live.setJoinable(false);
-	await live.setRoomData({
-		start: JSON.stringify({ n: (readStart(room)?.n ?? 0) + 1, seats } satisfies Start),
-		phase: 'room',
-		go: null,
-	});
+	const machines = room.members.filter((m) => whereabouts(m) === 'join').map((m) => m.id);
+	const match: RoomMatch = { id: crypto.randomUUID().slice(0, 8), machines, seats };
+	await live!.setRoomData({ match: JSON.stringify(match), phase: 'room', go: null });
 }
 
-/** Host: the match is over (or never began) and the room takes players again, on its settings. */
-export async function reopenRoom(): Promise<void> {
+/** Host: no match is running any more. Whoever is still in one goes back to the room. */
+export async function endMatch(): Promise<void> {
 	if (!isHostHere()) return;
-	await live!.setJoinable(true).catch(() => {});
-	if (readPhase(live!.room!) !== 'room') await closeJoin().catch(() => {});
+	await live!.setRoomData({ match: null, phase: 'room', go: null });
 }
 
 function link(l: P2pLobby, udp: boolean): MatchLink {
@@ -426,24 +464,20 @@ function link(l: P2pLobby, udp: boolean): MatchLink {
 export type OnlineMatch = { config: MatchConfig; session: TanksMatchSession };
 
 /**
- * The match the room has just started, once: null when there is no new start, or this machine
- * has no corner in it. A guest's own copy of the config only says which corners are its, and
- * which of its controllers drives each; the rest, the host's drawn level included, is the host's
- * and arrives through the session.
+ * The match the room has just started, once: null when there is no new one, or this machine is
+ * not in it. A guest's own copy of the config only says which corners are its, and which of its
+ * controllers drives each; the rest, the host's drawn level included, is the host's and arrives
+ * through the session.
  */
 export function takeStart(): OnlineMatch | null {
 	const room = live?.room;
 	const self = live?.self;
 	if (!live || !room || !self) return null;
-	const start = readStart(room);
+	const start = roomMatch(room);
 	const setup = readSetup(room);
-	if (!start || !setup) return null;
-	if (acted.room === room.id && start.n <= acted.n) return null;
-	// A room that takes players is not starting: this is the last match's word, met on the way in.
-	if (room.joinable || !start.seats.some((s) => s.m === self.id)) {
-		acted = { room: room.id, n: start.n };
-		return null;
-	}
+	if (!start || !setup || start.id === heard) return null;
+	heard = start.id;
+	if (!start.machines.includes(self.id)) return null;
 
 	const isHost = room.hostId === self.id;
 	const cpus = cpusThatFit(setup, start.seats.length);
@@ -468,13 +502,13 @@ export function takeStart(): OnlineMatch | null {
 	};
 	const score = scoreRules(setup);
 	if (score) config.score = score;
-	acted = { room: room.id, n: start.n };
+	setWhereabouts('match');
 	const session = new MatchSession({
 		game: tanksMatchGame,
 		link: link(live, setup.udp),
 		isHost,
 		hostId: room.hostId,
-		peerIds: [...new Set(start.seats.map((s) => s.m))],
+		peerIds: start.machines,
 		owners: seatOwners(
 			start.seats.map((s) => s.m),
 			cpus
@@ -482,10 +516,11 @@ export function takeStart(): OnlineMatch | null {
 		config,
 		initialTuning: {
 			inputDelay: setup.delay || INPUT_DELAY,
-			rollbackFrames: setup.rollback ? ROLLBACK_START : 0,
+			rollbackFrames: setup.rollback === AUTO_ROLLBACK ? ROLLBACK_START : setup.rollback,
 		},
-		autoTuning: { delay: setup.delay === 0, rollback: setup.rollback },
+		autoTuning: { delay: setup.delay === 0, rollback: setup.rollback === AUTO_ROLLBACK },
 	});
+	running = session;
 	return { config, session };
 }
 

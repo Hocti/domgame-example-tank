@@ -17,10 +17,12 @@ import {
 	connectManually,
 	disconnect,
 	encodeSetup,
+	MAX_MACHINES,
 	NET_DEFAULTS,
 	lobby,
 	playerName,
 	readSetup,
+	roomMatch,
 	setHostLevel,
 	signalServer,
 } from '../net/online';
@@ -162,7 +164,7 @@ export class OnlineScreen extends AnimScreen {
 		try {
 			await l.createRoom({
 				name: t('{{who}}’s room', { who: playerName() }),
-				maxMembers: MAX_TANKS,
+				maxMembers: MAX_MACHINES,
 				data: encodeSetup({
 					mapId: getRecipe(v.mapId).id,
 					levelName: '',
@@ -204,7 +206,8 @@ export class OnlineScreen extends AnimScreen {
 	private roomLine(room: RoomBrief): string {
 		const setup = readSetup(room);
 		const map = setup ? setup.levelName || t(getRecipe(setup.mapId).name) : '';
-		return `${room.name} · ${map} · ${room.memberCount}/${room.maxMembers}`;
+		const state = roomMatch(room) ? ` · ${t('Playing')}` : '';
+		return `${room.name} · ${map} · ${room.memberCount}/${room.maxMembers}${state}`;
 	}
 
 	private statusLine() {
@@ -224,7 +227,7 @@ export class OnlineScreen extends AnimScreen {
 				name="create"
 				?lock=${!ready || this.busy}
 				lockhelp=${t2('Not connected yet.')}
-				help=${t2('Open a room of your own. Your machine is the room: it closes when you leave.')}
+				help=${t2('Open a room of your own. Your machine is the room, until you hand it to somebody else.')}
 				@callback=${() => void this.create()}
 				>${t('Open a room')}</app-btn
 			>
@@ -274,8 +277,8 @@ export class OnlineScreen extends AnimScreen {
 						html`<app-btn
 							name=${`room-${room.id}`}
 							?lock=${!room.joinable || this.busy}
-							lockhelp=${t2('Full, or in a match.')}
-							help=${t2('Join this room.')}
+							lockhelp=${t2('This room is full.')}
+							help=${roomMatch(room) ? t2('They are playing: you wait in the room for the next match.') : t2('Join this room.')}
 							@callback=${() => void this.enter(room)}
 							>${this.roomLine(room)}</app-btn
 						>`

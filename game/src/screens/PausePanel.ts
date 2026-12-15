@@ -6,8 +6,11 @@ import { nav } from '../app';
 import { onF1 } from '../cheats';
 import { TIRES, WEAPONS, isBomb, isSpecial } from '../game/items';
 import { Dev } from '../game/types';
+import { isHostHere } from '../net/online';
+import { openRoomPanel } from '../net/roomPanel';
 import type { GameScreen } from './GameScreen';
 import { PANEL_STYLE, SCROLL_PANEL_STYLE } from './panelStyle';
+import { roomPanelLabel } from './roomPanelLabel';
 import { pauseKeyDown } from './pauseKey';
 import { AnimPanel } from './transitions';
 import '../components';
@@ -15,6 +18,8 @@ import '../components';
 export class PausePanel extends AnimPanel {
 	static readonly tag = 'app-pause';
 	static suspendOnExit = false;
+	/** A match this machine only watches goes on behind its menu. One that is paused does not run. */
+	static readonly overGame = true;
 	game!: GameScreen;
 
 	private stopF1?: () => void;
@@ -64,7 +69,10 @@ export class PausePanel extends AnimPanel {
 			return;
 		}
 		if (this.game.session) {
-			AlertPanel.confirm(html`${t('Leave the match? You cannot come back to it.')}`).then(
+			const ask = isHostHere()
+				? t('End the match for everyone? You all go back to the room.')
+				: t('Leave this match? You stay in the room and play in the next one.');
+			AlertPanel.confirm(html`${ask}`).then(
 				(ok) => {
 					if (ok) this.game.leaveOnline();
 				},
@@ -199,8 +207,8 @@ export class PausePanel extends AnimPanel {
 		// Online the match is everybody's: whoever stopped it, or the host, starts it again — and
 		// only once every machine is holding the same frame.
 		const online = this.game.pauseInfo;
-		const quit = online
-			? t('Leave the match')
+		const quit = this.game.session
+			? t('Back to the waiting room')
 			: nav.matchOrigin().kind === 'editor'
 				? t('Back to the editor')
 				: t('Quit to menu');
@@ -221,9 +229,20 @@ export class PausePanel extends AnimPanel {
 			<app-btn name="howto" help=${t2('Controls, terrain, tools and items.')} @callback=${this.howTo}
 				>${t('How to play')}</app-btn
 			>
-			${online ? '' : html`<app-btn name="restart" @callback=${this.restart}>${t('Restart')}</app-btn>`}
+			${
+				this.game.session
+					? html`<app-btn
+							name="players"
+							help=${t2('Who is here and how far away, voice chat, and leaving the room.')}
+							@callback=${openRoomPanel}
+							>${roomPanelLabel()}</app-btn
+						>`
+					: html`<app-btn name="restart" @callback=${this.restart}>${t('Restart')}</app-btn>`
+			}
 			<app-btn name="quit" @callback=${this.quit}>${quit}</app-btn>`;
-		const heading = html`<h2 class="mb-5 flex-none text-[2rem] font-black">${t('Paused')}</h2>
+		const heading = html`<h2 class="mb-5 flex-none text-[2rem] font-black">
+				${this.game.watching && !online ? t('Watching') : t('Paused')}
+			</h2>
 			${online?.by ? html`<p class="mb-4 text-[1.1rem] text-white/75">${t('{{who}} paused the match.', { who: online.by })}</p>` : ''}`;
 		if (this.game.gearSeat >= 0)
 			return html`<div class="flex h-full w-[34rem] max-w-[86vw] flex-col text-center">

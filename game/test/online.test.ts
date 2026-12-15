@@ -9,18 +9,22 @@ import {
 	cpusThatFit,
 	disconnect,
 	encodeSetup,
+	endMatch,
 	joinProblem,
 	NET_DEFAULTS,
 	openJoin,
 	readPhase,
 	readSetup,
-	reopenRoom,
+	roomMatch,
 	roomSeats,
-	seatsLeftHere,
+	seatsLeft,
+	seatsTooLate,
+	setWhereabouts,
 	startProblem,
 	syncOrder,
 	takeStart,
 	useLobby,
+	watchers,
 	type RoomSetup,
 	type SeatData,
 } from '../src/net/online';
@@ -62,12 +66,12 @@ async function hostARoom(setup: RoomSetup): Promise<P2pLobby> {
 	return lobby;
 }
 
-/** Seat this machine's players, as the join screen does, and let the room hear it. */
 /** A seat as a test writes it: with no name, the room calls it P1, P2… */
 type TestSeat = Omit<SeatData, 'n'> & { n?: string };
 
+/** Seat this machine's players, as the join screen does, and let the room hear it. */
 async function seat(lobby: P2pLobby, seats: TestSeat[]): Promise<void> {
-	await lobby.setSelfData({ seats: JSON.stringify(seats) });
+	await lobby.setSelfData({ at: 'join', seats: JSON.stringify(seats) });
 }
 
 afterEach(() => disconnect());
@@ -80,6 +84,7 @@ describe('room settings', () => {
 		expect(readSetup({ data: { setup: 'not json' } })).toBeNull();
 		const { udp: _, ...noUdp } = SETUP;
 		expect(readSetup({ data: { setup: JSON.stringify(noUdp) } })).toBeNull();
+		expect(readSetup({ data: encodeSetup({ ...SETUP, rollback: -2 }) })).toBeNull();
 	});
 
 	it('fit CPU tanks into the corners the players leave, and want two tanks to start', () => {
@@ -98,7 +103,7 @@ describe('who plays on each machine', () => {
 		const lobby = await hostARoom(SETUP);
 		await openJoin();
 		expect(readPhase(lobby.room!)).toBe('join');
-		expect(seatsLeftHere()).toBe(MAX_TANKS);
+		expect(seatsLeft()).toBe(MAX_TANKS);
 
 		await seat(lobby, [{ c: 101, r: false }]);
 		syncOrder();
@@ -112,7 +117,7 @@ describe('who plays on each machine', () => {
 			[101, 0, true],
 			[0, 1, true],
 		]);
-		expect(seatsLeftHere()).toBe(MAX_TANKS - 2);
+		expect(seatsLeft()).toBe(MAX_TANKS - 2);
 		expect(joinProblem(SETUP)).not.toBe('');
 
 		await seat(lobby, [
@@ -125,58 +130,110 @@ describe('who plays on each machine', () => {
 		expect(readPhase(lobby.room!)).toBe('room');
 	});
 
-	it('makes P1 whoever pressed first on any machine, and keeps a corner for a machine nobody has joined on yet', () => {
+	/** Three machines on the join screen, this one the host 'A'. */
+	function threeMachines() {
+		const on = (id: string, name: string) => ({
+			id,
+			name,
+			isHost: id === 'A',
+			data: { at: 'join' } as Record<string, string>,
+		});
 		const room = {
 			id: 'r',
 			name: 'den',
 			hostId: 'A',
 			joinable: true,
-			maxMembers: MAX_TANKS,
+			maxMembers: 8,
 			locked: false,
 			data: { ...encodeSetup(SETUP), phase: 'join', order: '[]' } as Record<string, string>,
-			members: [
-				{ id: 'A', name: 'ann', isHost: true, data: {} as Record<string, string> },
-				{ id: 'B', name: 'bob', isHost: false, data: {} as Record<string, string> },
-				{ id: 'C', name: 'cy', isHost: false, data: {} as Record<string, string> },
-			],
+			members: [on('A', 'ann'), on('B', 'bob'), on('C', 'cy')],
 		};
-		const self = { id: 'A' };
+		const patched = (data: Record<string, string>) => async (patch: Record<string, string | null>) => {
+			for (const [k, v] of Object.entries(patch)) {
+				if (v === null) delete data[k];
+				else data[k] = v;
+			}
+		};
 		useLobby({
 			room,
-			self,
+			self: { id: 'A' },
+			caps: { unreliable: true, maxUnreliableBytes: 1200, topology: 'relay' },
+			send() {},
+			on: () => () => {},
 			dispose() {},
-			setRoomData: async (patch: Record<string, string | null>) => {
-				for (const [k, v] of Object.entries(patch)) {
-					if (v === null) delete room.data[k];
-					else room.data[k] = v;
-				}
-			},
+			setRoomData: patched(room.data),
+			setSelfData: patched(room.members[0]!.data),
 		} as unknown as P2pLobby);
-		const seats = (m: number, list: TestSeat[]) => (room.members[m]!.data = { seats: JSON.stringify(list) });
+		const seats = (m: number, list: TestSeat[]) => {
+			room.members[m]!.data = { at: 'join', seats: JSON.stringify(list) };
+			syncOrder();
+		};
+		return { room, seats };
+	}
 
-		// Two corners are kept for bob and cy until they seat someone.
-		expect(seatsLeftHere()).toBe(MAX_TANKS - 2);
+	it('makes P1 whoever pressed first on any machine', () => {
+		const { seats } = threeMachines();
+		expect(seatsLeft()).toBe(MAX_TANKS);
 		seats(1, [{ c: 100, r: false }]);
-		syncOrder();
 		seats(0, [{ c: 0, r: false, n: 'Peter' }]);
-		syncOrder();
 		seats(1, [
 			{ c: 100, r: false },
 			{ c: 1, r: false },
 		]);
-		syncOrder();
 		expect(roomSeats().map((s) => s.id)).toEqual(['B#100', 'A#0', 'B#1']);
 		expect(roomSeats().map((s) => s.local)).toEqual([false, true, false]);
 		// Every machine shows each player as "<machine>-<player>": a name of their own, or P1, P2…
 		expect(roomSeats().map((s) => s.name)).toEqual(['bob-P1', 'ann-Peter', 'bob-P2']);
-		// One corner left, and it is cy's.
-		expect(seatsLeftHere()).toBe(0);
-		expect(joinProblem(SETUP)).not.toBe('');
+		expect(seatsLeft()).toBe(1);
 
 		// bob's first player stands up: whoever joined after moves up.
 		seats(1, [{ c: 1, r: false }]);
-		syncOrder();
 		expect(roomSeats().map((s) => s.id)).toEqual(['A#0', 'B#1']);
+	});
+
+	it('may start once everyone who joined is ready, whoever only watches', () => {
+		const { seats } = threeMachines();
+		expect(joinProblem(SETUP)).not.toBe('');
+		seats(1, [{ c: 0, r: false }]);
+		expect(joinProblem(SETUP)).not.toBe('');
+		seats(1, [{ c: 0, r: true }]);
+		expect(joinProblem(SETUP)).toBe('');
+		expect(watchers()).toEqual(['ann', 'cy']);
+		seats(2, [{ c: 0, r: false }]);
+		expect(joinProblem(SETUP)).not.toBe('');
+		// Alone in the arena is not a match.
+		seats(2, []);
+		expect(joinProblem({ ...SETUP, cpus: 0 })).not.toBe('');
+	});
+
+	it('takes the machines on the join screen into the match, and leaves the others waiting', async () => {
+		const { room, seats } = threeMachines();
+		seats(1, [{ c: 0, r: true }]);
+		room.members[2]!.data = { at: 'room' };
+		await announceStart();
+		expect(roomMatch(room)).toMatchObject({ machines: ['A', 'B'], seats: [{ m: 'B', c: 0, name: 'bob-P1' }] });
+		const match = takeStart()!;
+		expect(match.config.players.map((p) => p.controllerIndex)).toEqual([-1, -1, -1, -1]);
+		expect(match.session.seatsForPeer('A')).toEqual([]);
+		expect(match.session.seatsForPeer('B')).toEqual([0]);
+		expect(room.members[0]!.data).toEqual({ at: 'match' });
+		match.session.dispose();
+
+		await endMatch();
+		expect(roomMatch(room)).toBeNull();
+	});
+
+	it('gives up a seat that came after the last corner was taken', () => {
+		const { seats } = threeMachines();
+		seats(1, [
+			{ c: 0, r: false },
+			{ c: 1, r: false },
+			{ c: 2, r: false },
+		]);
+		seats(2, [{ c: 0, r: false }]);
+		expect(seatsTooLate()).toEqual([]);
+		seats(0, [{ c: 100, r: false }]);
+		expect(seatsTooLate()).toEqual([100]);
 	});
 
 	it('reads a malformed seat list as no seats, and one controller as one seat', async () => {
@@ -194,13 +251,14 @@ describe('starting a match from a room', () => {
 		expect(takeStart()).toBeNull();
 
 		await openJoin();
+		setWhereabouts('join');
 		await seat(lobby, [
 			{ c: 0, r: true },
 			{ c: 100, r: true },
 		]);
 		syncOrder();
 		await announceStart();
-		expect(lobby.room!.joinable).toBe(false);
+		expect(lobby.room!.joinable).toBe(true);
 		expect(readPhase(lobby.room!)).toBe('room');
 		const match = takeStart();
 		expect(match).not.toBeNull();
@@ -224,15 +282,16 @@ describe('starting a match from a room', () => {
 		expect(takeStart()).toBeNull();
 	});
 
-	it('does not start again when the room reopens, and does for the next announcement', async () => {
+	it('does not start again when the match ends, and does for the next announcement', async () => {
 		const lobby = await hostARoom(SETUP);
 		await seat(lobby, [{ c: 0, r: true }]);
 		await announceStart();
 		takeStart()!.session.dispose();
 
-		await reopenRoom();
+		await endMatch();
 		expect(takeStart()).toBeNull();
 
+		await seat(lobby, [{ c: 0, r: true }]);
 		await announceStart();
 		const again = takeStart();
 		expect(again).not.toBeNull();

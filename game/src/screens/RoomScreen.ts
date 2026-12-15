@@ -1,7 +1,7 @@
 // Online, step two: the room. The host chooses the arena and the rules; Start takes every machine
 // to the join screen, where each seats as many players as it has people at its controllers
-// (`JoinScreen`). The settings live in the room's data, so every machine reads the same ones —
-// and the host's machine is the room, so it closes when the host leaves.
+// (`JoinScreen`). The settings live in the room's data, so every machine reads the same ones. Here
+// is also where a machine waits that came, or quit, while the others play.
 import { AlertPanel, register, html } from 'domgameui';
 import { NO, type Input } from 'controlwrap';
 import { sfx } from '../audio/sfx';
@@ -11,23 +11,27 @@ import { nav } from '../app';
 import type { LevelDef } from '../game/levels';
 import { RECIPES, getRecipe } from '../game/maps';
 import { MAX_TANKS, SCORE_HPS, SCORE_TARGETS } from '../game/matchSetup';
-import { seatCss } from '../game/palette';
 import {
-	DELAYS,
-	cpusThatFit,
+	AUTO_ROLLBACK,
+	FRAME_CHOICES,
 	encodeSetup,
+	endMatch,
 	hostLevel,
+	isHostHere,
 	lobby,
 	openJoin,
 	readPhase,
 	readSetup,
-	reopenRoom,
+	roomMatch,
 	setHostLevel,
-	startProblem,
+	setWhereabouts,
+	whereabouts,
 	type RoomSetup,
 } from '../net/online';
+import { askToLeaveRoom, openRoomPanel } from '../net/roomPanel';
 import { myLevels } from '../store/levels';
 import { CPU_NAMES } from './labels';
+import { roomPanelLabel } from './roomPanelLabel';
 import { MODES, MODE_HELP, SCORE_HP_HELP, SCORE_TARGET_HELP, modeLabel, percentLabel } from './versusRules';
 import { inviteFriend } from './manualConnect';
 import { AnimScreen } from './transitions';
@@ -52,6 +56,13 @@ function onOff(on: boolean): string {
 
 function delayLabel(frames: number): string {
 	return frames === 0 ? t('Auto') : t('{{n}} frames', { n: frames });
+}
+
+const ROLLBACKS = [AUTO_ROLLBACK, 0, ...FRAME_CHOICES];
+
+function rollbackLabel(frames: number): string {
+	if (frames === AUTO_ROLLBACK) return t('Auto');
+	return frames === 0 ? t('Off') : t('{{n}} frames', { n: frames });
 }
 
 function livesLabel(n: number): string {
@@ -79,20 +90,26 @@ export class RoomScreen extends AnimScreen {
 		this.offs.push(
 			l.on('memberJoin', changed),
 			l.on('memberLeave', changed),
+			l.on('memberDataChanged', changed),
 			l.on('roomDataChanged', changed),
+			l.on('hostChanged', () => {
+				this.takeOver();
+				changed();
+			}),
 			l.on('roomClosed', ({ reason }) => this.closed(reason === 'kicked'))
 		);
-		// Back from a match: the room takes players again. A guest arriving while the room says
+		setWhereabouts('room');
+		// The host back in the room is the match being over. A guest arriving while the room says
 		// who plays goes straight there.
-		if (!this.isHost()) this.checkJoin();
-		else void reopenRoom();
+		if (isHostHere()) void endMatch().catch(() => {});
+		else this.checkJoin();
 	}
 
 	async enterAni(): Promise<void> {
 		await super.enterAni();
 		const l = lobby();
 		// Listed nowhere: an invite is the only way anyone can come.
-		if (this.isConnected && this.isHost() && l?.room && !l.caps.listRooms && l.room.members.length < 2)
+		if (this.isConnected && isHostHere() && l?.room && !l.caps.listRooms && l.room.members.length < 2)
 			inviteFriend();
 	}
 
@@ -103,15 +120,10 @@ export class RoomScreen extends AnimScreen {
 
 	captureInput(ip: Input): boolean {
 		if (NO(ip)) {
-			this.leave();
+			askToLeaveRoom();
 			return true;
 		}
 		return super.captureInput(ip);
-	}
-
-	private isHost(): boolean {
-		const l = lobby();
-		return !!l?.room && l.room.hostId === l.self?.id;
 	}
 
 	private setup(): RoomSetup | null {
@@ -136,27 +148,12 @@ export class RoomScreen extends AnimScreen {
 			.then(() => nav.toOnline());
 	}
 
-	private leave = (): void => {
-		if (this.left) return;
-		const go = (): void => {
-			this.left = true;
-			sfx('back');
-			void lobby()
-				?.leaveRoom()
-				.catch(() => {})
-				.then(() => nav.toOnline());
-		};
-		if (!this.isHost() || (lobby()?.room?.members.length ?? 1) < 2) {
-			go();
-			return;
-		}
-		AlertPanel.confirm(html`${t('Close the room? Everyone in it is sent back to the list.')}`).then(
-			(ok) => {
-				if (ok) go();
-			},
-			() => {}
-		);
-	};
+	/** The room is this machine's now. A level the last host drew is not on it. */
+	private takeOver(): void {
+		const setup = this.setup();
+		if (!isHostHere() || !setup?.levelName || hostLevel()) return;
+		this.write({ levelName: '' });
+	}
 
 	private valueOf(name: string): string {
 		return (this.querySelector(`app-select[name=${name}]`) as unknown as { value: string }).value;
@@ -165,7 +162,7 @@ export class RoomScreen extends AnimScreen {
 	/** Host: write one changed setting. The room's data is what everyone, the host included, then reads. */
 	private write(patch: Partial<RoomSetup>): void {
 		const setup = this.setup();
-		if (!setup || !this.isHost()) return;
+		if (!setup || !isHostHere()) return;
 		void lobby()
 			?.setRoomData(encodeSetup({ ...setup, ...patch }))
 			.catch(() => {});
@@ -196,66 +193,48 @@ export class RoomScreen extends AnimScreen {
 
 	private onCpus = (): void => this.write({ cpus: Number(this.valueOf('cpus')) || 0 });
 
-	private onRollback = (): void => this.write({ rollback: this.valueOf('rollback') === t('On') });
+	private onRollback = (): void =>
+		this.write({ rollback: ROLLBACKS.find((n) => rollbackLabel(n) === this.valueOf('rollback')) ?? AUTO_ROLLBACK });
 
 	private onUdp = (): void => this.write({ udp: this.valueOf('udp') === t('On') });
 
 	private onDelay = (): void =>
-		this.write({ delay: [0, ...DELAYS].find((n) => delayLabel(n) === this.valueOf('delay')) ?? 0 });
+		this.write({ delay: [0, ...FRAME_CHOICES].find((n) => delayLabel(n) === this.valueOf('delay')) ?? 0 });
 
 	private onCpuLevel = (): void =>
 		this.write({ cpuLevel: CPU_NAMES.findIndex((name) => t(name) === this.valueOf('cpu-level')) + 1 || 2 });
 
 	private start = (): void => {
-		const room = lobby()?.room;
-		const setup = this.setup();
-		// A mouse presses a locked button too.
-		if (!room || !setup || !this.isHost() || startProblem(setup, room.members.length)) return;
-		void openJoin();
+		if (isHostHere()) void openJoin().catch(() => {});
 	};
 
-	private renderSeats(setup: RoomSetup) {
-		const l = lobby()!;
-		const members = l.room!.members.slice(0, MAX_TANKS);
-		// Each machine brings one player at least; how many more it brings is said on the join screen.
-		const cpus = cpusThatFit(setup, members.length);
-		const slot = (k: number, body: unknown, dim = false) =>
-			html`<div
-				class="flex h-[9rem] w-[13rem] flex-col items-center justify-center gap-1 rounded-xl border-4 bg-black/50 text-center ${dim ? 'opacity-45' : ''}"
-				style="border-color:${seatCss(k)}"
-			>
-				${body}
-			</div>`;
-		return html`<div class="grid grid-cols-2 gap-4">
-			${[0, 1, 2, 3].map((k) => {
-				const m = members[k];
-				if (m)
-					return slot(
-						k,
-						html`<div class="max-w-[11rem] truncate text-[1.5rem] font-black" style="color:${seatCss(k)}">
-								${m.isHost ? html`${icon('i-crown')} ` : ''}${m.name}
-							</div>
-							${m.id === l.self?.id ? html`<div class="text-[0.9rem] text-white/60">${t('You')}</div>` : ''}`
-					);
-				if (k < members.length + cpus)
-					return slot(
-						k,
-						html`<div class="text-[2.4rem] leading-none">${icon('ui-enemy')}</div>
-							<div class="text-[1.1rem] font-bold">${t(CPU_NAMES[setup.cpuLevel - 1] ?? '')}</div>`,
-						true
-					);
-				return slot(k, html`<div class="text-[1.2rem] font-bold text-white/60">${t('Empty')}</div>`, true);
+	/** Everyone in the room, and who of them is in the match the others are waiting for. */
+	private renderMembers() {
+		const { self, room } = lobby()!;
+		const match = roomMatch(room);
+		return html`<div class="w-[24rem] rounded-xl border border-white/10 bg-black/40 px-5 py-4">
+			<div class="flex justify-between text-[1.1rem] font-bold text-white/60">
+				<span>${t('In the room')}</span><span>${room!.members.length}/${room!.maxMembers}</span>
+			</div>
+			${room!.members.map((m) => {
+				const playing = match?.machines.includes(m.id) && whereabouts(m) === 'match';
+				return html`<div class="mt-2 flex items-center gap-2 text-[1.3rem] font-bold">
+					<span class="w-[1.6rem]">${m.isHost ? icon('i-crown') : ''}</span>
+					<span class="min-w-0 truncate">${m.name}</span>
+					${m.id === self?.id ? html`<span class="text-[0.9rem] text-white/60">${t('You')}</span>` : ''}
+					${playing ? html`<span class="ml-auto text-[0.95rem] text-amber-300">${t('In the match')}</span>` : ''}
+				</div>`;
 			})}
 		</div>`;
 	}
 
-	private renderHostControls(setup: RoomSetup, problem: string) {
+	private renderHostControls(setup: RoomSetup) {
 		const levels = myLevels();
 		const level = hostLevel();
 		const maps = [...RECIPES.map((m) => t(m.name)), ...levels.map(levelLabel)];
 		const chosen =
 			level && levels.includes(level) ? levelLabel(level, levels.indexOf(level)) : t(getRecipe(setup.mapId).name);
-		return html`<app-list class="block w-[34rem] text-[1.1rem]">
+		return html`<app-list class="block w-[42rem] text-[1.1rem]">
 			<div class="flex h-[min(33rem,calc(100vh-13.5rem))] flex-col">
 				<app-scroll name="rules" .loopCursor=${false}>
 					<app-select
@@ -327,9 +306,9 @@ export class RoomScreen extends AnimScreen {
 					>
 					<app-select
 						name="rollback"
-						options=${[t('On'), t('Off')].join(',')}
-						value=${onOff(setup.rollback)}
-						help=${t2('On: a tank moves at once and is corrected if the other machine pressed something else. Off: every machine waits for every press.')}
+						options=${ROLLBACKS.map(rollbackLabel).join(',')}
+						value=${rollbackLabel(setup.rollback)}
+						help=${t2('A tank moves at once and is corrected if the other machine pressed something else, up to this many frames back. Off: every machine waits for every press.')}
 						@callback=${this.onRollback}
 						>${t('Rollback')}</app-select
 					>
@@ -343,7 +322,7 @@ export class RoomScreen extends AnimScreen {
 					>
 					<app-select
 						name="delay"
-						options=${[0, ...DELAYS].map(delayLabel).join(',')}
+						options=${[0, ...FRAME_CHOICES].map(delayLabel).join(',')}
 						value=${delayLabel(setup.delay)}
 						help=${t2('Frames between a press and the tank moving. Auto measures the connection and keeps adjusting.')}
 						@callback=${this.onDelay}
@@ -354,22 +333,29 @@ export class RoomScreen extends AnimScreen {
 			<app-hori class="block" stretch>
 				<app-btn
 					name="start"
-					?lock=${!!problem}
-					lockhelp=${problem}
 					help=${t2('Everyone says who plays on their machine, then the match begins.')}
 					@callback=${this.start}
 					>${t('Start')}</app-btn
 				>
 				<app-btn
 					name="invite"
-					?lock=${lobby()!.room!.members.length >= MAX_TANKS}
+					?lock=${lobby()!.room!.members.length >= lobby()!.room!.maxMembers}
 					lockhelp=${t2('The room is full.')}
 					help=${t2('A link, QR code or text to send to a friend. It works even when the room list server is down.')}
 					@callback=${inviteFriend}
 					>${t('Invite a friend')}</app-btn
 				>
-				<app-btn name="leave" help=${t2('Your machine is the room: leaving closes it.')} @callback=${this.leave}
-					>${t('Close the room')}</app-btn
+				<app-btn
+					name="players"
+					help=${t2('Who is here and how far away, voice chat, and removing somebody.')}
+					@callback=${openRoomPanel}
+					>${roomPanelLabel()}</app-btn
+				>
+				<app-btn
+					name="leave"
+					help=${t2('Hand the room to somebody else, or close it.')}
+					@callback=${askToLeaveRoom}
+					>${t('Leave')}</app-btn
 				>
 			</app-hori>
 		</app-list>`;
@@ -396,15 +382,27 @@ export class RoomScreen extends AnimScreen {
 								<span>${t('Lives')}</span><b>${livesLabel(setup.lives)}</b>
 							</div>`
 				}
-				<div class="flex justify-between"><span>${t('Rollback')}</span><b>${onOff(setup.rollback)}</b></div>
+				<div class="flex justify-between"><span>${t('Rollback')}</span><b>${rollbackLabel(setup.rollback)}</b></div>
 				<div class="flex justify-between"><span>${t('UDP')}</span><b>${onOff(setup.udp)}</b></div>
 				<div class="flex justify-between">
 					<span>${t('Input delay')}</span><b>${delayLabel(setup.delay)}</b>
 				</div>
 			</div>
-			<p class="animate-pulse text-[1.3rem] font-bold text-white/70">${t('Waiting for the host to start…')}</p>
+			<p class="animate-pulse text-center text-[1.3rem] font-bold text-white/70">
+				${
+					roomMatch(lobby()?.room)
+						? t('A match is being played. You are in the next one.')
+						: t('Waiting for the host to start…')
+				}
+			</p>
 			<app-list class="block w-[20rem] text-[1.3rem]">
-				<app-btn name="leave" @callback=${this.leave}>${t('Leave the room')}</app-btn>
+				<app-btn
+					name="players"
+					help=${t2('Who is here and how far away, and voice chat.')}
+					@callback=${openRoomPanel}
+					>${roomPanelLabel()}</app-btn
+				>
+				<app-btn name="leave" @callback=${askToLeaveRoom}>${t('Leave the room')}</app-btn>
 			</app-list>
 		</div>`;
 	}
@@ -413,13 +411,11 @@ export class RoomScreen extends AnimScreen {
 		const room = lobby()?.room;
 		const setup = this.setup();
 		if (!room || !setup) return html``;
-		const host = this.isHost();
-		const problem = startProblem(setup, room.members.length);
 		return html`<div class="absolute inset-0 flex flex-col items-center justify-center gap-4 pb-24">
 			<h2 class="text-[2.2rem] font-black">${room.name}</h2>
 			<div class="flex items-center gap-10">
-				${host ? this.renderHostControls(setup, problem) : this.renderGuestView(setup)}
-				${this.renderSeats(setup)}
+				${isHostHere() ? this.renderHostControls(setup) : this.renderGuestView(setup)}
+				${this.renderMembers()}
 			</div>
 		</div>`;
 	}

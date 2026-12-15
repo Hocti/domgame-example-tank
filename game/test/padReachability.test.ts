@@ -11,6 +11,7 @@ import { TanksGame } from '../src/game/TanksGame';
 import { blankLevel } from '../src/game/levels';
 import { MAX_TANKS, campaignConfig, levelConfig, versusConfig } from '../src/game/matchSetup';
 import { NET_DEFAULTS, disconnect, encodeSetup, useLobby, type RoomSetup } from '../src/net/online';
+import { askToLeaveRoom, initGameRoomPanel, openRoomPanel, roomPanelFrame } from '../src/net/roomPanel';
 import { deleteLevel, myLevels, newLevel } from '../src/store/levels';
 import { settings } from '../src/store/settings';
 import '../src/components';
@@ -50,6 +51,23 @@ async function lobbyAlone(listed: Awaited<ReturnType<Rendezvous['list']>> | null
 	await lobby.init();
 	useLobby(lobby);
 	return lobby;
+}
+
+/** A room of three machines, seen from 'A'. */
+function roomOfThree(hostId: string): void {
+	const members = ['A', 'B', 'C'].map((id) => ({ id, name: id, isHost: id === hostId, data: { at: 'room' } }));
+	const idle = async (): Promise<void> => {};
+	useLobby({
+		self: { id: 'A', name: 'A' },
+		room: { id: 'r', name: 'den', hostId, maxMembers: 8, joinable: true, data: encodeSetup(SETUP), members },
+		caps: { kick: true, transferHost: true, listRooms: true, maxUnreliableBytes: 1200 },
+		on: () => () => {},
+		send() {},
+		links: () => [],
+		setRoomData: idle,
+		setSelfData: idle,
+		dispose() {},
+	} as unknown as P2pLobby);
 }
 
 async function show(kind: 'main' | 'panel', tag: string, props: Record<string, unknown> = {}): Promise<HTMLElement> {
@@ -98,11 +116,32 @@ describe('every control is reachable on a pad', () => {
 			maxMembers: MAX_TANKS,
 			data: encodeSetup(SETUP),
 		});
-		await expectNoIslands(await show('main', 'app-room'), 12);
+		await expectNoIslands(await show('main', 'app-room'), 13);
 		// A score match has two settings of its own where the other mode has its lives.
 		await lobby.setRoomData(encodeSetup({ ...SETUP, mode: 'score' }));
-		await expectNoIslands(await show('main', 'app-room'), 13);
+		await expectNoIslands(await show('main', 'app-room'), 14);
 	});
+	it('online: the room as a guest, its panel as host and guest, and the way out', async () => {
+		initGameRoomPanel();
+		const panel = async (open: () => void, tag: string): Promise<HTMLElement> => {
+			await UIMaster.instance.closeAllPanel();
+			roomPanelFrame({});
+			open();
+			await settle();
+			return document.querySelector<HTMLElement>(tag)!;
+		};
+		roomOfThree('B');
+		await expectNoIslands(await show('main', 'app-room'), 2);
+		// Two others to mute, a microphone, back and leave.
+		await expectNoIslands(await panel(openRoomPanel, 'rp-panel'), 5);
+		await expectNoIslands(await panel(askToLeaveRoom, 'rp-leave'), 2);
+
+		roomOfThree('A');
+		// Besides: mute for all, crown and removal per machine, the voice switch, two sliders, two automatics.
+		await expectNoIslands(await panel(openRoomPanel, 'rp-panel'), 16);
+		await expectNoIslands(await panel(askToLeaveRoom, 'rp-leave'), 4);
+	});
+
 
 	it('online: the invite panel a screen opens by itself is the one being controlled', async () => {
 		const lobby = await lobbyAlone(null);
@@ -216,7 +255,7 @@ describe('every control is reachable on a pad', () => {
 		await expectNoIslands(await show('panel', 'app-pause', { game: {} }), 5);
 		await UIMaster.instance.closeAllPanel();
 		const online = { session: {}, pauseInfo: { by: 'bob', mayResume: false } };
-		await expectNoIslands(await show('panel', 'app-pause', { game: online }), 4);
+		await expectNoIslands(await show('panel', 'app-pause', { game: online }), 5);
 	});
 
 	it('result, after a campaign win and after a versus match', async () => {

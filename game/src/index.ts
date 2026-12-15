@@ -9,6 +9,7 @@ import { boot } from './app';
 import { listenForCheats } from './cheats';
 import { listenForTuningReload, loadTuning } from './tuning';
 import { loadStages } from './stages';
+import { initGameRoomPanel, roomPanelFrame } from './net/roomPanel';
 import './components';
 import './screens';
 
@@ -26,7 +27,10 @@ export async function mountGame(container: HTMLDivElement): Promise<void> {
 	// Root AGENTS.md #17: never a bare requestAnimationFrame — see `clock.ts`.
 	startFrameLoop(() => {
 		// While a menu or panel has focus only UI input is processed; the running match asks for all of it.
-		uim.frameUpdate(cw.update(!uim.wantGameInput()));
+		const inputs = cw.update(!uim.wantGameInput());
+		roomPanelFrame(inputs);
+		uim.frameUpdate(inputs);
 	});
 	boot(uim);
+	initGameRoomPanel();
 }

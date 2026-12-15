@@ -69,6 +69,11 @@ export function seatName(controllerIndex: number): string {
 	return t('G{{n}}', { n: pads.indexOf(controllerIndex) + 1 });
 }
 
+/** Played with the fingers: there are no buttons to name. */
+export function tapped(controllerIndex: number): boolean {
+	return controllerIndex === SOLO_CONTROLLER || ControllerId.isVirtual(controllerIndex);
+}
+
 /**
  * The short tag drawn over a tank on the field: which player it is; against a stage's enemies,
  * BOSS over a boss and TARGET over every enemy the stage is won by destroying, nothing over the
@@ -95,7 +100,7 @@ export function outcomeOf(config: MatchConfig, state: TanksState): Outcome {
 	if (state.winner < 0 && config.solo)
 		return { text: t('Time up!'), color: '#ff6b6b', icon: 'ui-clock', good: false };
 	if (state.winner < 0) return { text: t('Draw'), color: '#ced4da', icon: 'ui-draw', good: false };
-	if (humans.length === 1) {
+	if (humans.length === 1 && humans[0]!.controllerIndex !== -1) {
 		const won = humans[0]!.team === state.winner;
 		if (won)
 			return {

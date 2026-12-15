@@ -492,6 +492,7 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
 | TURN and server settings, manual connection, what each failure says | `screens/manualConnect.ts` (panels: `connectpanel`) |
 | The room: who is in it, the host's settings, Start, Invite a friend | `screens/RoomScreen.ts` |
 | The match | `screens/GameScreen.ts`, handed a `session` |
+| The player panel, leaving, "joined / left" notes | `src/net/roomPanel.ts` (panels: `roompanel`) |
 | Default server, and which rooms are this game's | `SIGNAL_SERVER`, `ONLINE_GAME_ID` in `src/identity.ts` |
 
 - **The online screen is two columns** (owner, 2026-12-15): what the player can do on the left (open a
@@ -503,9 +504,18 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
   `JoinScreen` (room data `phase: join`), the same screen as couch versus: each controller presses
   fire to sit down, again to say ready. Seats are member data (`seats`: `[{c, r}]`, `c` the
   controller on its own machine); P1 is whoever the host saw sit down first (room data `order`).
-  A machine may seat up to the corners left, less one kept for each machine with nobody seated
-  yet. The host runs the countdown (`go`) once every machine has seated somebody and all are
-  ready. A phone offers one seat, `SOLO_CONTROLLER`. CPUs fill the corners left over.
+  A machine may seat up to the corners left. A phone offers one seat, `SOLO_CONTROLLER`. CPUs fill the corners left over.
+- **The host starts by hand** (owner, 2026-12-15): at least one player has joined and everyone who
+  joined is ready. A machine where nobody joined **watches**: it runs the match in step, has no tank,
+  and its menu pauses nobody.
+- **A room outlives its matches** (owner, 2026-12-15). Pause › Back to the waiting room takes a guest
+  back alone; from the host it ends the match for everyone. Nobody leaves the room either way. A room
+  can be joined during a match: the newcomer waits in the room for the next one.
+- **The player panel** (Tab, CapsLock or a pad's Select, on every online screen): who is here and on
+  which machine, ping, voice. The host removes players, mutes them for all, turns voice off, and sets
+  delay and rollback (automatic unless set). Everyone mutes for themselves.
+- **A host that leaves chooses who takes over, or closes the room.** Between matches only: the panel
+  says to end the match first.
 - **The room's settings are room data** (`setup`: the same `VersusRules` — mode, points to win, HP —
   as the couch setup, `screens/versusRules.ts`), written only by the host and read by everyone,
   the host included. A drawn level is the host's alone until the match starts: it travels inside
@@ -526,14 +536,13 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
   from confirmed frames (`present`); the picture is the newest frame.
 - **A pause is everybody's.** Any machine asks; all stop on one frame; the player who asked, or
   the host, resumes.
-- **The host leaving ends the room and the match.** A guest leaving leaves their tanks standing.
-- Bump `ONLINE_GAME_ID` (v7 now) when the wire changes (`TankInput`, `MatchConfig`, the simulation's
+- **A host whose page closes ends the room and the match.** A guest leaving leaves their tanks standing.
+- Bump `ONLINE_GAME_ID` (v8 now) when the wire changes (`TankInput`, `MatchConfig`, the simulation's
   rules): two builds that would desync then stop seeing each other's rooms. The balance files
   need no bump: rooms are listed under `ONLINE_GAME_ID.<tuningFingerprint()>`, and F5 does
   nothing while this machine is online.
 
-Not there yet: names on the HUD (seats read "Player n"), a password on a room, spectating, joining
-a match in progress.
+Not there yet: a password on a room.
 
 ## Verifying a change
 

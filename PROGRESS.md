@@ -5,6 +5,23 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## 2026-12-15 (24) — v0.17.0: the room outlives its matches, player panel, spectators
+
+Rules: [AGENTS.md](AGENTS.md) › Online.
+
+- **Pause › Back to the waiting room** keeps everybody in the room. A guest goes alone; the host ends the match.
+- **The host starts by hand** once at least one player joined and all who joined are ready. A machine
+  nobody joined on watches.
+- **Player panel** (Tab, CapsLock, pad Select): players per machine, ping, voice; for the host also
+  removing, muting for all, voice on/off, delay and rollback.
+- **The host leaving** picks a successor or closes the room. Joins and departures show as small notes.
+- **A room can be joined during a match**; the newcomer waits for the next one.
+- Rooms are `hocti.tanks.v8`: v0.16.0 and v0.17.0 do not see each other's rooms.
+- **Deployed** v0.17.0 to R2 `tank-web`. Checked live in headless Chrome: a join from the list, a third
+  player by invite link, the player panel, closing the room; no page errors.
+- **Checked on a local build**, four browsers: every point above, three matches in step, voice heard.
+- **Not checked:** a real phone, two real networks, a public TURN server, Firefox and Safari, a real pad.
+
 ## 2026-12-15 (23) — v0.16.0: TURN settings, manual connection, two-column online screen
 
 - **Online screen**: actions on the left, rooms in their own scroll box on the right (no 8-room cap).

@@ -15,7 +15,7 @@ import { settings } from '../store/settings';
 /** Untranslated, by `NetError` code. */
 const FAILURES: Record<string, string> = {
 	room_full: t2('That room is full.'),
-	room_locked: t2('That room is in a match. Try again when it is over.'),
+	room_locked: t2('That room is changing hands. Try again in a moment.'),
 	room_gone: t2('That room has closed.'),
 	no_answer: t2('That room’s host did not answer. They may have just left.'),
 	banned: t2('You were removed from that room.'),

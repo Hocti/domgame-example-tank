@@ -16,7 +16,7 @@ import { MatchRunner } from '@domgame-netkit/netplay';
 import { ControlWrap, ControllerId, PAUSE, UIInputMode, type InputGroup } from 'controlwrap';
 import { sfx, type SfxName } from '../audio/sfx';
 import { hiddenNow } from '../clock';
-import { t } from '../i18n';
+import { t, t2 } from '../i18n';
 import { icon } from '../icons';
 import { nav } from '../app';
 import { FPS, TUNE } from '../game/constants';
@@ -51,9 +51,11 @@ import {
 } from '../game/types';
 import { TouchControls, touchControlsOn } from '../components/TouchControls';
 import { MousePointer } from '../mouseAim';
-import { lobby, memberName } from '../net/online';
+import { endMatch, isHostHere, lobby, memberName, readPhase, roomMatch, sessionClosed } from '../net/online';
+import { openRoomPanel, roomNotice } from '../net/roomPanel';
 import { settings } from '../store/settings';
 import { outcomeOf, seatLabel, seatTag } from './labels';
+import { roomPanelLabel } from './roomPanelLabel';
 import { pauseKeyDown } from './pauseKey';
 import { AnimScreen } from './transitions';
 import '../components';
@@ -159,10 +161,15 @@ export class GameScreen extends AnimScreen {
 	private pinch = new Map<number, { x: number; y: number }>();
 	private pinchFrom = 0;
 	private paused = false;
-	/** False from a resume until the pause key is let go — see `pauseKeyDown`. */
+	/** False from a resume, and while a panel is open, until the pause key is let go — see `pauseKeyDown`. */
 	private pauseArmed = true;
 	private finished = false;
 	private hudKey = '';
+
+	/** Nobody on this machine plays in this match: it is here to see it. */
+	get watching(): boolean {
+		return !!this.session && this.humans.length === 0;
+	}
 
 	connectedCallback(): void {
 		this.runner.session = this.session;
@@ -242,6 +249,7 @@ export class GameScreen extends AnimScreen {
 		for (const off of this.offs.splice(0)) off();
 		clearTimeout(this.noteTimer);
 		this.runner.dispose();
+		if (this.session) sessionClosed(this.session);
 		this.resizeObserver?.disconnect();
 		this.mouse?.dispose();
 		this.renderer?.destroy();
@@ -260,11 +268,13 @@ export class GameScreen extends AnimScreen {
 
 	captureAllInput(ips: InputGroup): boolean {
 		if (this.paused || this.finished || this.leaving) return false;
-		if (!this.pauseArmed) this.pauseArmed = !pauseKeyDown(ips);
+		// The press that closes a panel over the match is not a press in the match.
+		if (UIMaster.instance.hasPanel) this.pauseArmed = false;
+		else if (!this.pauseArmed) this.pauseArmed = !pauseKeyDown(ips);
 		const by = this.pauseArmed && this.game ? this.pauseRequestedBy(ips) : undefined;
 		if (by !== undefined) {
 			this.openPause(by);
-			return true;
+			if (!this.watching) return true;
 		}
 
 		const step = this.runner.advance(() => {
@@ -419,8 +429,8 @@ export class GameScreen extends AnimScreen {
 		this.runner.wire(session);
 		session.onPeerLost((id, wasHost, why) => {
 			if (this.leaving) return;
-			if (wasHost) this.hostGone();
-			else this.dropPeer(id, why === 'left');
+			if (wasHost) this.matchOver(t('The host ended the match.'));
+			else this.dropPeer(id, why === 'left' ? t2('{{who}} left the match.') : t2('{{who}} lost connection.'));
 		});
 		// Said out loud, with the frame: a silent desync is two players arguing about what happened.
 		session.onDesync((frame) => this.say(t('Out of sync at frame {{n}}.', { n: frame })));
@@ -428,23 +438,36 @@ export class GameScreen extends AnimScreen {
 			if (!info) {
 				this.setPaused(false);
 				this.closePause();
-			} else if (!this.paused) this.showPause();
-			else this.pausePanel?.requestUpdate();
+			} else if (!this.paused) {
+				this.closePause();
+				this.setPaused(true);
+				this.showPause();
+			} else this.pausePanel?.requestUpdate();
 		});
 		const room = lobby();
 		if (!room) return;
 		this.offs.push(
-			room.on('memberLeave', ({ id }) => this.dropPeer(id, true)),
-			room.on('roomClosed', () => this.hostGone())
+			room.on('memberLeave', ({ id }) => this.dropPeer(id)),
+			room.on('roomClosed', ({ reason }) => this.roomGone(reason === 'kicked')),
+			room.on('roomDataChanged', () => this.roomChanged())
 		);
 	}
 
-	private dropPeer(id: string, left: boolean): void {
+	/** The host is back in the room, or takes everybody to the next match. */
+	private roomChanged(): void {
+		const room = lobby()?.room;
+		if (!room || this.leaving) return;
+		if (this.finished) {
+			if (readPhase(room) === 'join') this.toRoom();
+		} else if (!roomMatch(room)) this.matchOver(t('The host ended the match.'));
+	}
+
+	/** `note` says why, about a machine still in the room; one that left the room has been announced already. */
+	private dropPeer(id: string, note = ''): void {
 		const seat = this.session?.seatsForPeer(id)[0];
 		this.runner.dropPeer(id);
-		if (seat === undefined || this.finished) return;
-		const who = memberName(id) || seatLabel(this.config, seat);
-		this.say(left ? t('{{who}} left the match.', { who }) : t('{{who}} lost connection.', { who }));
+		if (!note || seat === undefined || this.finished) return;
+		this.say(t(note, { who: memberName(id) || seatLabel(this.config, seat) }));
 	}
 
 	/** A line over the arena for a few seconds. */
@@ -458,24 +481,37 @@ export class GameScreen extends AnimScreen {
 		}, NOTE_MS);
 	}
 
-	private hostGone(): void {
-		if (this.leaving || this.finished) return;
+	private roomGone(kicked: boolean): void {
+		if (this.leaving) return;
 		this.leaving = true;
 		this.closePause();
 		ControlWrap.getInstance().uiInputMode = UIInputMode.single;
-		void AlertPanel.alert(html`${t('The host left — the match has ended.')}`)
+		void AlertPanel.alert(html`${kicked ? t('You were removed from the room.') : t('The host closed the room.')}`)
 			.catch(() => {})
 			.then(() => nav.toOnline());
 	}
 
-	/** Out of a networked match by this player's own choice. The room closes with it when this machine hosts. */
-	leaveOnline(): void {
+	private toRoom(): void {
 		this.leaving = true;
+		nav.toRoom();
+	}
+
+	/** The match ended under this player, and the room goes on. */
+	private matchOver(why: string): void {
+		if (this.leaving || this.finished) return;
+		roomNotice(why);
+		this.toRoom();
+	}
+
+	/**
+	 * Out of a networked match by this player's own choice, and back to the room. The others play on
+	 * without a guest; the host takes everybody along.
+	 */
+	leaveOnline(): void {
+		if (this.leaving) return;
 		this.session?.declareLeaving();
-		void lobby()
-			?.leaveRoom()
-			.catch(() => {})
-			.then(() => nav.toOnline());
+		if (isHostHere()) void endMatch().catch(() => {});
+		this.toRoom();
 	}
 
 	/** Who stopped the match and whether it may go on, or null when this machine plays alone. */
@@ -503,6 +539,13 @@ export class GameScreen extends AnimScreen {
 	private openPause(by: number): void {
 		this.pausedBy = by;
 		if (!this.session) {
+			this.setPaused(true);
+			this.showPause();
+			return;
+		}
+		if (this.watching) {
+			// The match is the players' to stop: this machine gets the menu, over a match that goes on.
+			ControlWrap.getInstance().uiInputMode = UIInputMode.single;
 			this.showPause();
 			return;
 		}
@@ -511,7 +554,6 @@ export class GameScreen extends AnimScreen {
 	}
 
 	private showPause(): void {
-		this.setPaused(true);
 		const panel = document.createElement('app-pause') as NonNullable<GameScreen['pausePanel']>;
 		Object.assign(panel, { game: this });
 		this.pausePanel = panel;
@@ -535,6 +577,12 @@ export class GameScreen extends AnimScreen {
 
 	/** The pause menu's Resume: the thing itself offline, a request the session may refuse online. */
 	resumeMatch(): void {
+		if (this.watching && !this.paused) {
+			this.closePause();
+			this.applyControls();
+			ControlWrap.getInstance().uiInputMode = UIInputMode.multi;
+			return;
+		}
 		if (this.session) {
 			this.session.requestResume();
 			return;
@@ -923,6 +971,18 @@ export class GameScreen extends AnimScreen {
 				>
 					${icon('ui-pause')}
 				</button>
+				${
+					this.session
+						? html`<button
+								type="button"
+								class="pointer-events-auto cursor-pointer rounded-lg border border-white/30 bg-black/60 px-3 py-0.5 text-[0.95rem] font-bold hover:bg-white/15"
+								@click=${openRoomPanel}
+							>
+								${roomPanelLabel()}
+							</button>`
+						: ''
+				}
+				${this.watching ? html`<span class="rounded bg-black/60 px-2 text-[1rem] font-bold text-amber-300">${t('Watching')}</span>` : ''}
 				<div class="flex max-w-[20rem] items-baseline gap-2 rounded bg-black/50 px-2 whitespace-nowrap">
 					<span
 						class="text-[1.7rem] font-black tabular-nums ${s.shrinking || overtime ? 'animate-pulse text-red-400' : 'text-white/85'}"
