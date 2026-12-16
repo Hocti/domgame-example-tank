@@ -10,7 +10,7 @@
 // kept in the settings. None of them is a player number: a versus match seats whoever presses
 // `fire` first as P1 (`screens/JoinScreen.ts`).
 import { ControlWrap, ControllerId, GamepadMaster, type mappingGroup } from 'controlwrap';
-import { addLocalOverrides, configureDB, configureLocalOverrides } from 'gamepad_standardizer';
+import { addLocalOverrides, configureLocalOverrides } from 'gamepad_standardizer';
 import { notifyHintsChanged } from 'domgameui';
 import padOverrides from 'gamepad_standardizer/local_override.txt?raw';
 import { GAME_ID } from './identity';
@@ -110,9 +110,7 @@ export const GAMEPAD_MAPPING: mappingGroup = {
 };
 
 export function initInput(): void {
-	// The bundled controller DB and overrides: a shipped game must not need the network to
-	// start, and the electron shells load over file://, where the runtime fetch cannot succeed.
-	configureDB({ mode: 'bundled' });
+	// Inlined: the library would fetch this file beside its own module, which file:// blocks.
 	configureLocalOverrides({ includeDefault: false });
 	addLocalOverrides(padOverrides);
 

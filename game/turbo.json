@@ -3,9 +3,9 @@
   "//": "This package lives in a private game repository that the root .gitignore excludes, and turbo hashes only files the ROOT git index can see - so with no explicit inputs every task here hashes zero files and replays a stale cached result forever. Listing the inputs by glob makes turbo read the files from disk instead.",
   "extends": ["//"],
   "tasks": {
-    "transit": { "inputs": ["**", "!dist/**", "!node_modules/**", "!.turbo/**"] },
-    "build": { "inputs": ["**", "!dist/**", "!node_modules/**", "!.turbo/**"] },
-    "test": { "inputs": ["**", "!dist/**", "!node_modules/**", "!.turbo/**"] },
-    "typecheck": { "inputs": ["**", "!dist/**", "!node_modules/**", "!.turbo/**"] }
+    "transit": { "inputs": ["**", "!dist/**", "!dist-electron/**", "!size-report/**", "!node_modules/**", "!.turbo/**"] },
+    "build": { "inputs": ["**", "!dist/**", "!dist-electron/**", "!size-report/**", "!node_modules/**", "!.turbo/**"] },
+    "test": { "inputs": ["**", "!dist/**", "!dist-electron/**", "!size-report/**", "!node_modules/**", "!.turbo/**"] },
+    "typecheck": { "inputs": ["**", "!dist/**", "!dist-electron/**", "!size-report/**", "!node_modules/**", "!.turbo/**"] }
   }
 }

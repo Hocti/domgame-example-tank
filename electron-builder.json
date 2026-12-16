@@ -2,8 +2,5 @@
   "_comment": "This game's identity in a packaged Steam build. apps/shell-steam/scripts/dist.mjs turns each key into a `-c.<dotted>=<value>` override, which beats the shell's electron-builder.yml — so the public shell never has to name this game. Scalars only (arrays such as win.target stay in the shell's yml). `directories.buildResources` is resolved relative to THIS folder, so icons live beside the game.",
   "appId": "com.example.tanks",
   "productName": "Tank!",
-  "copyright": "© 2026 Example Studio",
-  "directories": {
-    "output": "release/tanks"
-  }
+  "copyright": "© 2026 Example Studio"
 }

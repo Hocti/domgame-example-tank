@@ -16,7 +16,7 @@ whitelist), so nothing here — not even a gitlink — is published when the fra
 ```
 games/tanks/                 ← .git lives here. Public: github.com/Hocti/domgame-example-tank
 ├── .env / .env.example      STEAM_APP_ID and anything else this game alone needs
-├── electron-builder.json    appId / productName / where installers land
+├── electron-builder.json    appId / productName
 ├── PROGRESS.md              where the work is up to — read this first
 ├── test_repo/               placeholder sibling package; nothing imports it yet
 └── game/                    the mounted game — "game" in package.json, exports mountGame()
@@ -568,8 +568,8 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
 longer deployed to Vercel) — the live build is how the owner plays it. First bump
 `game/package.json`'s `version`: the title screen shows it, and it is how the owner tells which
 build is live. From the framework root:
-`GAME=tanks pnpm exec turbo run build --filter=shell-web`, then
-`node apps/shell-web/scripts/r2-upload.mjs tank-web` → <https://pub-c4fc89a0a637475aa083d39dacfab991.r2.dev/index.html>
+`pnpm shell -F shell-web -Game tanks --build`, then
+`node apps/shell-web/scripts/r2-upload.mjs tanks tank-web` → <https://pub-c4fc89a0a637475aa083d39dacfab991.r2.dev/index.html>
 (→ [../../docs/agent/dev-build.md](../../docs/agent/dev-build.md)). Old files stay in the bucket;
 nothing names them once `index.html` is replaced.
 

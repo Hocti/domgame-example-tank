@@ -2,6 +2,8 @@
 # the public repo; these rules are for *this* repo, so the game's history stays source-only.
 node_modules/
 dist/
+dist-electron/
+size-report/
 .turbo/
 *.log
 .DS_Store
