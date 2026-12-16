@@ -5,6 +5,13 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## 2026-12-16 (27) — v0.19.1: a smaller web build
+
+- Bundled JS is 886 KB, was 2,401 KB: pixi comes from jsDelivr, pad databases from GitHub when needed.
+- Builds land in `game/dist`, `game/dist-electron` and `game/size-report`.
+- **Checked** in Chrome: stage 1 starts and draws. Packaged and unpackaged on Linux: the title screen loads.
+- **Not deployed**: the upload to R2 was refused by the session's permission settings. `game/dist` holds the build.
+
 ## 2026-12-15 (26) — v0.19.0: room links, private rooms, passwords
 
 Rules: [AGENTS.md](AGENTS.md) › Online.
