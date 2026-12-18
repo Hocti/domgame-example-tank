@@ -174,6 +174,7 @@ function readWeapons(text: string): { stats: WeaponStats[]; charged: ChargedShot
 		'recoil',
 		'charge',
 		'pierce',
+		'windup',
 		'price',
 	]);
 	const at = tab.byKey('id', WEAPON_KEYS, (key) => CHARGE_ROW.test(key));
@@ -215,6 +216,7 @@ function readWeapons(text: string): { stats: WeaponStats[]; charged: ChargedShot
 			splash: tab.num(r, 'splash', 0),
 			stun: tab.num(r, 'stun', 0),
 			recoil: tab.num(r, 'recoil', 0),
+			windup: tab.num(r, 'windup', 0),
 			price: tab.num(r, 'price', 0),
 		};
 	});

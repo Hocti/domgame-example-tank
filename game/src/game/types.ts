@@ -347,6 +347,9 @@ export type TankState = {
 	swing: number;
 	/** The weapon behind the current swing — a tool drawn for one blow on a block leaves `weapon` alone. */
 	swingWith: number;
+	/** Frames until a wound-up blow (`WeaponStats.windup`) lands, swung with `windupWith`; 0 when none is coming. */
+	windup: number;
+	windupWith: number;
 	hurt: number;
 	/** Frames the tank cannot drive after firing a weapon with `stun`. */
 	stun: number;

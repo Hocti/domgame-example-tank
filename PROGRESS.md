@@ -5,6 +5,34 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## 2026-12-18 (30) — melee tools fight their own way; mortar; tyres measured
+
+Rules: [AGENTS.md](AGENTS.md) › Tools (blow weapons), The balance lab (`--gap`). Not committed.
+
+- **Axe** 13 every 16 frames. **Hammer** `windup` 16 (new column; super armour meanwhile), 90 on anything
+  within `splash` 2, then 45 frames. **Drill** 0.22 a frame, holds the enemy frozen. **Sword** 25 every 16.
+- **A landing blow freezes** `MELEE_STOP_FRAMES` 11; blows reach `MELEE_GAP` 1.4 (one empty cell).
+- Melee-only vs shotgun: 58–88% from the corners, 69–98% one cell apart (hammer the low end). Vs flame 95–100%:
+  a frozen flamer stops burning — melee counters flame.
+- **CPU**: one with only the cannon and a tool charges, dashes the last 3 tiles, holds its cannon fire inside 4.
+- **Mortar** 22 → 26 damage (75% as an add-on). **Spring legs** 0.042 → 0.05. Other tyres unchanged: see AGENTS.md.
+- **Not checked by eye**: the raised tool drawn during a wind-up (`render.ts`).
+
+## 2026-12-18 (29) — the balance lab; weapons balanced against the shotgun
+
+How to use it: [AGENTS.md](AGENTS.md) › The balance lab. Not committed.
+
+- **Attack weapons** 48–53% against each other, cannon ~22%: beam 0.5 dmg, burst 5, ricochet 10.5,
+  flame reach 4.2 / dmg 0.28; catching fire takes 90 frames, burning does 0.1.
+- **Specials rank by price**: missile faster, ×5, 26 dmg; gatling 2.5 dmg ×80; rail 45; nuke faster, ×2;
+  aurora keeps 5 dmg (the boss killer, owner) but gathers 60 frames and costs 120.
+- **CPU fixed**: it held the cannon whenever energy was short and never got back to a better weapon;
+  it stood in an enemy's fire; its flame range ignored the CSV.
+- **Bosses share** the missile, rail and gatling numbers: their missiles are faster and stronger, rail and
+  robot gatling weaker. Not played through.
+- **Not done**: bombs (mortar 63%, bomb 50% as an add-on), melee tools (~50%, block breakers), tyres,
+  the money cannon. No human playtest.
+
 ## 2026-12-18 (28) — v0.20.0: one join screen, rules over it, no "ready"
 
 Rules: [AGENTS.md](AGENTS.md) › Controls (Versus seats whoever presses first), › Online; root AGENTS.md 31–32.

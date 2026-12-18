@@ -24,6 +24,7 @@ const GIANT_R = 0.32;
 
 export function fireWeapon(s: TanksState, c: TanksConst, i: number, fire: boolean): void {
 	const t = s.tanks[i]!;
+	if (t.windup > 0 && --t.windup === 0) swingTool(s, c, i, t.windupWith);
 	if (t.weapon === Weapon.cannon && t.charger) chargeCannon(s, c, i, fire);
 	else if (fire && t.burstLeft === 0) trigger(s, c, i);
 	if (t.burstLeft > 0) stepBurst(s, c, i);
@@ -220,8 +221,13 @@ function trigger(s: TanksState, c: TanksConst, i: number): void {
 	const tool = toolFor(s, c, i);
 	if (tool >= 0) {
 		if (t.cooldown > 0 || !spend(s, i, WEAPONS[tool]!.cost)) return;
-		if (WEAPONS[tool]!.kind === 'drill') drill(s, c, i, tool);
-		else swingTool(s, c, i, tool);
+		const blow = WEAPONS[tool]!;
+		if (blow.kind === 'drill') drill(s, c, i, tool);
+		else if (blow.windup > 0) {
+			t.windup = blow.windup;
+			t.windupWith = tool;
+			t.cooldown = blow.windup + blow.cooldown;
+		} else swingTool(s, c, i, tool);
 		return;
 	}
 	if (!HELD.has(def.kind) && t.cooldown > 0) return;
@@ -320,12 +326,12 @@ function swingTool(s: TanksState, c: TanksConst, i: number, tool: number): void 
 /** How fast a weapon wears a block down, per second of holding the trigger. */
 function wearRate(def: WeaponDef, tile: number): number {
 	const wear = def.tileDmg[tile - 1]!;
-	return HELD.has(def.kind) ? wear * 60 : (wear * 60) / Math.max(1, def.cooldown);
+	return HELD.has(def.kind) ? wear * 60 : (wear * 60) / Math.max(1, def.cooldown + def.windup);
 }
 
 /** How much a blow weapon takes off a tank, per second of holding the trigger. */
 function blowRate(def: WeaponDef): number {
-	return HELD.has(def.kind) ? def.damage * 60 : (def.damage * 60) / Math.max(1, def.cooldown);
+	return HELD.has(def.kind) ? def.damage * 60 : (def.damage * 60) / Math.max(1, def.cooldown + def.windup);
 }
 
 /** Whether a blow struck from tank `i` at (px, py) lands on an enemy: one near that point, or one it overlaps. */
@@ -741,8 +747,9 @@ function drill(s: TanksState, c: TanksConst, i: number, w: number): void {
 	for (let j = 0; j < s.tanks.length; j++) {
 		const o = s.tanks[j]!;
 		if (!o.alive || o.air > 0 || teamOf(c, j) === teamOf(c, i)) continue;
-		if ((o.x - px) ** 2 + (o.y - py) ** 2 < (TUNE.MELEE_RADIUS + bulk(c, j)) ** 2)
-			hurtTank(s, c, j, def.damage, i, s.tick % 12 !== 0);
+		if (!blowLands(c, t, px, py, o, j)) continue;
+		hurtTank(s, c, j, def.damage, i, s.tick % 12 !== 0);
+		hold(o);
 	}
 }
 
@@ -821,6 +828,14 @@ export function railShot(s: TanksState, c: TanksConst, i: number, dir: number, d
 	ev(s, 'rail', t.x, t.y, dir, t.x + DIR_X[dir]! * len, t.y + DIR_Y[dir]! * len);
 }
 
+/**
+ * A blow that lands, or a drill grinding, holds the enemy where it is for `MELEE_STOP_FRAMES`: up
+ * close, whoever lands first decides a lot. A tank winding up a blow of its own is not held.
+ */
+function hold(o: TankState): void {
+	if (o.alive && o.shield === 0 && o.windup === 0) o.stop = Math.max(o.stop, TUNE.MELEE_STOP_FRAMES);
+}
+
 /** A melee blow: the block in front of the turret, and every enemy within reach of that point. */
 function strike(s: TanksState, c: TanksConst, i: number, def: WeaponDef): void {
 	const t = s.tanks[i]!;
@@ -836,7 +851,11 @@ function strike(s: TanksState, c: TanksConst, i: number, def: WeaponDef): void {
 	for (let j = 0; j < s.tanks.length; j++) {
 		const o = s.tanks[j]!;
 		if (!o.alive || o.air > 0 || teamOf(c, j) === teamOf(c, i)) continue;
-		if (blowLands(c, t, px, py, o, j)) hurtTank(s, c, j, def.damage, i);
+		// A blow with a `splash` (the hammer) also lands on anything that close to where it comes down.
+		const slam = def.splash > 0 && (o.x - px) ** 2 + (o.y - py) ** 2 < (def.splash + bulk(c, j)) ** 2;
+		if (!slam && !blowLands(c, t, px, py, o, j)) continue;
+		hurtTank(s, c, j, def.damage, i);
+		hold(o);
 	}
 }
 

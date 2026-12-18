@@ -20,3 +20,6 @@ global.d.ts
 # LibreOffice's lock and FUSE's leftovers while a tuning CSV is open in an editor.
 .~lock.*#
 .fuse_hidden*
+
+# The balance lab's saved states (pnpm lab save).
+game/lab/snapshots/

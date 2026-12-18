@@ -12,12 +12,13 @@
 // player: it roams. Its sight is a line out of its hull or a circle round it, longer the higher
 // its grade; once it has seen someone the sight grows by `SIGHT_GROW` and it hunts until nobody
 // has been in it for `SIGHT_LOSE_FRAMES`. A boss and a versus CPU always know.
-import { TANK_HALF, TUNE } from './constants';
+import { TANK_HALF, TANK_HIT_R, TUNE } from './constants';
 import { CHARGED_SHOTS, ITEMS, Item, SWORD_PARTS, TIRES, WEAPONS, Weapon } from './items';
 import { steeringTire } from './movement';
 import { takes } from './pickups';
 import { collapseTick, ringOf } from './shrink';
 import { frameDraw } from './random';
+import { teamOf } from './rules';
 import { DIRS, DIR_X, DIR_Y, dirDelta, dirOf, wrapDir } from './tables';
 import { IDLE_INPUT, Tile, type TankInput, type TankState, type TanksConst, type TanksState } from './types';
 import { cellAt, clearShot, crossesWater, isBelt, isBlock, isGround, owns, stallOffer, wallBetween } from './world';
@@ -43,15 +44,22 @@ const LEVELS: readonly Level[] = [
 
 export const CPU_LEVEL_MAX = LEVELS.length - 1;
 
-/** Ranged weapons in the order a CPU prefers them, with the distance each is good for. */
-const RANGED: readonly (readonly [number, number, number])[] = [
+/**
+ * Ranged weapons in the order a CPU prefers them, with the distance each is good for; `reach` is
+ * as far as the weapon's own `life` goes, a little short of it.
+ */
+const RANGED: readonly (readonly [number, number, number | 'reach'])[] = [
 	[Weapon.burst, 1, 7],
 	[Weapon.shotgun, 0, 4],
-	[Weapon.flame, 0, 4.4],
+	[Weapon.flame, 0, 'reach'],
 	[Weapon.beam, 1, 6],
 	[Weapon.ricochet, 1, 8],
 	[Weapon.cannon, 0, 99],
 ];
+/** Closer than this, a CPU closing in with a blow weapon stops firing its cannon. **tuning** */
+const BRAWL_SHELL_RANGE = 4;
+/** Within this, a CPU closing in with a blow weapon dashes at the enemy. **tuning** */
+const BRAWL_DASH_RANGE = 3;
 /** The tools a tank swings by itself up against an enemy: a CPU owning one closes in to use it. */
 const MELEE = [Weapon.laserSword, Weapon.hammer, Weapon.drillAxe, Weapon.axe];
 /** The nearest and farthest a CPU fires each special weapon from: never a nuke at its own feet. */
@@ -101,6 +109,12 @@ function blunder(s: TanksState, c: TanksConst, i: number): number {
 const CLOSED = 1e9;
 /** How far round a turret a CPU treats as under fire. **tuning** */
 const TURRET_WATCH = 4;
+/** Ground an enemy's flame set burning: it sets a tank that stays on it alight. */
+function hostileFire(s: TanksState, c: TanksConst, i: number, cell: number): boolean {
+	return s.flames[cell]! > 0 && s.tile[cell] !== Tile.tree && s.flameTeam[cell] !== teamOf(c, i);
+}
+/** What a step onto burning ground adds to a route. **tuning** */
+const FIRE_COST = 6;
 /** A CPU leaves a cell this many frames before the shrinking arena takes it. **tuning** */
 const FLEE_FRAMES = 420;
 /** Whether `cell` is about to collapse. */
@@ -199,7 +213,13 @@ function route(s: TanksState, c: TanksConst, i: number, start: number): void {
 			if (wallBetween(s, c, at, to)) continue;
 			const cost = cellCost(s, t, to);
 			if (cost >= CLOSED) continue;
-			const total = best + cost + (occupied.has(to) ? 4 : 0) + exposed[to]! * 3 + (doomed(s, c, to) ? 30 : 0);
+			const total =
+				best +
+				cost +
+				(occupied.has(to) ? 4 : 0) +
+				exposed[to]! * 3 +
+				(doomed(s, c, to) ? 30 : 0) +
+				(hostileFire(s, c, i, to) ? FIRE_COST : 0);
 			if (total < dist[to]!) {
 				dist[to] = total;
 				prev[to] = at;
@@ -400,8 +420,17 @@ function affordable(t: TankState): boolean {
 	return t.mp >= WEAPONS[t.weapon]!.cost;
 }
 
+/**
+ * The weapon for an enemy `d` tiles off, held whether or not there is energy for it now: falling
+ * back to the cannon while it recharges would spend the energy the better weapon is waiting for.
+ */
 function armAgainstTank(t: TankState, d: number): void {
-	for (const [w, min, max] of RANGED) if (d >= min && d <= max && pick(t, w)) return;
+	for (const [w, min, max] of RANGED) {
+		if (d >= min && d <= (max === 'reach' ? WEAPONS[w]!.life - 0.2 : max) && t.weapons & (1 << w)) {
+			t.weapon = w;
+			return;
+		}
+	}
 	t.weapon = Weapon.cannon;
 }
 
@@ -432,6 +461,32 @@ function dodge(s: TanksState, c: TanksConst, i: number, lv: Level, inp: TankInpu
 	}
 }
 
+/** Standing on an enemy's fire: drive for the nearest cell beside it that is not burning. */
+function leaveFire(s: TanksState, c: TanksConst, i: number, inp: TankInput): void {
+	const t = s.tanks[i]!;
+	const here = cellAt(c, t.x, t.y);
+	if (here < 0 || !hostileFire(s, c, i, here)) return;
+	const x = here % c.w;
+	const y = Math.floor(here / c.w);
+	let best = -1;
+	let near = Infinity;
+	for (let dy = -1; dy <= 1; dy++) {
+		for (let dx = -1; dx <= 1; dx++) {
+			const nx = x + dx;
+			const ny = y + dy;
+			if (nx < 0 || ny < 0 || nx >= c.w || ny >= c.h) continue;
+			const cell = ny * c.w + nx;
+			if (!isGround(s.tile[cell]!) || s.tile[cell] === Tile.water || hostileFire(s, c, i, cell)) continue;
+			const d = (nx + 0.5 - t.x) ** 2 + (ny + 0.5 - t.y) ** 2;
+			if (d < near) {
+				near = d;
+				best = cell;
+			}
+		}
+	}
+	if (best >= 0) steer(inp, (best % c.w) + 0.5 - t.x, Math.floor(best / c.w) + 0.5 - t.y);
+}
+
 export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 	const t = s.tanks[i]!;
 	const ai = t.ai;
@@ -452,6 +507,7 @@ export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 
 	const e = hunting ? s.tanks[ai.target] : undefined;
 	let engaged = false;
+	let brawling = false;
 	if (e?.alive) {
 		const dx = e.x - t.x;
 		const dy = e.y - t.y;
@@ -463,11 +519,16 @@ export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 			inp.aim = wrapDir(dirOf(dx, dy) + ai.err);
 			const willing =
 				frameDraw(c.seed, Math.floor(s.tick / 20), `cpu:${i}`, 'trigger', (r) => r.next()) < lv.trigger;
-			inp.fire = willing && affordable(t);
+			// With nothing better than the cannon to shoot, a tank that owns a blow weapon closes in to use it,
+			// and keeps the cannon for long range: a shell's cooldown and energy would hold the blow back.
+			const brawler = t.weapon === Weapon.cannon && MELEE.some((w) => has(t, w));
+			const closing = brawler && d > TANK_HIT_R * 2 + TUNE.MELEE_GAP && d < BRAWL_SHELL_RANGE;
+			brawling = brawler && d < BRAWL_SHELL_RANGE;
+			inp.fire = willing && affordable(t) && !closing;
 			const reach = SPECIAL_RANGE[t.special];
 			inp.special = willing && reach !== undefined && d >= reach[0] && d <= reach[1];
 			inp.bomb = willing && bombsAway(t, d);
-			if (melee || TIRES[t.tire]!.ram > 0) steer(inp, dx, dy);
+			if (melee || brawler || TIRES[t.tire]!.ram > 0) steer(inp, dx, dy);
 			else if (ai.errand || d > 4.5) steer(inp, stepX - t.x, stepY - t.y);
 			else if (d < 2.2) steer(inp, -dx, -dy);
 			else {
@@ -477,6 +538,8 @@ export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 			}
 			const charge = TIRES[t.tire]!.dash === 'charge';
 			if (charge && d < TUNE.CHARGE_CELLS * 0.8 && Math.abs(dirDelta(t.body, dirOf(dx, dy))) < 8) inp.dash = tap;
+			// An enemy backing off at the same speed is never caught by driving: the dash closes the gap.
+			if (closing && !charge && d < BRAWL_DASH_RANGE && facing(t, inp)) inp.dash = tap;
 		}
 	}
 
@@ -502,7 +565,11 @@ export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 		inp.fire = inp.special = inp.bomb = inp.dash = false;
 		inp.aim = -1;
 		steer(inp, DIR_X[lost]!, DIR_Y[lost]!);
-	} else dodge(s, c, i, lv, inp);
+	} else {
+		dodge(s, c, i, lv, inp);
+		// Closing in for a blow is worth the burn.
+		if (!brawling) leaveFire(s, c, i, inp);
+	}
 	// Getting off ground that is about to collapse comes before the fight and before a dodge —
 	// the whole hull, not only its middle: recoil shoves a tank that hangs over the edge back in.
 	// It is also never left for ground that is.

@@ -49,16 +49,17 @@ AUTO_AIM_RANGE,9,Farthest enemy auto-aim turns to
 # melee
 MELEE_REACH,1.04,How far in front of the tank a blow lands
 MELEE_RADIUS,0.81,How far round that point a blow reaches an enemy
-MELEE_GAP,1,"Tiles between two hulls a blow still reaches across, within MELEE_ARC of the turret"
+MELEE_GAP,1.4,"Tiles between two hulls a blow still reaches across, within MELEE_ARC of the turret"
+MELEE_STOP_FRAMES,11,"Frames a tank a blow lands on is frozen: no driving, no firing. A drill holds it frozen as long as it grinds; a tank winding up a hammer is never frozen"
 MELEE_ARC,48,Headings either side of the turret a blow reaches an enemy MELEE_GAP away (64 = a quarter turn)
 # terrain
 BELT_SPEED,0.03,Conveyor push per frame
 ICE_GRIP,0.004,How much the stick changes momentum per frame on ice
 ICE_MIN_SPEED,0.03,A tank on ice never goes slower than this
 LAVA_IGNITE_FRAMES,50,Frames on lava before the tank catches fire
-FLAME_IGNITE_FRAMES,30,Frames a tank must stay in a flame (or a fire on the ground) before it catches fire; it cools a frame at a time out of it
+FLAME_IGNITE_FRAMES,90,Frames a tank must stay in a flame (or a fire on the ground) before it catches fire; it cools a frame at a time out of it
 BURN_FRAMES,150,
-BURN_DAMAGE,0.15,Per frame
+BURN_DAMAGE,0.1,Per frame
 GROUND_FIRE_FRAMES,150,Frames ground a flame passed over keeps burning: a tank that stays in it FLAME_IGNITE_FRAMES catches fire (not one of the team that lit it)
 TREE_BURN_FRAMES,240,Frames a tree the flame set alight burns before it falls
 TREE_SPREAD_FRAMES,90,Frames into its burning a tree catches the trees next to it
@@ -85,7 +86,7 @@ C4_PER_TANK,1,"Charges one tank can have down; with this many down, the bomb but
 MORTAR_FLIGHT,40,
 MORTAR_MIN_RANGE,3,Nearest tiles a mortar lands; it lands on the enemy (else the block) its line crosses between this and its reach (weapons.csv life)
 AURORA_DRAIN,0.5,Aurora rounds spent per frame the trigger is held
-AURORA_WINDUP,40,Frames the super aurora cannon gathers light (the trigger held) before the pillar pours out
+AURORA_WINDUP,60,Frames the super aurora cannon gathers light (the trigger held) before the pillar pours out
 AURORA_TURN,1.42,Headings a frame the turret may turn while the pillar pours out (256 = full turn; 1.42 = 2 degrees)
 AURORA_BORE_FRAMES,5,"Frames of the pillar that burn through one obstacle: any block, steel, a turret, a stall, an edge wall"
 AURORA_THICK_2,50,"Rounds left at or under which the pillar is twice as wide (once fired it pours until it is spent)"

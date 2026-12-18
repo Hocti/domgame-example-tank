@@ -2121,6 +2121,13 @@ export class TanksRenderer {
 					.fill({ color: 0x9ad0ff, alpha: 0.18 })
 					.stroke({ color: 0xd0ebff, width: 3, alpha: 0.8 });
 			}
+			if (t.windup > 0) {
+				const tool = WEAPONS[t.windupWith]!;
+				const sprite = this.sprite(tool.icon, 0.7);
+				const lift = 1 - t.windup / Math.max(1, tool.windup);
+				sprite.position.set((t.x - ux * 0.25 * lift) * PX, (t.y - uy * 0.25 * lift) * PX);
+				sprite.rotation = -1.2 * lift;
+			}
 			if (t.swing > 0) {
 				const tool = WEAPONS[t.swingWith]!;
 				const sprite = this.sprite(tool.icon, 0.7);

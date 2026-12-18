@@ -180,7 +180,8 @@ export function hurtTank(
 		t.hurt = 8;
 		ev(s, 'hit', t.x, t.y, j);
 		if (weak) ev(s, 'weak', origin![0], origin![1], j);
-		if (!boss && hit >= TUNE.HIT_STOP_MIN) hitStop(t, hit, origin);
+		// A tank winding up a blow (the hammer) is neither frozen nor knocked back: it only takes the damage.
+		if (!boss && hit >= TUNE.HIT_STOP_MIN && t.windup === 0) hitStop(t, hit, origin);
 	}
 	if (t.hp <= 0) destroyTank(s, c, j, by);
 }

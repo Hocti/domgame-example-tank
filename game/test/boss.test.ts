@@ -257,8 +257,15 @@ describe("the boss's attacks", () => {
 		const { game, s, me, it } = fight();
 		place(it, MID[0], MID[1], RIGHT);
 		place(me, 1.5, 1.5);
-		play(game, BossMove.rockets, TUNE.BOSS_ROCKET_WINDUP + 2 * TUNE.BOSS_ROCKET_GAP + 1);
-		expect(s.bullets.filter((k) => k.weapon === Weapon.missile)).toHaveLength(3);
+		const b = s.bosses[0]!;
+		b.move = BossMove.rockets;
+		b.t = 0;
+		const launched = new Set<number>();
+		for (let f = 0; f <= TUNE.BOSS_ROCKET_WINDUP + 2 * TUNE.BOSS_ROCKET_GAP; f++) {
+			run(game, 1);
+			for (const k of s.bullets) if (k.weapon === Weapon.missile) launched.add(k.id);
+		}
+		expect(launched.size).toBe(3);
 	});
 
 	it('shows three laser lines before it fires along them, and only those lines hurt', () => {

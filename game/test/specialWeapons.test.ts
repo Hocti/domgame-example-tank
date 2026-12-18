@@ -244,9 +244,13 @@ describe('laser sword', () => {
 		expect(game.fullState.tanks[0]!.weapon).toBe(Weapon.cannon);
 	});
 
-	it('cuts a tank deeper than any tool', () => {
-		const tools = [Weapon.axe, Weapon.hammer, Weapon.laserSword].map((w) => WEAPONS[w]!.damage);
-		expect(tools[2]).toBeGreaterThan(Math.max(tools[0]!, tools[1]!));
+	it('cuts a tank faster than any tool', () => {
+		const perSecond = (w: number): number => {
+			const def = WEAPONS[w]!;
+			return def.kind === 'drill' ? def.damage * 60 : (def.damage * 60) / (def.cooldown + def.windup);
+		};
+		const tools = [Weapon.axe, Weapon.hammer, Weapon.drillAxe].map(perSecond);
+		expect(perSecond(Weapon.laserSword)).toBeGreaterThan(Math.max(...tools));
 	});
 
 	it('a tool found after the sword is coins', () => {

@@ -32,6 +32,8 @@ describe('a tool is drawn for one blow on a block', () => {
 		const t = game.fullState.tanks[0]!;
 		t.weapons |= (1 << Weapon.axe) | (1 << Weapon.hammer);
 		run(game, 1, fire);
+		expect(t.windupWith).toBe(Weapon.hammer);
+		run(game, WEAPONS[Weapon.hammer]!.windup, { aim: RIGHT });
 		expect(t.swingWith).toBe(Weapon.hammer);
 		expect(game.fullState.tile[1]).toBe(Tile.floor);
 	});

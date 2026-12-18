@@ -286,6 +286,8 @@ function newTank(c: TanksConst, i: number, lives: number, home: number, faceX = 
 		flameLen: 0,
 		swing: 0,
 		swingWith: Weapon.cannon,
+		windup: 0,
+		windupWith: Weapon.cannon,
 		hurt: 0,
 		stun: 0,
 		dashCd: 0,

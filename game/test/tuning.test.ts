@@ -40,7 +40,7 @@ describe('the balance files', () => {
 		expect(WEAPONS[Weapon.nuke]!.slot).toBe('special');
 		expect(WEAPONS[Weapon.mortar]!.slot).toBe('bomb');
 		expect(WEAPONS[Weapon.axe]!.slot).toBe('melee');
-		expect(WEAPONS[Weapon.nuke]!.ammo).toBe(1);
+		expect(WEAPONS[Weapon.nuke]!.ammo).toBe(2);
 		expect(CHARGED_SHOTS.map((c) => c.frames)).toEqual([28, 76]);
 		expect(TIRES[Tire.hover]!.water).toBe(true);
 		expect(ITEMS[Item.gem]!.money).toBe(40);

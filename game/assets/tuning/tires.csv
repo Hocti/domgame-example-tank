@@ -6,6 +6,6 @@
 id,name,speed,turn,accel,grip,water,mud,ram,dash_cd,price
 wheels,Wheels,0.055,0,0,0,0,0.4,0,60,0
 racing,Racing tyres,0.14,5,0.004,2,0,0.4,0,120,22
-legs,Spring legs,0.042,0,0,0,0,0.4,0,70,22
+legs,Spring legs,0.05,0,0,0,0,0.4,0,70,22
 hover,Hover skirt,0.065,0,0.0035,0,1,1,0,90,25
 spiked,Spiked treads,0.05,3,0,0,0,0.4,0.5,80,30

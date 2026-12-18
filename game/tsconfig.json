@@ -4,5 +4,5 @@
     "noEmit": true,
     "rootDir": "."
   },
-  "include": ["src", "test", "global.d.ts"]
+  "include": ["src", "test", "lab", "global.d.ts"]
 }

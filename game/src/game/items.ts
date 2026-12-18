@@ -93,6 +93,8 @@ export type WeaponStats = {
 	stun: number;
 	/** Tiles each shell pushes the tank back the other way. */
 	recoil: number;
+	/** A blow weapon: frames from the press to the blow landing, on top of its cooldown. */
+	windup: number;
 	price: number;
 };
 
@@ -248,6 +250,7 @@ function unset(): WeaponStats {
 		splash: 0,
 		stun: 0,
 		recoil: 0,
+		windup: 0,
 		price: 0,
 	};
 }

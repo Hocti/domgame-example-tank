@@ -12,6 +12,48 @@ const fire = (dir = RIGHT) => ({ aim: dir, fire: true });
 const special = { aim: RIGHT, special: true } as const;
 const drop = (dir = RIGHT) => ({ aim: dir, bomb: true });
 
+describe('blows against a tank', () => {
+	const duel = (tool: number): { game: TanksGame; me: ReturnType<typeof tank>; it: ReturnType<typeof tank> } => {
+		const game = startGame(['1......2', '........', '3......4'], [human(0), human(1)]);
+		const me = tank(game, 0);
+		const it = tank(game, 1);
+		place(me, 2.5, 1.5);
+		place(it, 4.5, 1.5);
+		me.weapons |= 1 << tool;
+		return { game, me, it };
+	};
+	const tank = (game: TanksGame, i: number) => game.fullState.tanks[i]!;
+
+	it('reaches across one empty cell and freezes the enemy it lands on', () => {
+		const { game, it } = duel(Weapon.axe);
+		run(game, 1, fire());
+		expect(health(it)).toBe(FULL - WEAPONS[Weapon.axe]!.damage);
+		expect(it.stop).toBeGreaterThanOrEqual(TUNE.MELEE_STOP_FRAMES - 1);
+	});
+
+	it('brings the hammer down only after its wind-up, and nothing freezes or knocks back the tank winding it up', () => {
+		const { game, me, it } = duel(Weapon.hammer);
+		run(game, 1, fire());
+		expect(me.windup).toBeGreaterThan(0);
+		expect(health(it)).toBe(FULL);
+		const at = me.x;
+		arm(it, Weapon.cannon);
+		place(it, 4.5, 1.5, 128);
+		run(game, 1, fire(128), 1);
+		expect(me.stop).toBe(0);
+		run(game, WEAPONS[Weapon.hammer]!.windup);
+		expect(me.x).toBe(at);
+		expect(health(it)).toBe(FULL - WEAPONS[Weapon.hammer]!.damage);
+	});
+
+	it('holds the enemy frozen for as long as the drill grinds', () => {
+		const { game, it } = duel(Weapon.drillAxe);
+		run(game, 30, fire());
+		expect(health(it)).toBeCloseTo(FULL - 30 * WEAPONS[Weapon.drillAxe]!.damage, 5);
+		expect(it.stop).toBeGreaterThan(0);
+	});
+});
+
 describe('blocks and tools', () => {
 	it("wears a tree, a brick wall and a rock down by the cannon shell's own wear on each", () => {
 		const wear = WEAPONS[Weapon.cannon]!.tileDmg;
@@ -48,7 +90,7 @@ describe('blocks and tools', () => {
 			let blows = 0;
 			while (game.fullState.tile[1] !== Tile.floor && blows < 10) {
 				run(game, 1, fire());
-				run(game, WEAPONS[weapon]!.cooldown);
+				run(game, WEAPONS[weapon]!.windup + WEAPONS[weapon]!.cooldown, { aim: RIGHT });
 				blows++;
 			}
 			expect(blows).toBe(Math.ceil(blockHp(tile) / WEAPONS[weapon]!.tileDmg[tile - 1]!));
@@ -245,7 +287,7 @@ describe('heavy weapons', () => {
 		const b = game.fullState.tanks[1]!;
 		place(b!, 2.2, 0.5);
 		arm(game.fullState.tanks[0]!, Weapon.flame);
-		run(game, 30, fire());
+		run(game, TUNE.FLAME_IGNITE_FRAMES, fire());
 		expect(b.burn).toBeGreaterThan(0);
 		expect(health(b)).toBeLessThan(FULL);
 	});
