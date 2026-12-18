@@ -7,7 +7,7 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ## 2026-12-18 (30) — melee tools fight their own way; mortar; tyres measured
 
-Rules: [AGENTS.md](AGENTS.md) › Tools (blow weapons), The balance lab (`--gap`). Not committed.
+Rules: [AGENTS.md](AGENTS.md) › Tools (blow weapons), The balance lab (`--gap`). Committed in v0.21.0.
 
 - **Axe** 13 every 16 frames. **Hammer** `windup` 16 (new column; super armour meanwhile), 90 on anything
   within `splash` 2, then 45 frames. **Drill** 0.22 a frame, holds the enemy frozen. **Sword** 25 every 16.
@@ -20,7 +20,7 @@ Rules: [AGENTS.md](AGENTS.md) › Tools (blow weapons), The balance lab (`--gap`
 
 ## 2026-12-18 (29) — the balance lab; weapons balanced against the shotgun
 
-How to use it: [AGENTS.md](AGENTS.md) › The balance lab. Not committed.
+How to use it: [AGENTS.md](AGENTS.md) › The balance lab. Committed in v0.21.0.
 
 - **Attack weapons** 48–53% against each other, cannon ~22%: beam 0.5 dmg, burst 5, ricochet 10.5,
   flame reach 4.2 / dmg 0.28; catching fire takes 90 frames, burning does 0.1.
