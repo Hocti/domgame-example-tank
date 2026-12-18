@@ -5,15 +5,12 @@ import { P2pLobby, type Rendezvous, type RendezvousHosting } from '@domgame-netk
 import { MAX_TANKS } from '../src/game/matchSetup';
 import {
 	announceStart,
-	closeJoin,
 	cpusThatFit,
 	disconnect,
 	encodeSetup,
 	endMatch,
 	joinProblem,
 	NET_DEFAULTS,
-	openJoin,
-	readPhase,
 	readSetup,
 	roomMatch,
 	roomSeats,
@@ -116,16 +113,12 @@ describe('room settings', () => {
 describe('who plays on each machine', () => {
 	it('seats every controller that pressed, in the order they pressed, and keeps that order', async () => {
 		const lobby = await hostARoom(SETUP);
-		await openJoin();
-		expect(readPhase(lobby.room!)).toBe('join');
 		expect(seatsLeft()).toBe(MAX_TANKS);
+		expect(joinProblem(SETUP)).not.toBe('');
 
-		await seat(lobby, [{ c: 101, r: false }]);
+		await seat(lobby, [{ c: 101 }]);
 		syncOrder();
-		await seat(lobby, [
-			{ c: 101, r: false },
-			{ c: 0, r: false },
-		]);
+		await seat(lobby, [{ c: 101 }, { c: 0 }]);
 		syncOrder();
 		await Promise.resolve();
 		expect(roomSeats().map((s) => [s.controllerIndex, s.index, s.local])).toEqual([
@@ -133,16 +126,8 @@ describe('who plays on each machine', () => {
 			[0, 1, true],
 		]);
 		expect(seatsLeft()).toBe(MAX_TANKS - 2);
-		expect(joinProblem(SETUP)).not.toBe('');
-
-		await seat(lobby, [
-			{ c: 101, r: true },
-			{ c: 0, r: true },
-		]);
+		// Sitting down is all a player says: there is no "ready".
 		expect(joinProblem(SETUP)).toBe('');
-
-		await closeJoin();
-		expect(readPhase(lobby.room!)).toBe('room');
 	});
 
 	/** Three machines on the join screen, this one the host 'A'. */
@@ -160,7 +145,7 @@ describe('who plays on each machine', () => {
 			joinable: true,
 			maxMembers: 8,
 			locked: false,
-			data: { ...encodeSetup(SETUP), phase: 'join', order: '[]' } as Record<string, string>,
+			data: { ...encodeSetup(SETUP), order: '[]' } as Record<string, string>,
 			members: [on('A', 'ann'), on('B', 'bob'), on('C', 'cy')],
 		};
 		const patched = (data: Record<string, string>) => async (patch: Record<string, string | null>) => {
@@ -193,12 +178,9 @@ describe('who plays on each machine', () => {
 	it('makes P1 whoever pressed first on any machine', () => {
 		const { seats } = threeMachines();
 		expect(seatsLeft()).toBe(MAX_TANKS);
-		seats(1, [{ c: 100, r: false }]);
-		seats(0, [{ c: 0, r: false, n: 'Peter' }]);
-		seats(1, [
-			{ c: 100, r: false },
-			{ c: 1, r: false },
-		]);
+		seats(1, [{ c: 100 }]);
+		seats(0, [{ c: 0, n: 'Peter' }]);
+		seats(1, [{ c: 100 }, { c: 1 }]);
 		expect(roomSeats().map((s) => s.id)).toEqual(['B#100', 'A#0', 'B#1']);
 		expect(roomSeats().map((s) => s.local)).toEqual([false, true, false]);
 		// Every machine shows each player as "<machine>-<player>": a name of their own, or P1, P2…
@@ -206,20 +188,18 @@ describe('who plays on each machine', () => {
 		expect(seatsLeft()).toBe(1);
 
 		// bob's first player stands up: whoever joined after moves up.
-		seats(1, [{ c: 1, r: false }]);
+		seats(1, [{ c: 1 }]);
 		expect(roomSeats().map((s) => s.id)).toEqual(['A#0', 'B#1']);
 	});
 
-	it('may start once everyone who joined is ready, whoever only watches', () => {
+	it('may start once somebody has joined, whoever only watches', () => {
 		const { seats } = threeMachines();
 		expect(joinProblem(SETUP)).not.toBe('');
-		seats(1, [{ c: 0, r: false }]);
-		expect(joinProblem(SETUP)).not.toBe('');
-		seats(1, [{ c: 0, r: true }]);
+		seats(1, [{ c: 0 }]);
 		expect(joinProblem(SETUP)).toBe('');
 		expect(watchers()).toEqual(['ann', 'cy']);
-		seats(2, [{ c: 0, r: false }]);
-		expect(joinProblem(SETUP)).not.toBe('');
+		seats(2, [{ c: 0 }]);
+		expect(joinProblem(SETUP)).toBe('');
 		// Alone in the arena is not a match.
 		seats(2, []);
 		expect(joinProblem({ ...SETUP, cpus: 0 })).not.toBe('');
@@ -227,7 +207,7 @@ describe('who plays on each machine', () => {
 
 	it('does not start while somebody who joined is out of contact', () => {
 		const { seats, peerState } = threeMachines();
-		seats(1, [{ c: 0, r: true }]);
+		seats(1, [{ c: 0 }]);
 		peerState({ id: 'C', state: 'unstable' });
 		expect(joinProblem(SETUP)).toBe('');
 		peerState({ id: 'B', state: 'unstable' });
@@ -238,8 +218,9 @@ describe('who plays on each machine', () => {
 
 	it('takes the machines on the join screen into the match, and leaves the others waiting', async () => {
 		const { room, seats } = threeMachines();
-		seats(1, [{ c: 0, r: true }]);
-		room.members[2]!.data = { at: 'room' };
+		seats(1, [{ c: 0 }]);
+		// Still on the last match's result.
+		room.members[2]!.data = { at: 'match' };
 		await announceStart();
 		expect(roomMatch(room)).toMatchObject({ machines: ['A', 'B'], seats: [{ m: 'B', c: 0, name: 'bob-P1' }] });
 		const match = takeStart()!;
@@ -255,14 +236,10 @@ describe('who plays on each machine', () => {
 
 	it('gives up a seat that came after the last corner was taken', () => {
 		const { seats } = threeMachines();
-		seats(1, [
-			{ c: 0, r: false },
-			{ c: 1, r: false },
-			{ c: 2, r: false },
-		]);
-		seats(2, [{ c: 0, r: false }]);
+		seats(1, [{ c: 0 }, { c: 1 }, { c: 2 }]);
+		seats(2, [{ c: 0 }]);
 		expect(seatsTooLate()).toEqual([]);
-		seats(0, [{ c: 100, r: false }]);
+		seats(0, [{ c: 100 }]);
 		expect(seatsTooLate()).toEqual([100]);
 	});
 
@@ -270,7 +247,7 @@ describe('who plays on each machine', () => {
 		const lobby = await hostARoom(SETUP);
 		await lobby.setSelfData({ seats: 'not json' });
 		expect(roomSeats()).toEqual([]);
-		await lobby.setSelfData({ seats: '[{"c":0,"r":true},{"c":0},{"c":"x"}]' });
+		await lobby.setSelfData({ seats: '[{"c":0},{"c":0},{"c":"x"}]' });
 		expect(roomSeats().map((s) => s.controllerIndex)).toEqual([0]);
 	});
 });
@@ -280,16 +257,11 @@ describe('starting a match from a room', () => {
 		const lobby = await hostARoom(SETUP);
 		expect(takeStart()).toBeNull();
 
-		await openJoin();
 		setWhereabouts('join');
-		await seat(lobby, [
-			{ c: 0, r: true },
-			{ c: 100, r: true },
-		]);
+		await seat(lobby, [{ c: 0 }, { c: 100 }]);
 		syncOrder();
 		await announceStart();
 		expect(lobby.room!.joinable).toBe(true);
-		expect(readPhase(lobby.room!)).toBe('room');
 		const match = takeStart();
 		expect(match).not.toBeNull();
 		expect(match!.config.players).toEqual([
@@ -314,14 +286,14 @@ describe('starting a match from a room', () => {
 
 	it('does not start again when the match ends, and does for the next announcement', async () => {
 		const lobby = await hostARoom(SETUP);
-		await seat(lobby, [{ c: 0, r: true }]);
+		await seat(lobby, [{ c: 0 }]);
 		await announceStart();
 		takeStart()!.session.dispose();
 
 		await endMatch();
 		expect(takeStart()).toBeNull();
 
-		await seat(lobby, [{ c: 0, r: true }]);
+		await seat(lobby, [{ c: 0 }]);
 		await announceStart();
 		const again = takeStart();
 		expect(again).not.toBeNull();

@@ -117,7 +117,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
 		lives: 1,
 		cpus: 3,
 		cpuLevel: 2,
-		mode: 'last',
+		mode: 'score',
 		scoreTarget: 10,
 		scoreHp: 50,
 	},

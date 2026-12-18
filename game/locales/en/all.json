@@ -670,5 +670,17 @@
   "Your name": "Your name",
   "Your network seems to block connections between players. Try another network, or a TURN server. Set one now?": "Your network seems to block connections between players. Try another network, or a TURN server. Set one now?",
   "Your TURN server did not answer, or refused your username and password. Check its settings now?": "Your TURN server did not answer, or refused your username and password. Check its settings now?",
-  "Zoom": "Zoom"
+  "Zoom": "Zoom",
+  "Game": "Game",
+  "Connection": "Connection",
+  "Match rules": "Match rules",
+  "%special% Add a CPU": "%special% Add a CPU",
+  "Add a CPU": "Add a CPU",
+  "%bomb% Remove": "%bomb% Remove",
+  "Remove": "Remove",
+  "{{n}} points": "{{n}} points",
+  "%escape% Menu": "%escape% Menu",
+  "Press %gear% to start.": "Press %gear% to start.",
+  "Press %fire% to join. The first to press is P1, the next is P2.": "Press %fire% to join. The first to press is P1, the next is P2.",
+  "How well the CPU tanks play. How many there are is set on the corners of the join screen.": "How well the CPU tanks play. How many there are is set on the corners of the join screen."
 }

@@ -8,7 +8,7 @@ import { createHud } from './components/Hud';
 import { controlHints } from './components/ControlHintBar';
 import type { TanksMatchSession } from './game/matchGame';
 import type { MatchConfig } from './game/types';
-import type { CoopSetup, VersusSetup } from './screens/JoinScreen';
+import type { CoopSetup } from './screens/JoinScreen';
 import type { ShopVisit } from './screens/ShopScreen';
 
 /** Where a match was set up — and so where "back" leads once it is over. */
@@ -99,22 +99,17 @@ export const nav = {
 		controlHints.show();
 		setMain('app-campaign', { tab }, true);
 	},
+	/** Couch versus: every controller reads for itself, and whoever presses fire first is P1. The rules open over it. */
 	toVersus(): void {
-		uiMode(UIInputMode.single);
-		controlHints.show();
-		setMain('app-versus');
-	},
-	/** Versus, step two: every controller reads for itself, and whoever presses fire first is P1. */
-	toJoin(setup: VersusSetup): void {
 		uiMode(UIInputMode.multi);
 		controlHints.hide();
-		setMain('app-join', { setup }, true);
+		setMain('app-join', { kind: 'couch' }, true);
 	},
 	/** A campaign stage played together: every controller presses fire to join, as for versus. */
 	toCoopJoin(coop: CoopSetup): void {
 		uiMode(UIInputMode.multi);
 		controlHints.hide();
-		setMain('app-join', { coop }, true);
+		setMain('app-join', { kind: 'coop', coop }, true);
 	},
 	/** The shop between two campaign stages. */
 	toShop(visit: ShopVisit): void {
@@ -128,17 +123,11 @@ export const nav = {
 		controlHints.show();
 		setMain('app-online', way, true);
 	},
-	/** The online room says who plays: every machine seats its own people, as on the couch. */
-	toRoomJoin(): void {
+	/** The room this machine is in: every machine seats its own people, as on the couch; the host opens the rules over it. */
+	toRoom(): void {
 		uiMode(UIInputMode.multi);
 		controlHints.hide();
-		setMain('app-join', {}, true);
-	},
-	/** The room this machine is in. */
-	toRoom(): void {
-		uiMode(UIInputMode.single);
-		controlHints.show();
-		setMain('app-room', {}, true);
+		setMain('app-join', { kind: 'online' }, true);
 	},
 	/** The player's own levels, to draw and redraw. */
 	toLevels(): void {

@@ -13,6 +13,7 @@ import { MAX_TANKS, campaignConfig, levelConfig, versusConfig } from '../src/gam
 import { NET_DEFAULTS, disconnect, encodeSetup, useLobby, type RoomSetup } from '../src/net/online';
 import { askToLeaveRoom, initGameRoomPanel, openRoomPanel, roomPanelFrame } from '../src/net/roomPanel';
 import { joinByCode } from '../src/screens/roomLink';
+import { couchRules, roomRules } from '../src/screens/matchRules';
 import { deleteLevel, myLevels, newLevel } from '../src/store/levels';
 import { settings } from '../src/store/settings';
 import '../src/components';
@@ -91,6 +92,14 @@ async function show(kind: 'main' | 'panel', tag: string, props: Record<string, u
 	return el;
 }
 
+/** The menu a pad's Start opens on the join screen. */
+async function menuOf(join: HTMLElement): Promise<HTMLElement> {
+	(join as unknown as { menu(): void }).menu();
+	const choice = document.querySelector<HTMLElement>('app-choice')!;
+	while ((choice as unknown as { inAnimation(): boolean }).inAnimation()) await settle();
+	return document.querySelector<HTMLElement>('app-choice')!;
+}
+
 async function expectNoIslands(root: Element, count: number): Promise<void> {
 	const r = await auditReachability(root);
 	expect(r.selectable.length, formatReachability(r)).toBe(count);
@@ -128,10 +137,23 @@ describe('every control is reachable on a pad', () => {
 			maxMembers: MAX_TANKS,
 			data: encodeSetup(SETUP),
 		});
-		await expectNoIslands(await show('main', 'app-room'), 14);
+		const join = await show('main', 'app-join', { kind: 'online' });
+		// Start, the rules, players, the invite, leave — and cancel.
+		await expectNoIslands(await menuOf(join), 6);
+		await UIMaster.instance.closeAllPanel();
+		// Two tabs; map, mode, time, lives, CPU level; start, invite, close.
+		const rules = await show('panel', 'app-match-rules', { store: roomRules });
+		await expectNoIslands(rules, 10);
 		// A score match has two settings of its own where the other mode has its lives.
 		await lobby.setRoomData(encodeSetup({ ...SETUP, mode: 'score' }));
-		await expectNoIslands(await show('main', 'app-room'), 15);
+		(rules as unknown as { requestUpdate(): void }).requestUpdate();
+		await settle();
+		await expectNoIslands(rules, 11);
+		// How the match travels: rollback, UDP, delay, the wait for a lost player.
+		(rules as unknown as { tab: number }).tab = 1;
+		(rules as unknown as { requestUpdate(): void }).requestUpdate();
+		await settle();
+		await expectNoIslands(rules, 9);
 	});
 	it('online: the room as a guest, its panel as host and guest, and the way out', async () => {
 		initGameRoomPanel();
@@ -143,7 +165,8 @@ describe('every control is reachable on a pad', () => {
 			return document.querySelector<HTMLElement>(tag)!;
 		};
 		roomOfThree('B');
-		await expectNoIslands(await show('main', 'app-room'), 2);
+		// A guest's menu: players, leave — and cancel.
+		await expectNoIslands(await menuOf(await show('main', 'app-join', { kind: 'online' })), 3);
 		// Two others to mute, a microphone, back and leave.
 		await expectNoIslands(await panel(openRoomPanel, 'rp-panel'), 5);
 		await expectNoIslands(await panel(askToLeaveRoom, 'rp-leave'), 2);
@@ -153,7 +176,6 @@ describe('every control is reachable on a pad', () => {
 		await expectNoIslands(await panel(openRoomPanel, 'rp-panel'), 16);
 		await expectNoIslands(await panel(askToLeaveRoom, 'rp-leave'), 4);
 	});
-
 
 	it('online: what a new room is, public and private, and the panel that takes a room code', async () => {
 		await lobbyAlone();
@@ -173,7 +195,7 @@ describe('every control is reachable on a pad', () => {
 		const lobby = await lobbyAlone(null);
 		vi.spyOn(lobby, 'createInvite').mockReturnValue(new Promise(() => {}));
 		await lobby.createRoom({ name: 'unlisted', maxMembers: MAX_TANKS, data: encodeSetup(SETUP) });
-		await show('main', 'app-room');
+		await show('main', 'app-join', { kind: 'online' });
 		expect((UIMaster.instance as unknown as { activeUI?: Element }).activeUI?.tagName.toLowerCase()).toBe(
 			'cp-host-invite'
 		);
@@ -224,13 +246,17 @@ describe('every control is reachable on a pad', () => {
 		await expectNoIslands(await show('panel', 'app-pause', { game: paused(false, true) }), 11);
 	});
 
-	it('versus setup', async () => {
-		await expectNoIslands(await show('main', 'app-versus'), 8);
+	it('couch versus: the join screen’s menu and the rules over it', async () => {
+		// Start, the rules, back — and cancel.
+		await expectNoIslands(await menuOf(await show('main', 'app-join', { kind: 'couch' })), 4);
+		await UIMaster.instance.closeAllPanel();
+		// Map, mode, time, points to win, HP; CPU level; start, close. A score match by default.
+		await expectNoIslands(await show('panel', 'app-match-rules', { store: couchRules }), 8);
+		await UIMaster.instance.closeAllPanel();
 		newLevel();
-		await expectNoIslands(await show('main', 'app-versus'), 9);
-		settings.set({ versus: { mode: 'score' } });
-		await expectNoIslands(await show('main', 'app-versus'), 10);
 		settings.set({ versus: { mode: 'last' } });
+		await expectNoIslands(await show('panel', 'app-match-rules', { store: couchRules }), 7);
+		settings.set({ versus: { mode: 'score' } });
 	});
 
 	it('settings', async () => {

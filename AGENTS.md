@@ -317,12 +317,19 @@ place that names them. Each has its own mapping, changed in Settings › Control
 Gamepad (`KeyboardPanel.ts`, `GamepadPanel.ts`, ported from `games/multiplay-template` without
 its named profiles) and kept in `settings.controls.mappings` (`input.ts`'s `saveMapping`).
 
-**Versus seats whoever presses first.** Versus setup picks the map, the mode (last tank standing,
-or a score match with its points to win and its share of HP), the time, the lives and how many CPUs; then `JoinScreen` reads every controller for itself (`UIInputMode.multi`): the first
-to press `fire` is P1, the next P2 (`joinRoster.ts`), fire again is "ready", `swap` steps back,
-and the match starts three seconds after everyone who joined is ready. CPUs take the corners
-left over. The screen holds no `domgameui` controls; a mouse or a finger presses a controller's
-chip to press fire for it.
+**Versus seats whoever presses first, and there is no "ready"** (owner, 2026-12-18; root AGENTS.md
+31–32). Main menu › Versus, and an online room, open straight on `JoinScreen`, which reads every
+controller for itself (`UIInputMode.multi`): `fire` or a pad's confirm sits down — the first is P1,
+the next P2 (`joinRoster.ts`) — and `swap` or cancel stands up. `gear` (F, pad Y) starts a
+three-second countdown, so a late player can still sit down. On the empty corners `special` (E, RB)
+adds a CPU, and `bomb` (X, LB) takes one away; the count lives with the rules (`cpus`), not in
+the rules panel. Escape or a pad's Start opens a menu (`ChoicePanel`) with every action, so a pad
+reaches them all. Whoever may change the rules (anyone on the couch, a room's host) opens them over
+the screen at any moment: `MatchRulesPanel` — map, mode (a score match by default), time, points or
+lives, CPU level; online also a Connection tab. Start there offers Start, Close and Cancel. Both
+kinds of match read and write the rules through one `RulesStore` (`matchRules.ts`: the couch's in
+the settings, a room's in its data). Who sat down is remembered, so a rematch asks nobody again.
+The screen holds no `domgameui` controls; a mouse or a finger presses everything on it.
 
 **The scheme** (`input.ts`):
 
@@ -467,7 +474,7 @@ river and the hover skirt; 5 rock and the drill axe, won on a commander while th
 (`test/stages.test.ts`). Then the bosses: 8 one, 9 three, 10 the giant robot.
 
 **Together** (Stage select › Players: together; not on a phone): the stage opens `JoinScreen`
-(`CoopSetup`) — fire to join, fire again ready — then the stage with every player on their own controller as one team, a HUD card each. The stage is lost only
+(`CoopSetup`) — fire to join, then Start — then the stage with every player on their own controller as one team, a HUD card each. The stage is lost only
 when every player is down. The shop after it has a tab per player.
 
 **The match screen always has an on-screen pause button** — a touch player has no Start button,
@@ -491,7 +498,8 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
 | The list of rooms; what a new room is | `screens/OnlineScreen.ts`, `screens/CreateRoomPanel.ts` |
 | Room links and codes, passwords | `screens/roomLink.ts` |
 | TURN and server settings, manual connection, what each failure says | `screens/manualConnect.ts` (panels: `connectpanel`) |
-| The room: who is in it, the host's settings, Start, the invite button | `screens/RoomScreen.ts` |
+| The room: who plays, Start, the invite button, the menu | `screens/JoinScreen.ts` |
+| The room's rules, two tabs, over the room | `screens/MatchRulesPanel.ts`, `screens/matchRules.ts` |
 | The match | `screens/GameScreen.ts`, handed a `session` |
 | The player panel, leaving, "joined / left" notes | `src/net/roomPanel.ts` (panels: `roompanel`) |
 | Default server, and which rooms are this game's | `SIGNAL_SERVER`, `ONLINE_GAME_ID` in `src/identity.ts` |
@@ -509,13 +517,13 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
   checks the password, and gives out no address before the right one.
 - **A code is pasted, never typed**: a read-only box and a paste button; a wrong format shows only a warning.
 - **Tab is reserved** for the player panel (`reservedKeys` in `src/input.ts`): no control can be put on it.
-- **Every person at a machine plays** (root AGENTS.md 26). The host's Start takes every machine to
-  `JoinScreen` (room data `phase: join`), the same screen as couch versus: each controller presses
-  fire to sit down, again to say ready. Seats are member data (`seats`: `[{c, r}]`, `c` the
-  controller on its own machine); P1 is whoever the host saw sit down first (room data `order`).
+- **Every person at a machine plays** (root AGENTS.md 26). A room is `JoinScreen`, the same screen
+  as couch versus, from the moment it is entered: each controller presses fire to sit down, and that
+  is all (no ready, no room phase). Seats are member data (`seats`: `[{c, n}]`, `c` the controller
+  on its own machine); P1 is whoever the host saw sit down first (room data `order`).
   A machine may seat up to the corners left. A phone offers one seat, `SOLO_CONTROLLER`. CPUs fill the corners left over.
-- **The host starts by hand** (owner, 2026-12-15): at least one player has joined and everyone who
-  joined is ready. A machine where nobody joined **watches**: it runs the match in step, has no tank,
+- **The host starts by hand** (owner, 2026-12-15): once at least one player has joined and nobody
+  who joined is out of contact. A machine where nobody joined **watches**: it runs the match in step, has no tank,
   and its menu pauses nobody.
 - **A room outlives its matches** (owner, 2026-12-15). Pause › Back to the waiting room takes a guest
   back alone; from the host it ends the match for everyone. Nobody leaves the room either way. A room
@@ -557,7 +565,7 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
 - **Losing the connection is never called leaving**: `roomOverText` for this machine, the panel's notes
   and `GameScreen`'s for the others. `pathProblem` says why a join found no way.
 - **A host whose page closes ends the room and the match.** A guest leaving leaves their tanks standing.
-- Bump `ONLINE_GAME_ID` (v10 now) when the wire changes (`TankInput`, `MatchConfig`, `RoomSetup`, the
+- Bump `ONLINE_GAME_ID` (v11 now) when the wire changes (`TankInput`, `MatchConfig`, `RoomSetup`, the
   simulation's rules): two builds that would desync then stop seeing each other's rooms. The balance files
   need no bump: rooms are listed under `ONLINE_GAME_ID.<tuningFingerprint()>`, and F5 does
   nothing while this machine is online.

@@ -5,6 +5,22 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## 2026-12-18 (28) — v0.20.0: one join screen, rules over it, no "ready"
+
+Rules: [AGENTS.md](AGENTS.md) › Controls (Versus seats whoever presses first), › Online; root AGENTS.md 31–32.
+
+- **No ready**: fire or a pad's confirm sits down; Start (F, pad Y) counts three seconds down.
+- **One screen**: Versus and an online room open on `JoinScreen`. `VersusScreen` and `RoomScreen` are gone.
+- **Rules over it**: `MatchRulesPanel`, Game and Connection tabs online; Start there offers Start / Close / Cancel.
+- **CPUs on the corners**: E / RB adds one, X / LB removes one, or click the corner.
+- **Menu**: Esc or a pad's Start opens every action as a list a pad walks (`ChoicePanel`).
+- **Score match by default.** Seats are remembered for a rematch. Rooms are `hocti.tanks.v11`.
+- **Touch only** (domgameui default): no key glyphs, no hint bar, until a key, mouse or pad press.
+- **Checked** in headless Chrome: couch (K1 + K2, CPUs, menu, rules, start, match, back seated); online
+  with two machines (room, both tabs, guest from the list, both seated, host starts, both in the match);
+  an 844×390 phone (no glyph anywhere). No console error.
+- **Not checked:** a real pad (A to join, Start for the menu), two real networks, Firefox and Safari.
+
 ## 2026-12-16 (27) — v0.19.1: a smaller web build
 
 - Bundled JS is 886 KB, was 2,401 KB: pixi comes from jsDelivr, pad databases from GitHub when needed.

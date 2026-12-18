@@ -1,6 +1,6 @@
 {
   "name": "tanks",
-  "version": "0.19.1",
+  "version": "0.20.0",
   "private": true,
   "type": "module",
   "game": {
@@ -15,6 +15,7 @@
   },
   "scripts": {
     "test": "vitest run --passWithNoTests",
+    "lab": "tsx lab/cli.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "clean": "rm -rf dist dist-electron size-report .turbo"
   },
@@ -40,6 +41,7 @@
     "@types/node": "latest",
     "happy-dom": "^20.11.1",
     "tailwindcss": "^4",
+    "tsx": "^4",
     "typescript": "latest",
     "vitest": "^4.1.10"
   }

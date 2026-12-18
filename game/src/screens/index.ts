@@ -2,7 +2,6 @@
 import './TitleScreen';
 import './MainMenu';
 import './CampaignScreen';
-import './VersusScreen';
 import './LevelsScreen';
 import './EditorScreen';
 import './EditorMenu';
@@ -19,4 +18,5 @@ import './TouchLayoutPanel';
 import './JoinScreen';
 import './ShopScreen';
 import './OnlineScreen';
-import './RoomScreen';
+import './ChoicePanel';
+import './MatchRulesPanel';

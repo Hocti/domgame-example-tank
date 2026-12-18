@@ -676,7 +676,19 @@ export const resources: Resources = {
 		"Your name": "Your name",
 		"Your network seems to block connections between players. Try another network, or a TURN server. Set one now?": "Your network seems to block connections between players. Try another network, or a TURN server. Set one now?",
 		"Your TURN server did not answer, or refused your username and password. Check its settings now?": "Your TURN server did not answer, or refused your username and password. Check its settings now?",
-		"Zoom": "Zoom"
+		"Zoom": "Zoom",
+		"Game": "Game",
+		"Connection": "Connection",
+		"Match rules": "Match rules",
+		"%special% Add a CPU": "%special% Add a CPU",
+		"Add a CPU": "Add a CPU",
+		"%bomb% Remove": "%bomb% Remove",
+		"Remove": "Remove",
+		"{{n}} points": "{{n}} points",
+		"%escape% Menu": "%escape% Menu",
+		"Press %gear% to start.": "Press %gear% to start.",
+		"Press %fire% to join. The first to press is P1, the next is P2.": "Press %fire% to join. The first to press is P1, the next is P2.",
+		"How well the CPU tanks play. How many there are is set on the corners of the join screen.": "How well the CPU tanks play. How many there are is set on the corners of the join screen."
 	},
 	"tc": {
 		"{{n}} frames": "{{n}} 影格",
@@ -1143,6 +1155,7 @@ export const resources: Resources = {
 		"taken": "已使用",
 		"Tanks are no wall to each other: drive through, but slowly.": "坦克之間不會完全阻擋：可以強行穿過，但會減速。",
 		"Tanks per player. A destroyed tank comes back at its corner — but every extra life means less HP.": "每位玩家的戰車數。被擊毀後會在起點復活，但每多一機，HP 上限便會降低。",
+		"Tap to join.": "輕按加入。",
 		"Teleporter — drive in, come out at its twin.": "傳送點：駛入後會在另一個傳送點出現。",
 		"Teleporter (place two)": "傳送點（需放置兩個）",
 		"Terrain": "地形",
@@ -1268,6 +1281,18 @@ export const resources: Resources = {
 		"Your name": "你的名稱",
 		"Your network seems to block connections between players. Try another network, or a TURN server. Set one now?": "你的網路似乎擋住了玩家之間的連線。請換一個網路，或使用 TURN 伺服器。現在設定？",
 		"Your TURN server did not answer, or refused your username and password. Check its settings now?": "你的 TURN 伺服器沒有回應，或不接受你的帳號密碼。現在檢查設定？",
-		"Zoom": "縮放"
+		"Zoom": "縮放",
+		"Game": "遊戲",
+		"Connection": "連線",
+		"Match rules": "對戰設定",
+		"%special% Add a CPU": "%special% 加入電腦",
+		"Add a CPU": "加入電腦",
+		"%bomb% Remove": "%bomb% 移除",
+		"Remove": "移除",
+		"{{n}} points": "{{n}} 分",
+		"%escape% Menu": "%escape% 選單",
+		"Press %gear% to start.": "按 %gear% 開始。",
+		"Press %fire% to join. The first to press is P1, the next is P2.": "按 %fire% 加入。最先按的是 P1，其次是 P2。",
+		"How well the CPU tanks play. How many there are is set on the corners of the join screen.": "電腦坦克有多強。數量在加入畫面的空位上設定。"
 	}
 };

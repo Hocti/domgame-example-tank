@@ -26,7 +26,6 @@ import {
 	isAway,
 	isHostHere,
 	lobby,
-	readPhase,
 	readSetup,
 	roomMatch,
 	roomSeats,
@@ -57,7 +56,9 @@ function changed(): void {
 }
 
 function failed(err: unknown): void {
-	void AlertPanel.alert(html`${t('That did not work: {{why}}', { why: err instanceof Error ? err.message : String(err) })}`);
+	void AlertPanel.alert(
+		html`${t('That did not work: {{why}}', { why: err instanceof Error ? err.message : String(err) })}`
+	);
 }
 
 function muted(): string[] {
@@ -80,8 +81,7 @@ function members(): RoomMember[] {
 	const room = l?.room;
 	if (!l || !room) return [];
 	const match = roomMatch(room);
-	const joining = !match && readPhase(room) === 'join';
-	const seats = joining ? roomSeats() : [];
+	const seats = match ? [] : roomSeats();
 	const measured = activeSession()?.pings() ?? {};
 	return room.members.map((m) => {
 		const isSelf = m.id === l.self?.id;
@@ -99,11 +99,9 @@ function members(): RoomMember[] {
 		if (match && match.machines.includes(m.id) && at === 'match')
 			row.players = match.seats.flatMap((s, k) => (s.m === m.id ? [{ name: s.name, color: seatCss(k) }] : []));
 		else if (match) row.status = t('Waiting for the next match');
-		else if (joining && at === 'join')
-			row.players = seats.flatMap((s, k) =>
-				s.memberId === m.id ? [{ name: s.name, color: seatCss(k), ready: s.ready }] : []
-			);
-		else if (joining) row.status = t('On the way');
+		else if (at === 'join')
+			row.players = seats.flatMap((s, k) => (s.memberId === m.id ? [{ name: s.name, color: seatCss(k) }] : []));
+		else row.status = t('On the way');
 		return row;
 	});
 }

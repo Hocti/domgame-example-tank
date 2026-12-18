@@ -9,27 +9,20 @@ describe('joining a versus match', () => {
 		expect(roster.joined).toEqual([100, 0, 1, 103]);
 	});
 
-	it('takes a second press as ready, and a third as not ready after all', () => {
+	it('takes a second press as nothing: sitting down is all there is, no "ready"', () => {
 		const roster = new JoinRoster(4);
-		roster.press(0);
-		expect(roster.allReady()).toBe(false);
-		roster.press(0);
-		expect([roster.isReady(0), roster.allReady()]).toEqual([true, true]);
-		roster.press(100);
-		expect(roster.allReady()).toBe(false);
-		roster.press(0);
-		expect(roster.isReady(0)).toBe(false);
+		expect(roster.press(0)).toBe(true);
+		expect(roster.press(0)).toBe(false);
+		expect(roster.joined).toEqual([0]);
 	});
 
-	it('steps back one thing at a time on cancel: not ready, out, and then off the screen', () => {
+	it('lets a player stand up, and whoever joined later moves up', () => {
 		const roster = new JoinRoster(4);
 		roster.press(0);
 		roster.press(100);
-		roster.press(0);
-		expect(roster.cancel(0)).toBe('unready');
-		expect(roster.cancel(0)).toBe('left');
+		expect(roster.leave(0)).toBe(true);
 		expect(roster.joined).toEqual([100]);
-		expect(roster.cancel(0)).toBe('back');
+		expect(roster.leave(0)).toBe(false);
 	});
 
 	it('is full at four', () => {
@@ -37,15 +30,5 @@ describe('joining a versus match', () => {
 		for (const controller of [0, 1, 2, 3]) expect(roster.press(controller)).toBe(true);
 		expect(roster.press(100)).toBe(false);
 		expect(roster.joined).toHaveLength(4);
-	});
-
-	it('drops a controller that was unplugged', () => {
-		const roster = new JoinRoster(4);
-		roster.press(100);
-		roster.press(100);
-		roster.press(0);
-		roster.drop(100);
-		expect(roster.joined).toEqual([0]);
-		expect(roster.isReady(100)).toBe(false);
 	});
 });

@@ -52,7 +52,7 @@ import {
 } from '../game/types';
 import { TouchControls, touchControlsOn } from '../components/TouchControls';
 import { MousePointer } from '../mouseAim';
-import { endMatch, isHostHere, lobby, memberName, readPhase, roomMatch, sessionClosed } from '../net/online';
+import { endMatch, isHostHere, lobby, memberName, roomMatch, sessionClosed } from '../net/online';
 import { openRoomPanel, roomNotice } from '../net/roomPanel';
 import { settings } from '../store/settings';
 import { outcomeOf, roomOverText, seatLabel, seatTag } from './labels';
@@ -469,13 +469,12 @@ export class GameScreen extends AnimScreen {
 		);
 	}
 
-	/** The host is back in the room, or takes everybody to the next match. */
+	/** The host is back in the room: the match is over for everybody. */
 	private roomChanged(): void {
 		const room = lobby()?.room;
-		if (!room || this.leaving) return;
-		if (this.finished) {
-			if (readPhase(room) === 'join') this.toRoom();
-		} else if (!roomMatch(room)) this.matchOver(t('The host ended the match.'));
+		if (!room || this.leaving || roomMatch(room)) return;
+		if (this.finished) this.toRoom();
+		else this.matchOver(t('The host ended the match.'));
 	}
 
 	/** `note` says why, about a machine still in the room; one that left the room has been announced already. */

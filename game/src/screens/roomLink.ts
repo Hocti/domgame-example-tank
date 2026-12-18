@@ -7,10 +7,11 @@ import { readRoomCode, roomLink } from '@domgame-netkit/netsignal';
 import { isElectron } from 'platform_env';
 import { sfx } from '../audio/sfx';
 import { TextPrompt } from '../components/TextPrompt';
-import { t } from '../i18n';
+import { t, t2 } from '../i18n';
 import { nav } from '../app';
 import { lobby } from '../net/online';
-import { explainFailure } from './manualConnect';
+import { roomNotice } from '../net/roomPanel';
+import { explainFailure, inviteFriend } from './manualConnect';
 
 /** The longest password a room may have. */
 export const MAX_PASSWORD = 32;
@@ -36,6 +37,33 @@ export async function copyRoomInvite(): Promise<boolean> {
 			</div>`
 	).catch(() => {});
 	return false;
+}
+
+/** Whether the room is full: nobody more can be invited. */
+export function roomFull(): boolean {
+	const room = lobby()?.room;
+	return !!room && room.members.length >= room.maxMembers;
+}
+
+/** The invite button's words: a room on the server is shared by one link or code; any other by one invite a friend. */
+export function inviteLabel(): string {
+	return lobby()?.listed === null ? t('Invite a friend') : copyInviteLabel();
+}
+
+export const INVITE_HELP = (): string =>
+	lobby()?.listed === null
+		? t2('A link, QR code or text for one friend, who sends you a reply to paste here.')
+		: t2('Send it to as many friends as you like. It brings them straight into this room.');
+
+/** The invite button: copy the room's link or code, or, with no server, open the invite for one friend. */
+export async function invite(): Promise<void> {
+	if (lobby()?.listed === null) {
+		if (!roomFull()) inviteFriend();
+		return;
+	}
+	if (!(await copyRoomInvite())) return;
+	sfx('click');
+	roomNotice(t('Copied'));
 }
 
 /**

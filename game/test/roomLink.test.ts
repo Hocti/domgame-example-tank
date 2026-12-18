@@ -49,7 +49,8 @@ async function host(opts: Partial<CreateRoomOpts> = {}): Promise<HTMLElement> {
 	await lobby.init();
 	useLobby(lobby);
 	await lobby.createRoom({ name: 'den', maxMembers: 4, data: SETUP, ...opts });
-	const el = document.createElement('app-room');
+	const el = document.createElement('app-join');
+	Object.assign(el, { kind: 'online' });
 	await UIMaster.instance.showMain(el as never);
 	await settle();
 	return el;
@@ -81,11 +82,10 @@ afterEach(async () => {
 
 describe('the invite button of a room on the server', () => {
 	const press = async (room: HTMLElement): Promise<string> => {
-		const button = room.querySelector('app-btn[name=invite]')!;
-		const label = button.textContent!.replace('▶', '').trim();
-		button.dispatchEvent(new Event('callback'));
+		const button = room.querySelector<HTMLElement>('button[name=invite]')!;
+		const label = button.textContent!.trim();
+		button.click();
 		await settle();
-		expect(button.textContent).toContain('Copied');
 		expect(document.querySelector('cp-host-invite')).toBeNull();
 		return label;
 	};

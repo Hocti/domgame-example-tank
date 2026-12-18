@@ -78,10 +78,11 @@ export const ROLLBACK_START = 6;
 
 /**
  * One player seated on one machine, as it travels in that machine's member data. `c` is the
- * controller on its own machine (meaningless anywhere else); `r` is whether they said ready;
- * `n` is what that machine calls them — their own name, or P1, P2… by its join order.
+ * controller on its own machine (meaningless anywhere else); `n` is what that machine calls them —
+ * their own name, or P1, P2… by its join order. There is no "ready": nothing is chosen per player,
+ * so sitting down is all there is to say.
  */
-export type SeatData = { c: number; r: boolean; n: string };
+export type SeatData = { c: number; n: string };
 
 /** The longest player name the room passes on; a longer one is cut. */
 const MAX_SEAT_NAME = 16;
@@ -100,7 +101,6 @@ export type RoomSeat = {
 	/** {@link onlineName}: what every machine calls this player. */
 	name: string;
 	controllerIndex: number;
-	ready: boolean;
 	/** On this machine: its controller is one of ours. */
 	local: boolean;
 	/** Its position among its own machine's seats; 0 is that machine's first player. */
@@ -114,11 +114,8 @@ export type RoomSeat = {
  */
 export type RoomMatch = { id: string; machines: string[]; seats: { m: string; c: number; name: string }[] };
 
-/** Where the room is: `room` while the host sets it up, `join` while every machine says who plays. */
-export type RoomPhase = 'room' | 'join';
-
 /** Which of the online screens a machine is on. Only those on `join` when a match starts are in it. */
-export type Whereabouts = 'room' | 'join' | 'match';
+export type Whereabouts = 'join' | 'match';
 
 let live: P2pLobby | null = null;
 /** The members of the room who are out of contact, their place kept. */
@@ -281,6 +278,13 @@ export function readSetup(room: { data: Readonly<Record<string, string>> } | Roo
 	}
 }
 
+/** Host: change some of the room's settings. Everyone, the host included, reads them back from the room. */
+export function writeSetup(patch: Partial<RoomSetup>): void {
+	const setup = live?.room && readSetup(live.room);
+	if (!setup || !isHostHere()) return;
+	void live!.setRoomData(encodeSetup({ ...setup, ...patch })).catch(() => {});
+}
+
 /** How many CPU tanks fit beside the players in the room. */
 export function cpusThatFit(setup: RoomSetup, players: number): number {
 	return Math.max(0, Math.min(setup.cpus, MAX_TANKS - players));
@@ -298,22 +302,6 @@ export function startProblem(setup: RoomSetup, players: number): string {
 // appear in (`order`, room data): the first to press anywhere is P1. A machine that seats nobody
 // watches.
 
-export function readPhase(room: { data: Readonly<Record<string, string>> }): RoomPhase {
-	return room.data.phase === 'join' ? 'join' : 'room';
-}
-
-/** Host: every machine to the join screen, with nobody seated yet. */
-export async function openJoin(): Promise<void> {
-	if (!isHostHere()) return;
-	await live!.setRoomData({ phase: 'join', order: '[]', go: null });
-}
-
-/** Host: everybody back to the room's settings. */
-export async function closeJoin(): Promise<void> {
-	if (!isHostHere()) return;
-	await live!.setRoomData({ phase: 'room', go: null });
-}
-
 export function isHostHere(): boolean {
 	return !!live?.room && live.room.hostId === live.self?.id;
 }
@@ -324,8 +312,7 @@ export function setWhereabouts(at: Whereabouts): void {
 }
 
 export function whereabouts(member: { data: Readonly<Record<string, string>> }): Whereabouts {
-	const { at } = member.data;
-	return at === 'join' || at === 'match' ? at : 'room';
+	return member.data.at === 'match' ? 'match' : 'join';
 }
 
 function parseSeats(raw: string | undefined): SeatData[] {
@@ -336,7 +323,7 @@ function parseSeats(raw: string | undefined): SeatData[] {
 		for (const s of v as Partial<SeatData>[]) {
 			if (!Number.isInteger(s?.c) || out.some((o) => o.c === s.c)) continue;
 			const n = typeof s.n === 'string' && s.n.trim() ? s.n.trim().slice(0, MAX_SEAT_NAME) : `P${out.length + 1}`;
-			if (out.push({ c: s.c!, r: s.r === true, n }) >= MAX_TANKS) break;
+			if (out.push({ c: s.c!, n }) >= MAX_TANKS) break;
 		}
 		return out;
 	} catch {
@@ -372,7 +359,6 @@ export function roomSeats(): RoomSeat[] {
 			memberName: m.name,
 			name: onlineName(m.name, s.n),
 			controllerIndex: s.c,
-			ready: s.r,
 			local: m.id === live!.self?.id,
 			index,
 		}))
@@ -414,18 +400,19 @@ export function seatsTooLate(): number[] {
 /** The machines on the join screen that nobody plays on: they watch. */
 export function watchers(): string[] {
 	const playing = new Set(roomSeats().map((s) => s.memberId));
-	return (live?.room?.members ?? []).filter((m) => whereabouts(m) === 'join' && !playing.has(m.id)).map((m) => m.name);
+	return (live?.room?.members ?? [])
+		.filter((m) => whereabouts(m) === 'join' && !playing.has(m.id))
+		.map((m) => m.name);
 }
 
 /**
- * Why the host cannot start yet, or '' once somebody has joined and everybody who has is ready and
- * in contact.
+ * Why the host cannot start yet, or '' once somebody has joined and everybody who has is in contact.
  * Translated: it names a player.
  */
 export function joinProblem(setup: RoomSetup): string {
 	const seats = roomSeats();
 	if (!seats.length) return t('Nobody has joined yet.');
-	const late = seats.find((s) => !s.ready || isAway(s.memberId));
+	const late = seats.find((s) => isAway(s.memberId));
 	if (late) return t('Waiting for {{who}}…', { who: late.name });
 	const problem = startProblem(setup, seats.length);
 	return problem && t(problem);
@@ -464,8 +451,7 @@ export function roomMatch(room: { data: Readonly<Record<string, string>> } | nul
 
 /**
  * Host: tell every machine that the match begins and which corner is whose, P1 first. The machines
- * on the join screen are in it; anyone else in the room waits for the next one. The room goes back
- * to its settings at the same time, so a machine back from the match lands there.
+ * on the join screen are in it; anyone who arrives meanwhile waits for the next one.
  */
 export async function announceStart(): Promise<void> {
 	const room = live?.room;
@@ -475,13 +461,13 @@ export async function announceStart(): Promise<void> {
 		.map((s) => ({ m: s.memberId, c: s.controllerIndex, name: s.name }));
 	const machines = room.members.filter((m) => whereabouts(m) === 'join').map((m) => m.id);
 	const match: RoomMatch = { id: crypto.randomUUID().slice(0, 8), machines, seats };
-	await live!.setRoomData({ match: JSON.stringify(match), phase: 'room', go: null });
+	await live!.setRoomData({ match: JSON.stringify(match), go: null });
 }
 
 /** Host: no match is running any more. Whoever is still in one goes back to the room. */
 export async function endMatch(): Promise<void> {
 	if (!isHostHere()) return;
-	await live!.setRoomData({ match: null, phase: 'room', go: null });
+	await live!.setRoomData({ match: null, go: null });
 }
 
 function link(l: P2pLobby, udp: boolean): MatchLink {
