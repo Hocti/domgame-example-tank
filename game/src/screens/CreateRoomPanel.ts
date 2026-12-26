@@ -1,5 +1,4 @@
-// What a room is, asked before it is opened: its name, who can find it, and whether a password is
-// asked for. None of the three can be changed afterwards.
+// Ask for the room name, visibility, ID mode and password before hosting.
 import { UIMaster, register, html } from 'domgameui';
 import { NO, type Input } from 'controlwrap';
 import type { RoomVisibility } from '@domgame-netkit/netlobby';
@@ -15,7 +14,7 @@ import '../components';
 
 const MAX_ROOM_NAME = 32;
 
-export type NewRoom = { name: string; visibility: RoomVisibility; password: string };
+export type NewRoom = { name: string; visibility: RoomVisibility; password: string; fixedId?: boolean };
 
 export function defaultRoomName(): string {
 	return t('{{who}}’s room', { who: playerName() });
@@ -29,6 +28,7 @@ export class CreateRoomPanel extends AnimPanel {
 		name: defaultRoomName(),
 		visibility: 'public',
 		password: '',
+		fixedId: false,
 	};
 	private answered = false;
 	answer: (room: NewRoom | null) => void = () => {};
@@ -92,6 +92,11 @@ export class CreateRoomPanel extends AnimPanel {
 		this.set({ visibility: value === t('Private') ? 'private' : 'public' });
 	};
 
+	private onRoomId = (): void => {
+		const { value } = this.querySelector<HTMLElement & { value: string }>('app-select[name=room-id]')!;
+		this.set({ fixedId: value === t('Fixed') });
+	};
+
 	private open = (): void => {
 		const { room } = this;
 		this.answered = true;
@@ -101,7 +106,7 @@ export class CreateRoomPanel extends AnimPanel {
 	};
 
 	render() {
-		const { name, visibility, password } = this.room;
+		const { name, visibility, password, fixedId } = this.room;
 		const row = (label: string, value: string) =>
 			html`<span class="flex max-w-[32rem] gap-3"
 				><span class="shrink-0 opacity-70">${label}</span><span class="truncate">${value}</span></span
@@ -126,6 +131,14 @@ export class CreateRoomPanel extends AnimPanel {
 							>`
 						: ''
 				}
+				<app-select
+					name="room-id"
+					options=${[t('Random'), t('Fixed')].join(',')}
+					value=${fixedId ? t('Fixed') : t('Random')}
+					help=${t2('A fixed ID lets friends reuse the same invite when you reopen this type of room.')}
+					@callback=${this.onRoomId}
+					>${t('Room ID')}</app-select
+				>
 				<p class="min-h-[3.4rem] px-1 text-[1rem] leading-snug text-white/65">
 					${
 						visibility === 'private'

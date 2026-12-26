@@ -38,6 +38,22 @@ export function hasTurn(): boolean {
 	return turnIceServer(settings.get().online.turn) !== null;
 }
 
+/** Check the data channel used by the room before contacting the listing server. */
+export function canPlayOnline(): boolean {
+	if (!P2pLobby.supported()) return false;
+	let pc: RTCPeerConnection | undefined;
+	try {
+		pc = new RTCPeerConnection();
+		pc.createDataChannel('lobby', { negotiated: true, id: 0, ordered: true });
+		return true;
+	} catch (err) {
+		console.warn('Could not initialize a WebRTC data channel', err);
+		return false;
+	} finally {
+		pc?.close();
+	}
+}
+
 /** What the host decides for the room. Kept short: it is listed with the room. */
 export type RoomSetup = VersusRules & {
 	mapId: string;
@@ -169,7 +185,13 @@ async function stand(rendezvous?: Rendezvous): Promise<P2pLobby | null> {
 		maxMembers: MAX_MACHINES,
 		resumeMs: () => ((live?.room && readSetup(live.room)?.wait) || DEFAULT_WAIT) * 1000,
 	});
-	await next.init();
+	try {
+		await next.init();
+	} catch (err) {
+		next.dispose();
+		if (mine !== connection) return null;
+		throw err;
+	}
 	if (mine !== connection) {
 		next.dispose();
 		return null;
@@ -200,7 +222,12 @@ export function isAway(id: string): boolean {
 export async function connect(): Promise<P2pLobby | null> {
 	disconnect();
 	const mine = connection;
-	const rendezvous = new SignalClient(signalServer(), gameKey());
+	let fixedRoomKey = settings.get().online.fixedRoomKey;
+	if (!fixedRoomKey) {
+		fixedRoomKey = crypto.randomUUID();
+		settings.set({ online: { fixedRoomKey } });
+	}
+	const rendezvous = new SignalClient(signalServer(), gameKey(), { fixedRoomKey });
 	const health = await rendezvous.health().catch(() => null);
 	if (mine !== connection) return null;
 	if (!health?.ok) throw new Error(t2('The online service is not available right now.'));

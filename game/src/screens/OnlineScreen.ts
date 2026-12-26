@@ -14,6 +14,7 @@ import { nav } from '../app';
 import { getRecipe } from '../game/maps';
 import { MAX_TANKS } from '../game/matchSetup';
 import {
+	canPlayOnline,
 	connect,
 	connectManually,
 	disconnect,
@@ -46,29 +47,36 @@ export class OnlineScreen extends AnimScreen {
 	/** The room this page's link leads to: entered as soon as the server is reached. */
 	room = '';
 
-	private status: 'connecting' | 'ready' | 'failed' = 'connecting';
+	private status: 'connecting' | 'ready' | 'failed' | 'unsupported' = 'connecting';
 	private failure = '';
-	private rooms: RoomBrief[] = [];
+	private listFailed = false;
+	private rooms: RoomBrief[] | null = null;
 	/** True while a room is being opened or joined: one thing at a time. */
 	private busy = false;
 	private timer = 0;
 	private gone = false;
-	private opening: Promise<void> = Promise.resolve();
 
 	connectedCallback(): void {
 		super.connectedCallback();
-		if (this.invite) return;
-		if (lobby()?.caps.listRooms && !lobby()!.room) {
+		const current = lobby();
+		if (!this.invite && current?.caps.listRooms && !current.room) {
 			this.status = 'ready';
-			this.listen();
-		} else this.opening = this.open();
+		} else if (!canPlayOnline()) this.status = 'unsupported';
 	}
 
 	async enterAni(): Promise<void> {
 		await super.enterAni();
 		if (this.gone) return;
-		if (this.invite) this.join(this.invite);
-		else if (this.room) void this.followLink();
+		if (this.status === 'unsupported') {
+			if (this.room || this.invite) forgetLink();
+			void AlertPanel.alert(
+				html`${t('Online play needs WebRTC, but this browser could not start it. Select OK to return to the main menu.')}`
+			).then(() => {
+				if (!this.gone) this.back();
+			});
+		} else if (this.invite) this.join(this.invite);
+		else if (this.status === 'ready') this.ready();
+		else void this.open();
 	}
 
 	disconnectedCallback(): void {
@@ -91,22 +99,18 @@ export class OnlineScreen extends AnimScreen {
 		return super.captureInput(ip);
 	}
 
-	private async followLink(): Promise<void> {
-		await this.opening;
-		if (this.gone || this.status !== 'ready') return;
-		const id = this.room;
-		this.room = '';
-		forgetLink();
-		await this.enter(id);
-	}
-
 	private back = (): void => {
+		this.gone = true;
 		disconnect();
 		nav.toMenu();
 	};
 
 	private async open(): Promise<void> {
+		if (this.busy || this.gone) return;
+		clearInterval(this.timer);
 		this.status = 'connecting';
+		this.listFailed = false;
+		this.rooms = null;
 		this.requestUpdate();
 		try {
 			if (!(await connect())) return;
@@ -115,12 +119,23 @@ export class OnlineScreen extends AnimScreen {
 			this.status = 'failed';
 			this.failure = err instanceof Error ? err.message : String(err);
 			this.requestUpdate();
+			void AlertPanel.alert(html`${t(this.failure)} ${t('Manual connection works without it.')}`);
 			return;
 		}
 		if (this.gone) return;
+		this.ready();
+	}
+
+	private ready(): void {
 		this.status = 'ready';
-		this.listen();
 		this.requestUpdate();
+		if (this.room) {
+			const id = this.room;
+			this.room = '';
+			forgetLink();
+			void this.enter(id);
+		}
+		this.listen();
 	}
 
 	private listen(): void {
@@ -131,14 +146,18 @@ export class OnlineScreen extends AnimScreen {
 
 	private refresh = async (): Promise<void> => {
 		const l = lobby();
-		if (!l?.caps.listRooms || this.busy) return;
+		if (!l?.caps.listRooms || this.busy || this.gone) return;
 		try {
-			this.rooms = await l.listRooms();
-			this.failure = '';
+			const rooms = await l.listRooms();
+			if (this.gone || lobby() !== l) return;
+			this.rooms = rooms;
+			this.listFailed = false;
 		} catch (err) {
-			this.failure = err instanceof Error ? err.message : String(err);
+			if (this.gone || lobby() !== l) return;
+			console.warn('Could not load the online room list', err);
+			this.listFailed = true;
 		}
-		if (!this.gone) this.requestUpdate();
+		this.requestUpdate();
 	};
 
 	private rename = (): void => {
@@ -162,8 +181,27 @@ export class OnlineScreen extends AnimScreen {
 
 	/** A room listed nowhere: the room screen then offers the invite that leads to it. */
 	private async hostManually(): Promise<void> {
-		if (this.busy || !(await connectManually())) return;
+		if (this.busy || this.gone) return;
+		this.busy = true;
+		this.requestUpdate();
+		let connected: boolean;
+		try {
+			connected = !!(await connectManually());
+		} catch (err) {
+			if (!this.gone) this.manualHostFailed(err);
+			return;
+		} finally {
+			this.busy = false;
+			this.requestUpdate();
+		}
+		if (!connected || this.gone) return;
 		await this.openRoom({ name: defaultRoomName(), visibility: 'private', password: '' });
+	}
+
+	private manualHostFailed(err: unknown): void {
+		this.status = 'failed';
+		this.failure = t2('Could not open a room.');
+		explainFailure(err, (why) => t('Could not open a room: {{why}}', { why }));
 	}
 
 	private join(invite = ''): void {
@@ -183,6 +221,7 @@ export class OnlineScreen extends AnimScreen {
 		const l = lobby();
 		if (!l || this.busy) return;
 		this.busy = true;
+		this.requestUpdate();
 		const v = settings.get().versus;
 		setHostLevel(undefined);
 		try {
@@ -202,12 +241,15 @@ export class OnlineScreen extends AnimScreen {
 					...NET_DEFAULTS,
 				}),
 			});
+			if (this.gone || lobby() !== l) return;
 			sfx('click');
 			nav.toRoom();
 		} catch (err) {
+			if (this.gone || lobby() !== l) return;
 			this.busy = false;
 			this.requestUpdate();
-			void AlertPanel.alert(html`${t('Could not open a room: {{why}}', { why: (err as Error).message })}`);
+			if (l.caps.listRooms) explainFailure(err, (why) => t('Could not open a room: {{why}}', { why }));
+			else this.manualHostFailed(err);
 		}
 	}
 
@@ -218,10 +260,13 @@ export class OnlineScreen extends AnimScreen {
 		this.requestUpdate();
 		try {
 			await enterRoom(l, id, locked);
+			if (this.gone || lobby() !== l) return;
 			sfx('click');
 			nav.toRoom();
 		} catch (err) {
+			if (this.gone || lobby() !== l) return;
 			this.busy = false;
+			this.requestUpdate();
 			explainFailure(err);
 			void this.refresh();
 		}
@@ -239,10 +284,9 @@ export class OnlineScreen extends AnimScreen {
 		if (this.busy) return t('Connecting to the room…');
 		if (this.status === 'connecting') return t('Connecting…');
 		if (this.status === 'failed')
-			return html`<span class="text-amber-300"
-				>${t(this.failure)} ${t('Manual connection works without it.')}</span
-			>`;
-		if (this.failure) return html`<span class="text-amber-300">${t(this.failure)}</span>`;
+			return html`<span class="text-amber-300">${t(this.failure)}</span>`;
+		if (this.listFailed)
+			return html`<span class="text-amber-300">${t('Could not load the room list. Retrying…')}</span>`;
 		return t('Playing as {{name}}', { name: playerName() });
 	}
 
@@ -297,9 +341,13 @@ export class OnlineScreen extends AnimScreen {
 					>${t('Try again')}</app-btn
 				>
 			</div>`;
-		if (!ready || this.rooms.length === 0)
+		if (!ready || !this.rooms?.length)
 			return html`<div class="${box} items-center justify-center px-6 text-center text-[1.2rem] text-white/60">
-				${ready ? t('No rooms are open. Open one and tell a friend.') : t('Connecting…')}
+				${this.listFailed
+					? ''
+					: !ready || !this.rooms
+						? t('Connecting…')
+						: t('No rooms are open. Open one and tell a friend.')}
 			</div>`;
 		return html`<div class=${box}>
 			<app-scroll name="rooms" class="text-[1.2rem]">
@@ -321,6 +369,7 @@ export class OnlineScreen extends AnimScreen {
 	}
 
 	render() {
+		if (this.status === 'unsupported') return null;
 		const ready = this.status === 'ready';
 		return html`<div class="absolute inset-0 flex flex-col items-center justify-center gap-4 pb-20">
 			<h2 class="text-[2.4rem] font-black">${t('Online')}</h2>

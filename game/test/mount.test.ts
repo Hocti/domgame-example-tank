@@ -1,16 +1,67 @@
 // End-to-end boot check: mountGame() must put a visible title screen in the container, and the
 // first press must reach the main menu. Anything that throws inside mountGame leaves an empty
 // div and no error anywhere the other tests look.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { UIMaster } from 'domgameui';
+import { nav } from '../src/app';
+import { changeLanguage } from '../src/i18n';
 import { mountGame } from '../src/index';
 
 describe('mountGame', () => {
-	it('boots and renders the title screen', async () => {
+	it('boots and reports both WebRTC and online service failures', async () => {
 		const container = document.createElement('div');
 		document.body.appendChild(container);
 		await expect(mountGame(container)).resolves.toBeUndefined();
 		await new Promise((r) => setTimeout(r, 0));
 		expect(container.querySelector('app-title')).not.toBeNull();
 		expect(container.textContent?.trim()).not.toBe('');
+
+		try {
+			changeLanguage('en');
+			const fetch = vi.fn(async () => Response.json({}, { status: 503 }));
+			vi.stubGlobal('fetch', fetch);
+			vi.stubGlobal('RTCPeerConnection', undefined);
+
+			nav.toOnline({ room: 'abcdefgh23' });
+			await vi.waitFor(
+				() => expect(container.querySelector('app-alert')?.textContent ?? '').toContain('return to the main menu'),
+				{ timeout: 2500 }
+			);
+			expect(fetch).not.toHaveBeenCalled();
+			UIMaster.instance.sendUITap('cancel');
+			await vi.waitFor(() => expect(container.querySelector('app-mainmenu')).not.toBeNull());
+
+			const close = vi.fn();
+			vi.stubGlobal(
+				'RTCPeerConnection',
+				class {
+					createDataChannel() {}
+					close = close;
+				}
+			);
+			nav.toOnline();
+			await vi.waitFor(
+				() =>
+					expect(container.querySelector('app-alert')?.textContent ?? '').toContain(
+						'The online service is not available'
+					),
+				{ timeout: 2500 }
+			);
+			expect(close).toHaveBeenCalledOnce();
+			expect(fetch).toHaveBeenCalledOnce();
+			UIMaster.instance.sendUITap('cancel');
+			await vi.waitFor(() => expect(container.querySelector('app-alert')).toBeNull());
+			expect(container.querySelector('app-online')?.textContent).toContain('Manual connection');
+			expect(container.querySelector('app-online')?.textContent).toContain('Try again');
+
+			fetch.mockResolvedValueOnce(Response.json({ ok: true }));
+			container.querySelector('app-btn[name="retry"]')?.dispatchEvent(new Event('callback'));
+			await vi.waitFor(() =>
+				expect(container.querySelector('app-online')?.textContent).toContain('Could not load the room list')
+			);
+			expect(container.querySelector('app-online')?.textContent).not.toContain('No rooms are open');
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 });

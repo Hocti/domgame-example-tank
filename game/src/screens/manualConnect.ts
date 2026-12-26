@@ -50,13 +50,17 @@ export function pathProblem(path: PathReport | undefined, turn: boolean): string
 	return t('A router or firewall blocks the direct connection between you. You need a TURN server. Set one now?');
 }
 
-export function explainFailure(err: unknown): void {
-	const { code = '', message = '', path } = err as { code?: string; message?: string; path?: PathReport };
+export function explainFailure(
+	err: unknown,
+	describe: (why: string) => string = (why) => t('Could not connect: {{why}}', { why })
+): void {
+	const { code = '', message, path } = (err ?? {}) as { code?: string; message?: string; path?: PathReport };
 	// Called off by the player, or overtaken by something else they asked for.
 	if (code === 'cancelled') return;
 	if (code !== 'peer_unreachable') {
-		const known = FAILURES[code];
-		void AlertPanel.alert(html`${known ? t(known) : t('Could not connect: {{why}}', { why: message })}`);
+		const known = Object.hasOwn(FAILURES, code) ? FAILURES[code] : undefined;
+		const why = message || (typeof err === 'string' ? err : '');
+		void AlertPanel.alert(html`${known ? t(known) : why ? describe(why) : t('Could not connect.')}`);
 		return;
 	}
 	void AlertPanel.confirm(html`${pathProblem(path, hasTurn())}`).then((yes) => {

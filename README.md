@@ -5,7 +5,7 @@ example game of [domgameonline](https://github.com/Hocti/domgameonline) — a fr
 pad-first browser and Steam games with deterministic rollback netplay
 ([netkit](https://github.com/Hocti/netkit)).
 
-Play the web build: <https://pub-c4fc89a0a637475aa083d39dacfab991.r2.dev/index.html>
+Play the web build: <https://tank.domgamenetkit.pages.dev/>
 
 ## Running it
 

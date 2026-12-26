@@ -6,7 +6,8 @@ export class AppAlert extends DguAlertPanel {
 	static readonly tag = 'app-alert';
 	connectedCallback() {
 		this.style.cssText =
-			'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);min-width:32rem;max-width:44rem;padding:2rem;' +
+			'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);' +
+			'min-width:min(32rem,94%);max-width:min(44rem,94%);padding:2rem;' +
 			'border-radius:1rem;background:rgba(13,15,24,.97);color:#fff;border:1px solid rgba(255,255,255,.12);' +
 			'box-shadow:0 24px 80px rgba(0,0,0,.7);backdrop-filter:blur(8px)';
 		super.connectedCallback();
@@ -17,7 +18,7 @@ export class AppAlert extends DguAlertPanel {
 	// highlights the first button (Yes / OK) the moment the panel appears.
 	render() {
 		return html`<div class="flex flex-col gap-7 text-[1.4rem]">
-			<div class="leading-relaxed">${this.content}</div>
+			<div class="break-words leading-relaxed">${this.content}</div>
 			<div class="flex justify-center gap-3">
 				${
 					this.alertType === 'alert'

@@ -5,7 +5,7 @@ A grid-arena tank battler for 1–4 players, modelled on Bomberman and on the ow
 from a recipe and the match seed: clumps of trees, brick walls and rock (at most half the map), hazards (mud, electric strips,
 turrets, ice, lava, water, conveyors, rails), walled shops — and loot everywhere, about a fifth of
 it power-ups. Tanks break the terrain to reach each other and the loot inside it, and the last
-tank rolling wins. Published as a web build on Cloudflare R2 at <https://pub-c4fc89a0a637475aa083d39dacfab991.r2.dev/index.html>. The game's name on screen
+tank rolling wins. The web build is published at <https://tank.domgamenetkit.pages.dev/>. The game's name on screen
 is **Tank!** — one tank, an exclamation mark (owner, 2026-12-13; `package.json`'s `game.title`); the
 id everywhere else (`GAME_ID`, folders, storage keys) stays `tanks`.
 
@@ -593,14 +593,18 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
 
 ## Verifying a change
 
-**When a task is finished, publish it to Cloudflare R2** (owner, 2026-12-13: the frontend is no
-longer deployed to Vercel) — the live build is how the owner plays it. First bump
-`game/package.json`'s `version`: the title screen shows it, and it is how the owner tells which
-build is live. From the framework root:
-`pnpm shell -F shell-web -Game tanks --build`, then
-`node apps/shell-web/scripts/r2-upload.mjs tanks tank-web` → <https://pub-c4fc89a0a637475aa083d39dacfab991.r2.dev/index.html>
-(→ [../../docs/agent/dev-build.md](../../docs/agent/dev-build.md)). Old files stay in the bucket;
-nothing names them once `index.html` is replaced.
+**Publish the web build to the `tank` branch of Cloudflare Pages project `domgamenetkit`.**
+First bump `game/package.json`'s `version`. From the framework root:
+
+```bash
+pnpm shell -F shell-web -Game tanks --build
+npx wrangler pages deploy games/tanks/game/dist --project-name domgamenetkit --branch tank
+```
+
+The branch alias <https://tank.domgamenetkit.pages.dev/> stays stable across releases and is
+allowlisted for TURN on the Vercel signalling server. See the
+[optional TURN setup](../../libs/netkit/netsignal/README.md#optional-cloudflare-realtime-turn).
+The legacy R2 Worker remains available for browser saves tied to its origin.
 
 `pnpm --filter tanks typecheck` and `pnpm --filter tanks test`, then play it: campaign stage 1 to
 a win, stage 8 (the boss) through each of its attacks, a four-tank versus match joined from two controllers, pause and resume from both a keyboard and a pad — and once with
