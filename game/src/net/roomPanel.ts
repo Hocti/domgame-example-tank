@@ -15,6 +15,7 @@ import {
 	type VoiceTransport,
 } from 'roompanel';
 import { t } from '../i18n';
+import { settings } from '../store/settings';
 import { nav } from '../app';
 import { seatCss } from '../game/palette';
 import { sfx } from '../audio/sfx';
@@ -222,6 +223,9 @@ const voice: VoiceTransport = {
 	send(to, data) {
 		if (lobby()?.room) lobby()!.send(to, Ch.voice, data, 'unreliable');
 	},
+	sendAttention(to) {
+		if (lobby()?.room) lobby()!.send(to, Ch.voice, Uint8Array.of(0), 'reliable');
+	},
 	onPacket(cb) {
 		onVoice = cb;
 		return () => (onVoice = undefined);
@@ -255,7 +259,7 @@ function bind(next: P2pLobby | null): void {
 }
 
 export function initGameRoomPanel(): void {
-	controller ??= initRoomPanel({ room: port, voice, t, tabKey: () => true });
+	controller ??= initRoomPanel({ room: port, voice, t, noticeVolume: () => settings.get().audio.se / 100, tabKey: () => true });
 }
 
 /** Once per rendered frame, with what controlwrap read. */

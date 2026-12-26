@@ -5,6 +5,52 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## Room notifications and private voice
+
+- Joined and departed members trigger distinct sounds, including through the shared
+  background audio path. Each remote member row offers attention and hold-to-talk.
+  Current online Tank! modes use one team per seat, so team-only voice stays hidden.
+- The web build, typecheck, and 746 tests passed, including gamepad reachability.
+  Mobile PWA audio and physical microphone behavior still need device verification.
+
+## 2026-12-26 — Tank! v0.21.3 and fixed room IDs in production
+
+- Deployed [netsignal](https://netsignal.vercel.app) to Vercel with the existing Neon store
+  and [Tank! v0.21.3](https://tank.domgamenetkit.pages.dev/) to Cloudflare Pages.
+  The live HTML references the local release bundle. The production API verified random and
+  fixed rooms, private list exclusion and offer/answer delivery. Two Chromium contexts joined
+  reopened public and private rooms via the original invitations.
+- The security source review found room-member checks on voice routing and no direct
+  peer-to-command path. Private invite links grant entry to holders and fixed links remain
+  valid across reopenings. The host and room members can retain or forward voice, and signaling
+  handles reconnect credentials. Electron's game window disables renderer sandboxing and the
+  inspected shell IPC handlers lack sender checks. No security fixes were made.
+- Next: verify voice after kick, room exit and host transfer on packaged Electron, and audit
+  renderer sandboxing, navigation and IPC sender checks. Safari still needs a device check.
+  The legacy R2 Worker remains available for browser saves tied to its origin.
+
+## 2026-12-21 — online connection feedback
+
+- v0.21.1 probes the browser's WebRTC data channel before opening Online or following an invite.
+  If unavailable, the alert returns to the main menu. A signalling failure offers the existing
+  retry and manual connection paths. Room list refresh failures and manual host failures are
+  shown in the UI.
+- Typecheck, all 746 tests and the web build passed. Deployed to R2 and compared the live HTML,
+  JS and service worker with the build. The production signalling health endpoint answered for
+  the web origin. The reported iOS Safari failure still needs a real peer test to identify the
+  stage that fails.
+
+## 2026-12-21 — R2 root URL and online start investigation
+
+- Deployed `cloudflare/worker.js` bound to `tank-web`: <https://tank-web.heresplash.workers.dev/>
+  serves the existing build at `/`. The old `r2.dev` root still returns 404. Root HTML, JS,
+  manifest and missing-file status checked over HTTP.
+- Online black screen: `GameScreen` draws nothing during the start handshake, and `TanksRenderer`
+  loads and decodes all 90 SVG icons only when the match is mounted. `declareReady()` does not
+  wait for `renderer.ready`; drawing also returns until the renderer is built. Both can contribute;
+  no two-machine timing was measured and no game behavior was changed. Next: instrument a real
+  two-peer start, then address loading feedback and renderer readiness.
+
 ## 2026-12-18 (30) — melee tools fight their own way; mortar; tyres measured
 
 Rules: [AGENTS.md](AGENTS.md) › Tools (blow weapons), The balance lab (`--gap`). Committed in v0.21.0.

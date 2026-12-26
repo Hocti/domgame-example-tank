@@ -167,25 +167,32 @@ describe('every control is reachable on a pad', () => {
 		roomOfThree('B');
 		// A guest's menu: players, leave — and cancel.
 		await expectNoIslands(await menuOf(await show('main', 'app-join', { kind: 'online' })), 3);
-		// Two others to mute, a microphone, back and leave.
-		await expectNoIslands(await panel(openRoomPanel, 'rp-panel'), 5);
+		// Mute, notify and hold to talk for both other members, plus microphone, back and leave.
+		await expectNoIslands(await panel(openRoomPanel, 'rp-panel'), 9);
 		await expectNoIslands(await panel(askToLeaveRoom, 'rp-leave'), 2);
 
 		roomOfThree('A');
 		// Besides: mute for all, crown and removal per machine, the voice switch, two sliders, two automatics.
-		await expectNoIslands(await panel(openRoomPanel, 'rp-panel'), 16);
+		await expectNoIslands(await panel(openRoomPanel, 'rp-panel'), 20);
 		await expectNoIslands(await panel(askToLeaveRoom, 'rp-leave'), 4);
 	});
 
-	it('online: what a new room is, public and private, and the panel that takes a room code', async () => {
+	it('online: opens a fixed private room and reaches the join-by-code controls', async () => {
 		await lobbyAlone();
-		const panel = await show('panel', 'app-create-room');
-		await expectNoIslands(panel, 5);
-		const visibility = panel.querySelector('app-select[name=visibility]') as unknown as { add(n: number): void };
-		visibility.add(1);
+		const answer = vi.fn();
+		const panel = await show('panel', 'app-create-room', { answer });
+		await expectNoIslands(panel, 6);
+		const visibility = panel.querySelector('app-select[name=visibility]')!;
+		const roomId = panel.querySelector<HTMLElement & { value: string }>('app-select[name=room-id]')!;
+		expect(roomId.value).toBe('Random');
+		(visibility.querySelector('button') as HTMLElement).click();
+		(roomId.querySelector('button') as HTMLElement).click();
 		await settle();
-		await expectNoIslands(panel, 4);
-		await UIMaster.instance.closeAllPanel();
+		await expectNoIslands(panel, 5);
+		(panel.querySelector('app-btn[name=open]') as HTMLElement).click();
+		await vi.waitFor(() => {
+			expect(answer).toHaveBeenCalledWith(expect.objectContaining({ visibility: 'private', fixedId: true }));
+		});
 		joinByCode();
 		await settle();
 		await expectNoIslands(document.querySelector('cp-join-code')!, 2);

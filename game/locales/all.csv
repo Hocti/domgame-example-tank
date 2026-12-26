@@ -153,8 +153,11 @@ Copy that stage,Copy that stage,
 "Copy the reply code they send back, then paste it here","Copy the reply code they send back, then paste it here",先複製對方傳回的回覆碼，再在這裡貼上
 "Copy the room code or the invite link, then paste it here","Copy the room code or the invite link, then paste it here",先複製房間代碼或邀請連結，再在這裡貼上
 "Could not connect, even with your TURN server. Check its settings now?","Could not connect, even with your TURN server. Check its settings now?",已使用你的 TURN 伺服器，仍然無法連線。現在檢查設定嗎？
+Could not connect.,Could not connect.,無法連線。
 Could not connect: {{why}},Could not connect: {{why}},無法連線：{{why}}
 Could not copy. Select the text and copy it yourself.,Could not copy. Select the text and copy it yourself.,無法複製。請自行選取文字並複製。
+Could not load the room list. Retrying…,Could not load the room list. Retrying…,無法載入房間列表。正在重試…
+Could not open a room.,Could not open a room.,無法開啟房間。
 Could not open a room: {{why}},Could not open a room: {{why}},無法開設房間：{{why}}
 CPU,CPU,電腦
 CPU · Easy,CPU · Easy,電腦 · 簡單
@@ -378,6 +381,7 @@ On-screen sticks and buttons. Auto shows them on a touch screen.,On-screen stick
 One invite is for one friend. Keep the game open until they are in.,One invite is for one friend. Keep the game open until they are in.,一個邀請只供一位朋友使用。對方進入之前，請保持遊戲開啟。
 One of each per visit.,One of each per visit.,
 Online,Online,線上對戰
+"Online play needs WebRTC, but this browser could not start it. Select OK to return to the main menu.","Online play needs WebRTC, but this browser could not start it. Select OK to return to the main menu.",線上遊玩需要 WebRTC，但目前的瀏覽器無法啟用。選擇「確定」返回主選單。
 Only needed when a room cannot be reached directly. It passes the game along between you. One of you having it is enough.,Only needed when a room cannot be reached directly. It passes the game along between you. One of you having it is enough.,只有無法直接連線時才需要，由它在雙方之間轉送資料。其中一方設定即可。
 "Only sold in shops. Every shot costs 5 coins and hits for a fifth of all the coins you carry. No coins, no shot.","Only sold in shops. Every shot costs 5 coins and hits for a fifth of all the coins you carry. No coins, no shot.",只在商店出售。每發消耗 5 金幣，威力為持有金幣總數的五分之一。沒有金幣便無法發射。
 Opacity,Opacity,不透明度
@@ -683,3 +687,12 @@ Remove,Remove,移除
 Press %gear% to start.,Press %gear% to start.,按 %gear% 開始。
 "Press %fire% to join. The first to press is P1, the next is P2.","Press %fire% to join. The first to press is P1, the next is P2.",按 %fire% 加入。最先按的是 P1，其次是 P2。
 How well the CPU tanks play. How many there are is set on the corners of the join screen.,How well the CPU tanks play. How many there are is set on the corners of the join screen.,電腦坦克有多強。數量在加入畫面的空位上設定。
+Random,Random,隨機
+Fixed,Fixed,固定
+Room ID,Room ID,房間 ID
+A fixed ID lets friends reuse the same invite when you reopen this type of room.,A fixed ID lets friends reuse the same invite when you reopen this type of room.,重開同類型的房間時，好友可用原本的邀請加入。
+This server does not support fixed room IDs.,This server does not support fixed room IDs.,這個伺服器不支援固定房間 ID。
+Hold to talk privately,Hold to talk privately,按住私下通話
+Send notification sound,Send notification sound,發送通知聲
+Voice channel: Everyone,Voice channel: Everyone,語音頻道：所有人
+Voice channel: Team only,Voice channel: Team only,語音頻道：僅隊友
