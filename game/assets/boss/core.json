@@ -1,0 +1,4 @@
+{
+  "tank": { "pulse": 0.15, "radius": 17 },
+  "robot": { "pulse": 0.3, "radius": 23 }
+}

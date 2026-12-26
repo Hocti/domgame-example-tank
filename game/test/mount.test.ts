@@ -7,6 +7,16 @@ import { nav } from '../src/app';
 import { changeLanguage } from '../src/i18n';
 import { mountGame } from '../src/index';
 
+// happy-dom has no image decoder. Exercise the real manifest and asset manager.
+vi.mock('pixi.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('pixi.js')>()),
+	Assets: {
+		load: vi.fn(async () => ({ source: { resource: { toDataURL: () => 'data:image/png;base64,' } } })),
+		unload: vi.fn(),
+	},
+}));
+vi.mock('../src/game/render', () => ({ prepareBlocks: vi.fn() }));
+
 describe('mountGame', () => {
 	it('boots and reports both WebRTC and online service failures', async () => {
 		const container = document.createElement('div');
@@ -24,7 +34,10 @@ describe('mountGame', () => {
 
 			nav.toOnline({ room: 'abcdefgh23' });
 			await vi.waitFor(
-				() => expect(container.querySelector('app-alert')?.textContent ?? '').toContain('return to the main menu'),
+				() =>
+					expect(container.querySelector('app-alert')?.textContent ?? '').toContain(
+						'return to the main menu'
+					),
 				{ timeout: 2500 }
 			);
 			expect(fetch).not.toHaveBeenCalled();

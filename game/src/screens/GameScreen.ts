@@ -16,6 +16,8 @@ import type { LeaveReason } from '@domgame-netkit/netlobby';
 import { MatchRunner } from '@domgame-netkit/netplay';
 import { ControlWrap, ControllerId, PAUSE, UIInputMode, type InputGroup } from 'controlwrap';
 import { sfx, type SfxName } from '../audio/sfx';
+import type { AssetProgress } from 'platform_env';
+import { prepareMatch } from '../game/iconTextures';
 import { hiddenNow } from '../clock';
 import { t, t2 } from '../i18n';
 import { icon } from '../icons';
@@ -151,6 +153,8 @@ export class GameScreen extends AnimScreen {
 	private leaving = false;
 	private offs: (() => void)[] = [];
 
+	private ready = false;
+	private progress?: AssetProgress;
 	private renderer?: TanksRenderer;
 	private resizeObserver?: ResizeObserver;
 	private touch?: TouchControls;
@@ -204,7 +208,7 @@ export class GameScreen extends AnimScreen {
 	protected firstUpdated(): void {
 		const session = this.session;
 		if (!session) {
-			this.mount();
+			void this.prepare();
 			return;
 		}
 		session.onStart(() => {
@@ -215,10 +219,39 @@ export class GameScreen extends AnimScreen {
 		// The host's match arrives, is built and is on screen: only then is this machine ready.
 		session.onConfig((config) => {
 			this.build(config);
-			this.mount();
-			session.declareReady();
+			void this.prepare();
 			this.requestUpdate();
 		});
+	}
+
+	private async prepare(): Promise<void> {
+		try {
+			await prepareMatch(this.config, (progress) => {
+				this.progress = progress;
+				this.requestUpdate();
+			});
+			if (!this.isConnected || this.leaving) return;
+			this.mount();
+			const renderer = this.renderer!;
+			await renderer.ready;
+			if (this.renderer !== renderer || this.leaving) return;
+			renderer.draw(this.game!.fullState);
+			this.ready = true;
+			this.session?.declareReady();
+			this.requestUpdate();
+		} catch (error) {
+			console.error('[match] Could not prepare the arena', error);
+			if (!this.isConnected || this.leaving) return;
+			if (this.session) {
+				roomNotice(t('Could not load the arena. Please try again.'));
+				this.leaveOnline();
+				return;
+			}
+			this.leaving = true;
+			ControlWrap.getInstance().uiInputMode = UIInputMode.single;
+			await AlertPanel.alert(html`${t('Could not load the arena. Please try again.')}`).catch(() => {});
+			if (this.isConnected) nav.toOrigin();
+		}
 	}
 
 	private mount(): void {
@@ -243,8 +276,7 @@ export class GameScreen extends AnimScreen {
 		}
 		// At firstUpdated the host may not be laid out yet, so the fit is redone on every size change.
 		this.resizeObserver = new ResizeObserver(() => {
-			if (host.clientWidth > 0 && host.clientHeight > 0)
-				void this.renderer?.ready.then(() => this.renderer?.resize());
+			if (host.clientWidth > 0 && host.clientHeight > 0) this.renderer?.resize();
 		});
 		this.resizeObserver.observe(host);
 	}
@@ -273,6 +305,10 @@ export class GameScreen extends AnimScreen {
 
 	captureAllInput(ips: InputGroup): boolean {
 		if (this.paused || this.finished || this.leaving) return false;
+		if (!this.ready) {
+			this.session?.tick();
+			return true;
+		}
 		// The press that closes a panel over the match is not a press in the match.
 		if (UIMaster.instance.hasPanel) this.pauseArmed = false;
 		else if (!this.pauseArmed) this.pauseArmed = !pauseKeyDown(ips);
@@ -984,9 +1020,21 @@ export class GameScreen extends AnimScreen {
 		</div>`;
 	}
 
-	/** A networked match before its first frame. */
+	/** First the local assets, then the network barrier. */
 	private renderWaiting() {
-		const line = this.game ? t('Waiting for the other players…') : t('Waiting for the host…');
+		const progress = this.progress;
+		const line = !this.game
+			? t('Waiting for the host…')
+			: this.ready
+				? t('Waiting for the other players…')
+				: progress
+					? t('Loading {{files}}/{{total}} files · {{size}}/{{bytes}} KiB', {
+							files: progress.files,
+							total: progress.totalFiles,
+							size: Math.ceil(progress.bytes / 1024),
+							bytes: Math.ceil(progress.totalBytes / 1024),
+						})
+					: t('Loading…');
 		return html`<div class="pointer-events-none absolute inset-0 grid place-items-center">
 			<span class="animate-pulse text-[2rem] font-black text-white/80">${line}</span>
 		</div>`;
@@ -1091,7 +1139,7 @@ export class GameScreen extends AnimScreen {
 	}
 
 	render() {
-		const s = this.game && (!this.session || this.runner.started) ? this.game.fullState : undefined;
+		const s = this.ready && this.game && (!this.session || this.runner.started) ? this.game.fullState : undefined;
 		// One template for the screen's whole life: the canvas inside `.canvas-host` is the
 		// renderer's, and a second template would replace the element it sits in.
 		return html`<div class="absolute inset-0 bg-[#10141c]"></div>

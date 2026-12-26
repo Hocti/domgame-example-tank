@@ -1,6 +1,7 @@
 import { register, html, anyPlayerPress } from 'domgameui';
 import { ControlWrap, ControllerId, YES, PAUSE, type InputGroup } from 'controlwrap';
 import { t } from '../i18n';
+import { TITLE_ICONS } from '../game/iconTextures';
 import { icon } from '../icons';
 import { nav } from '../app';
 import { GAME_TITLE, GAME_VERSION } from '../identity';
@@ -40,7 +41,7 @@ export class TitleScreen extends AnimScreen {
 		return html`<div class="absolute inset-0 grid select-none place-items-center text-center">
 			<div>
 				<div class="flex justify-center gap-4 text-[7rem] leading-none">
-					${['o-tank', 'w-cannon', 'o-tree', 'o-brick', 'o-rock'].map((name) => icon(name))}
+					${TITLE_ICONS.map((name) => icon(name))}
 				</div>
 				<h1
 					class="mt-6 text-[11rem] font-black leading-none tracking-[0.12em]

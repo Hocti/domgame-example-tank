@@ -4,6 +4,7 @@ import { UIMaster, hintPlayerIndex } from 'domgameui';
 import { inviteInLink } from '@domgame-netkit/netlobby';
 import { roomInLink } from '@domgame-netkit/netsignal';
 import { ControlWrap, ControllerId, UIInputMode } from 'controlwrap';
+import { leaveMatch } from './game/iconTextures';
 import { createHud } from './components/Hud';
 import { controlHints } from './components/ControlHintBar';
 import type { TanksMatchSession } from './game/matchGame';
@@ -37,12 +38,17 @@ function makeScreen(tag: string, props: Record<string, unknown>): HTMLElement {
  */
 function setMain(tag: string, props: Record<string, unknown> = {}, repeatable = false): void {
 	if (!repeatable && mainTag === tag) return;
+	const leavingMatch = mainTag === 'app-game' || mainTag === 'app-shop';
 	mainTag = tag;
 	const el = makeScreen(tag, props);
 	mainChain = mainChain
 		.then(() => uim.closeAllPanel())
 		.then(() => uim.showMain(el as never))
-		.catch(() => {});
+		.then(() => {
+			// The shop keeps the whole stage. Only the next actual match can decide what to reuse.
+			if (leavingMatch && tag !== 'app-game' && tag !== 'app-shop') return leaveMatch();
+		})
+		.catch((error) => console.error('[navigation]', error));
 }
 
 function showPanel(tag: string, props: Record<string, unknown> = {}): void {

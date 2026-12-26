@@ -37,7 +37,7 @@ import {
 	waveRadius,
 	whirlStretch,
 } from './robot';
-import { iconTexture, loadIconTextures } from './iconTextures';
+import { bossResource, iconTexture } from './iconTextures';
 import { CHARGED_SHOTS, ITEMS, Item, TIRES, Tire, WEAPONS, Weapon, gearKind, type GearKind } from './items';
 import { SEAT_COLORS } from './palette';
 import { DRIFT_ANGLE } from './movement';
@@ -232,6 +232,20 @@ function blockTexture(tile: number, stage: number): Texture {
 	return tex;
 }
 
+export function prepareBlocks(): void {
+	for (const tile of Object.keys(BLOCK_ART)) {
+		for (let stage = 0; stage < WEAR_STAGES; stage++) blockTexture(Number(tile), stage);
+	}
+}
+
+type CoreData = Record<'tank' | 'robot', { pulse: number; radius: number }>;
+
+function drawCore(g: Graphics, x: number, radius: number, flash: boolean): void {
+	const size = radius * 1.12;
+	g.texture(bossResource<Texture>('core.svg'), 0xffffff, x - size, -size, 2 * size, 2 * size);
+	if (flash) g.circle(x, 0, radius - 1).fill({ color: 0xffffff });
+}
+
 /** Which look a block of `tile` shows with `hp` left. */
 function wearStage(tile: number, hp: number): number {
 	const max = blockHp(tile);
@@ -410,15 +424,16 @@ export class TanksRenderer {
 		private cnst: TanksConst,
 		private tags: readonly string[]
 	) {
-		this.ready = Promise.all([
-			this.app.init({ backgroundAlpha: 0, antialias: true, resizeTo: host, autoDensity: true, autoStart: false }),
-			loadIconTextures(),
-		]).then(() => {
-			host.appendChild(this.app.canvas);
-			this.build();
-			this.built = true;
-			this.resize();
-		});
+		this.ready = this.app
+			.init({ backgroundAlpha: 0, antialias: true, resizeTo: host, autoDensity: true, autoStart: false })
+			.then(() => {
+				if (this.disposed) return;
+				prepareBlocks();
+				host.appendChild(this.app.canvas);
+				this.build();
+				this.built = true;
+				this.resize();
+			});
 	}
 
 	private build(): void {
@@ -866,34 +881,20 @@ export class TanksRenderer {
 		g.roundRect(-H + 34, -H + 34, H * 2 - 84, H * 2 - 68, 10)
 			.fill({ color })
 			.stroke(stroke);
-		g.moveTo(H + 4, 0)
-			.lineTo(H - 22, -(H - 26))
-			.lineTo(H - 46, -(H - 26))
-			.lineTo(H - 46, H - 26)
-			.lineTo(H - 22, H - 26)
-			.closePath()
-			.fill({ color: 0xadb5bd })
-			.stroke({ color: OUTLINE, width: 4, join: 'round' });
-		g.moveTo(H + 18, 0)
-			.lineTo(H - 12, -24)
-			.lineTo(H - 12, 24)
-			.closePath()
-			.fill({ color: NOSE })
-			.stroke(stroke);
+		g.texture(bossResource<Texture>('prow.svg'), 0xffffff, H - 49, -66, 70, 132);
 		for (const y of [-34, 0, 34]) {
 			g.roundRect(-H + 40, y - 12, 44, 24, 6)
 				.fill({ color: 0x343a40 })
 				.stroke(stroke);
 			g.circle(-H + 74, y, 7).fill({ color: b.move === BossMove.rockets ? 0xff6b6b : 0x868e96 });
 		}
-		const pulse = 0.5 + 0.5 * Math.sin(state.tick * 0.15);
+		const core = bossResource<CoreData>('core.json').tank;
+		const pulse = 0.5 + 0.5 * Math.sin(state.tick * core.pulse);
 		g.roundRect(-H - 6, -40, 34, 80, 9)
 			.fill({ color: 0x212529 })
 			.stroke({ color: OUTLINE, width: 4 });
 		g.circle(-H + 10, 0, 24 + 5 * pulse).fill({ color: 0xff922b, alpha: 0.4 });
-		g.circle(-H + 10, 0, 17)
-			.fill({ color: this.weakFlash > 0 ? 0xffffff : 0xff6b00 })
-			.stroke({ color: 0xffe066, width: 3 });
+		drawCore(g, -H + 10, core.radius, this.weakFlash > 0);
 		g.circle(-H + 10, 0, 7 + 2 * pulse).fill({ color: 0xfff3bf });
 		for (const y of [-30, 30]) g.rect(-H - 2, y - 3, 24, 6).fill({ color: 0xff922b, alpha: 0.5 + 0.5 * pulse });
 	}
@@ -973,7 +974,8 @@ export class TanksRenderer {
 			}
 		}
 		// The core, on its chest (owner, 2026-12-15): behind a shut hatch, but for the eye beam and the stomp.
-		const pulse = 0.5 + 0.5 * Math.sin(state.tick * 0.3);
+		const core = bossResource<CoreData>('core.json').robot;
+		const pulse = 0.5 + 0.5 * Math.sin(state.tick * core.pulse);
 		const cx = 1.05 * PX;
 		g.roundRect(cx - 0.32 * PX, -0.6 * PX, 0.64 * PX, 1.2 * PX, 12)
 			.fill({ color: 0x212529 })
@@ -983,9 +985,7 @@ export class TanksRenderer {
 			return;
 		}
 		g.circle(cx, 0, 0.55 * PX + 8 * pulse).fill({ color: 0xff922b, alpha: 0.45 });
-		g.circle(cx, 0, 0.36 * PX)
-			.fill({ color: this.weakFlash > 0 ? 0xffffff : 0xff6b00 })
-			.stroke({ color: 0xffe066, width: 4 });
+		drawCore(g, cx, core.radius, this.weakFlash > 0);
 		g.circle(cx, 0, 0.14 * PX + 3 * pulse).fill({ color: 0xfff3bf });
 	}
 
@@ -2441,7 +2441,14 @@ export class TanksRenderer {
 		});
 	}
 
+	private disposed = false;
+
 	destroy(): void {
-		void this.ready.then(() => this.app.destroy(true, { children: true }));
+		this.disposed = true;
+		void this.ready
+			.finally(() => {
+				if (this.app.renderer) this.app.destroy(true, { children: true });
+			})
+			.catch((error) => console.error('[renderer]', error));
 	}
 }

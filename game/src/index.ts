@@ -2,7 +2,7 @@
 import { UIMaster } from 'domgameui';
 import { ControlWrap } from 'controlwrap';
 import { loadAssets } from 'platform_env';
-import { initGameI18n } from './i18n';
+import { initGameI18n, t } from './i18n';
 import { initInput } from './input';
 import { startFrameLoop } from './clock';
 import { boot } from './app';
@@ -10,15 +10,21 @@ import { listenForCheats } from './cheats';
 import { listenForTuningReload, loadTuning } from './tuning';
 import { loadStages } from './stages';
 import { initGameRoomPanel, roomPanelFrame } from './net/roomPanel';
+import { loadTitle, preloadIcons } from './game/iconTextures';
+import { prepareBlocks } from './game/render';
 import './components';
 import './screens';
 
 export async function mountGame(container: HTMLDivElement): Promise<void> {
 	initGameI18n();
 	// Root AGENTS.md #21: the asset index is complete before anything is on screen.
-	await loadAssets();
-	await loadTuning();
-	await loadStages();
+	try {
+		await loadAssets();
+		await Promise.all([loadTuning(), loadStages(), loadTitle()]);
+	} catch (error) {
+		container.textContent = t('Could not load the game. Reload to try again.');
+		throw error;
+	}
 	listenForTuningReload();
 	listenForCheats();
 	initInput();
@@ -33,4 +39,6 @@ export async function mountGame(container: HTMLDivElement): Promise<void> {
 	});
 	boot(uim);
 	initGameRoomPanel();
+	void preloadIcons().catch((error) => console.warn('[assets] Will retry at match start', error));
+	setTimeout(prepareBlocks, 0);
 }

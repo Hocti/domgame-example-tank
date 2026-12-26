@@ -22,7 +22,7 @@ games/tanks/                 ← .git lives here. Public: github.com/Hocti/domga
 └── game/                    the mounted game — "game" in package.json, exports mountGame()
     ├── assets/tuning/       the balance files: weapons, tires, items, objects .csv (see below)
     ├── assets/stages/       the campaign: one level file per stage, stage-01.json … (see The campaign)
-    ├── assets/icons/        every picture: one SVG per weapon, tyre, item, map object, effect, UI mark
+    ├── assets/icons/        common pictures: one SVG per weapon, tyre, item, map object, effect, UI mark
     ├── locales/all.csv      this game's strings → src/generated/resources.ts
     ├── test/                vitest: simulation, maps, CPU, match setup, pad reachability, mount,
     │                        whole networked matches (`matchLab`), the online room (`online`)
@@ -74,7 +74,7 @@ Run it: `pnpm shell -F shell-web -Game tanks` (web), `pnpm play steam -G tanks` 
 | `matchSetup.ts` | stage / drawn level (and who plays it: one solo seat, or up to four controllers) / who joined a versus match → `MatchConfig` |
 | `matchGame.ts` | the match as `@domgame-netkit/netplay` sees it: the input on the wire (6 bytes; the last is the developer panel's switches), the check on a host's config, and `TanksSim` — the game stepped on a fresh copy each frame, so a state handed out never changes |
 | `render.ts` | the pixi renderer; reads state, writes nothing |
-| `iconTextures.ts` | the SVGs of `assets/icons/` as pixi textures, loaded before a match's first frame |
+| `iconTextures.ts` | the UI and stage buckets, including temporary `assets/boss/` media. Only a new match replaces the stage plan. Keep it through the shop and clear it on exit |
 
 Rules a change here must keep — they are what lets this match run online through
 `@domgame-netkit/netplay`, and `test/matchLab.test.ts` plays whole networked matches to hold them:

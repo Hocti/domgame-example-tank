@@ -1,5 +1,6 @@
 // Placeholder sound: every effect is a short synthesised tone, so the game ships no audio files
 // yet. Presentation only — nothing here is read back by the simulation.
+import { bossResource } from '../game/iconTextures';
 import { settings } from '../store/settings';
 
 export type SfxName =
@@ -40,9 +41,10 @@ export type SfxName =
 	| 'win'
 	| 'lose';
 
+type BossSound = 'windup' | 'weak';
 type Tone = { wave: OscillatorType | 'noise'; from: number; to: number; ms: number; gain: number };
 
-const TONES: Record<SfxName, Tone> = {
+const TONES: Record<Exclude<SfxName, BossSound>, Tone> = {
 	select: { wave: 'square', from: 660, to: 660, ms: 30, gain: 0.05 },
 	click: { wave: 'square', from: 520, to: 880, ms: 70, gain: 0.08 },
 	back: { wave: 'square', from: 520, to: 300, ms: 70, gain: 0.08 },
@@ -74,9 +76,7 @@ const TONES: Record<SfxName, Tone> = {
 	ride: { wave: 'square', from: 300, to: 600, ms: 260, gain: 0.1 },
 	warp: { wave: 'sine', from: 300, to: 1500, ms: 260, gain: 0.12 },
 	alarm: { wave: 'sawtooth', from: 300, to: 600, ms: 500, gain: 0.1 },
-	windup: { wave: 'sawtooth', from: 140, to: 520, ms: 420, gain: 0.13 },
 	lock: { wave: 'square', from: 1100, to: 1100, ms: 70, gain: 0.07 },
-	weak: { wave: 'sine', from: 1300, to: 2000, ms: 90, gain: 0.13 },
 	win: { wave: 'sine', from: 520, to: 1040, ms: 500, gain: 0.15 },
 	lose: { wave: 'sine', from: 400, to: 130, ms: 600, gain: 0.15 },
 };
@@ -111,7 +111,8 @@ export function sfx(name: SfxName): void {
 	if (now * 1000 - (lastAt.get(name) ?? -Infinity) < MIN_GAP_MS) return;
 	lastAt.set(name, now * 1000);
 
-	const tone = TONES[name];
+	const tone =
+		name === 'windup' || name === 'weak' ? bossResource<Record<BossSound, Tone>>('sounds.json')[name] : TONES[name];
 	const end = now + tone.ms / 1000;
 	const gain = ac.createGain();
 	gain.gain.setValueAtTime(tone.gain * volume, now);

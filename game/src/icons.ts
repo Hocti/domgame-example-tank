@@ -4,10 +4,11 @@
 // picture comes from there, never from an emoji: those look different on every machine
 // (`test/icons.test.ts` holds that).
 import { html } from 'domgameui';
+import { loadedIconUrl } from './game/iconTextures';
 import { assetUrl } from 'platform_env';
 
 export function iconUrl(name: string): string {
-	return assetUrl(`icons/${name}.svg`);
+	return loadedIconUrl(name) ?? assetUrl(`icons/${name}.svg`);
 }
 
 /** An icon set in a line of text: it takes the size of the text around it. */

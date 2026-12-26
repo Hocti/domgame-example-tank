@@ -1,0 +1,4 @@
+{
+  "windup": { "wave": "sawtooth", "from": 140, "to": 520, "ms": 420, "gain": 0.13 },
+  "weak": { "wave": "sine", "from": 1300, "to": 2000, "ms": 90, "gain": 0.13 }
+}

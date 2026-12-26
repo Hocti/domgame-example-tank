@@ -5,6 +5,15 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## Tank! 0.21.5 — stage assets
+
+- Nested UI and boss groups use swap. The game draws the arena before starting locally
+  or declaring network readiness. See `game/src/game/iconTextures.ts` and the framework's
+  `libs/domgame-assets/README.md`. Shops leave the stage bucket alone.
+- 747 tests, typecheck and web build passed. Mobile-sized Chromium verified stalled and
+  failed downloads, cache reuse through both shops, and release at stage 10 and menu exit
+  using simulated wins. Next check the original phone PWA and two online devices.
+
 ## Room notifications and private voice
 
 - Joined and departed members trigger distinct sounds, including through the shared
