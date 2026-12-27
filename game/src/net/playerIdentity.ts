@@ -13,9 +13,13 @@ export function validPlayerId(id: string | undefined): id is string {
 	return !!id && (UUID.test(id) || /^\d{17}$/.test(id));
 }
 
+function signedInSteam(): boolean {
+	return isSteam() && steamInfo().available;
+}
+
 export function playerId(): string | undefined {
 	if (typeof window === 'undefined') return undefined;
-	const id = isSteam() ? steamInfo().steamId : (localStorage.getItem(PLAYER) ?? undefined);
+	const id = signedInSteam() ? steamInfo().steamId : (localStorage.getItem(PLAYER) ?? undefined);
 	return validPlayerId(id) ? id : undefined;
 }
 
@@ -24,7 +28,7 @@ export async function onlineIdentity(server?: SignalClient) {
 	const load = async () => {
 		let id = playerId();
 		if (!id && server) {
-			if (isSteam()) throw new Error(t2('Sign in to Steam to play online.'));
+			if (signedInSteam()) throw new Error(t2('Sign in to Steam to play online.'));
 			id = await server.issuePlayerId();
 			if (!UUID.test(id)) throw new Error(t2('The online service could not assign a player ID.'));
 			localStorage.setItem(PLAYER, id);

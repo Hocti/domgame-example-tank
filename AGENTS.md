@@ -595,7 +595,8 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
 - **Room address and identity**: the web address carries the current invite during the lobby and
   match. Reopening the host's own room address opens the host form. A second tab cannot enter that
   host's active room. The signalling service issues a public UUID on first connection, stored per
-  browser profile. Steam uses the Steam ID. Keep the separate lobby identity token private.
+  browser profile. With Steam available, use the signed-in Steam ID. Keep the separate lobby
+  identity token private.
 - **Room management**: hosts can lock admission, post an announcement and cancel a countdown.
   Between matches, hosts can change visibility, password and invitation. A replacement code
   revokes the current invitation. Guests can suggest Replay from results. Only the host starts it.
