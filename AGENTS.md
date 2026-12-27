@@ -589,9 +589,13 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
   grace period expires, the host's chosen policy applies: idle, pause, AI, or remove (last-tank
   mode only). The host can enable reopen-and-return for listed rooms. A guest with a valid
   ticket returns through normal admission and takes their old seats at a synchronized checkpoint.
-- **Room browser**: lists counts for players and devices separately. Favorites and recents only
-  show live listings, with lookup by known ID for private rooms. The room-open alert rings while
-  the Online screen polls. Member data includes voice languages, presence and loading progress.
+- **Room browser**: listings open directly. A guest saves the host from the player panel. Saved
+  hosts follow the host's public player ID to new public rooms. A known private invite can be looked
+  up by its existing room code. The room-open alert rings while the Online screen polls.
+- **Room address and identity**: the web address carries the current invite during the lobby and
+  match. Reopening the host's own room address opens the host form. A second tab cannot enter that
+  host's active room. The signalling service issues a public UUID on first connection, stored per
+  browser profile. Steam uses the Steam ID. Keep the separate lobby identity token private.
 - **Room management**: hosts can lock admission, post an announcement and cancel a countdown.
   Between matches, hosts can change visibility, password and invitation. A replacement code
   revokes the current invitation. Guests can suggest Replay from results. Only the host starts it.

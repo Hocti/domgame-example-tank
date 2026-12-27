@@ -18,6 +18,8 @@ import { manageRoom } from '../screens/manageRoom';
 import { activeNow, presence, roomUpdates, spokenLanguages, warnUnstable } from './roomStatus';
 import { t } from '../i18n';
 import { settings } from '../store/settings';
+import { savedHosts, setSavedHost } from '../store/roomHistory';
+import { validPlayerId } from './playerIdentity';
 import { nav } from '../app';
 import { seatCss } from '../game/palette';
 import { sfx } from '../audio/sfx';
@@ -32,6 +34,7 @@ import {
 	readSetup,
 	roomMatch,
 	roomSeats,
+	signalServer,
 	whereabouts,
 	type RoomSetup,
 } from './online';
@@ -130,11 +133,28 @@ function writeTuning(patch: TuningPatch): void {
 	void l.setRoomData(encodeSetup(next)).catch(failed);
 }
 
+function currentHost(id: string) {
+	const l = lobby();
+	const room = l?.room;
+	if (!room || !l.caps.listRooms || isHostHere() || room.hostId !== id) return;
+	const host = room.members.find((member) => member.id === id);
+	if (host && validPlayerId(host.data.playerId))
+		return { id: host.data.playerId, name: host.name, server: signalServer(), lastRoom: room.id };
+}
+
 const port: RoomPort = {
 	inRoom: () => !!lobby()?.room,
 	selfId: () => (lobby()?.room ? (lobby()?.self?.id ?? null) : null),
 	isHost: isHostHere,
 	members,
+	hostSaved(id) {
+		const host = currentHost(id);
+		if (host) return savedHosts(host.server).some((saved) => saved.id === host.id);
+	},
+	toggleSavedHost(id) {
+		const host = currentHost(id);
+		if (host) setSavedHost(host, !savedHosts(host.server).some((saved) => saved.id === host.id));
+	},
 	departure: (id) => departures.get(id),
 
 	powers() {

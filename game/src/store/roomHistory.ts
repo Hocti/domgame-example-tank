@@ -35,6 +35,21 @@ export function updateSavedRoom(
 	});
 }
 
+export type SavedHost = GameSettings['online']['savedHosts'][number];
+
+export function savedHosts(server: string): SavedHost[] {
+	return settings.get().online.savedHosts.filter((host) => host.server === server);
+}
+
+export function setSavedHost(host: SavedHost, saved: boolean): void {
+	const hosts = settings.get().online.savedHosts.filter((row) => row.server !== host.server || row.id !== host.id);
+	settings.set({ online: { savedHosts: saved ? [host, ...hosts] : hosts } });
+}
+
+export function roomsByHost(rooms: Iterable<RoomBrief>, id: string): RoomBrief[] {
+	return Array.from(rooms).filter((room) => room.data.hostPlayerId === id);
+}
+
 export type RoomQuery = {
 	text: string;
 	filter: 'all' | 'open' | 'waiting' | 'unlocked' | 'playing';

@@ -1,13 +1,13 @@
 import { AlertPanel, html, register, UIMaster } from 'domgameui';
 import { NO, type Input } from 'controlwrap';
-import { copyText } from 'connectpanel';
+import { copyText, type ConnectionDetails } from 'connectpanel';
 import { probeTurn, turnIceServer } from '@domgame-netkit/netlobby';
-import { readRoomCode } from '@domgame-netkit/netsignal';
-import { GAME_VERSION } from '../identity';
-import { canPlayOnline, lobby } from '../net/online';
+import { readRoomCode, SignalClient, signalBaseUrl } from '@domgame-netkit/netsignal';
+import { GAME_VERSION, SIGNAL_SERVER } from '../identity';
+import { canPlayOnline, gameKey } from '../net/online';
 import { t } from '../i18n';
-import { settings } from '../store/settings';
-import type { RoomQuery, SavedRoom } from '../store/roomHistory';
+import { setSavedHost, type RoomQuery, type SavedHost } from '../store/roomHistory';
+import type { RoomBrief } from '@domgame-netkit/netlobby';
 import { TextPrompt } from '../components/TextPrompt';
 import { ChoicePanel } from './ChoicePanel';
 import { SCROLL_PANEL_STYLE } from './panelStyle';
@@ -82,14 +82,14 @@ export async function queryRooms(query: RoomQuery, watch?: (id: string) => void)
 }
 
 // Only report enumerated outcomes, never arbitrary exceptions, server URLs or room details.
-export async function diagnostics(active: () => boolean) {
-	const server = lobby();
-	const turn = turnIceServer(settings.get().online.turn);
+export async function diagnostics(details: ConnectionDetails, active: () => boolean) {
+	const base = signalBaseUrl(details.server || SIGNAL_SERVER);
+	const turn = turnIceServer(details.turn);
 	const rtc = canPlayOnline();
 	const start = performance.now();
-	const directory = server?.caps.listRooms
-		? server
-				.listRooms()
+	const directory = base
+		? new SignalClient(base, gameKey())
+				.list()
 				.then(() => Math.round(performance.now() - start))
 				.catch(() => null)
 		: null;
@@ -115,19 +115,24 @@ export async function diagnostics(active: () => boolean) {
 	}
 }
 
+type SavedHostRooms = { host: SavedHost; rooms: RoomBrief[] };
+
 export class SavedRoomsPanel extends AnimPanel {
 	static readonly tag = 'app-saved-rooms';
 	static suspendOnExit = false;
-	rooms: SavedRoom[] = [];
-	answer: (room?: SavedRoom) => void = () => {};
-	static ask(rooms: SavedRoom[]): Promise<SavedRoom | undefined> {
+	private entries: SavedHostRooms[] = [];
+	private answer: (room?: RoomBrief) => void = () => {};
+	private chosen?: RoomBrief;
+
+	static ask(entries: SavedHostRooms[]): Promise<RoomBrief | undefined> {
 		const panel = document.createElement(this.tag) as SavedRoomsPanel;
-		panel.rooms = rooms;
+		panel.entries = entries;
 		return new Promise((resolve) => {
 			panel.answer = resolve;
 			void UIMaster.instance.showPanel(panel as never);
 		});
 	}
+
 	connectedCallback() {
 		this.style.cssText = SCROLL_PANEL_STYLE;
 		super.connectedCallback();
@@ -137,27 +142,45 @@ export class SavedRoomsPanel extends AnimPanel {
 		void this.close();
 		return true;
 	}
-	private chosen?: SavedRoom;
 	override async close() {
 		await super.close();
 		this.answer(this.chosen);
 	}
+	private unsave(host: SavedHost) {
+		setSavedHost(host, false);
+		this.entries = this.entries.filter((entry) => entry.host.id !== host.id);
+		this.requestUpdate();
+	}
 	render() {
 		return html`<div class="flex h-full w-[36rem] max-w-full flex-col gap-3">
-			<h2 class="text-center text-[1.8rem] font-black">${t('Manage saved rooms')}</h2>
+			<h2 class="text-center text-[1.8rem] font-black">${t('Saved rooms')}</h2>
 			<div class="min-h-0 flex-1">
 				<app-scroll class="text-[1.2rem]">
-					${this.rooms.map(
-						(r, i) =>
-							html`<app-btn
-								name=${'saved-' + i}
-								@callback=${() => {
-									this.chosen = r;
-									void this.close();
-								}}
-								>${r.favorite ? '★ ' : ''}${r.watch ? t('Notify') + ' · ' : ''}${r.name} ·
-								${r.id}</app-btn
-							>`
+					${this.entries.length ? '' : html`<p>${t('Save a host from the player panel after joining their room.')}</p>`}
+					${this.entries.map(
+						({ host, rooms }) =>
+							html` <app-hori .template=${'minmax(0,1fr) auto'} .loopCursor=${false}>
+								${
+								rooms.length
+									? html`<app-list
+											>${rooms.map(
+												(room) =>
+													html`<app-btn
+														name=${'saved-' + room.id}
+														@callback=${() => {
+															this.chosen = room;
+															void this.close();
+														}}
+														>${host.name} · ${room.name}</app-btn
+													>`
+											)}</app-list
+										>`
+									: html`<span>${host.name} · ${t('No room open')}</span>`
+							}
+								<app-btn name=${'unsave-' + host.id} @callback=${() => this.unsave(host)}
+									>${t('Unsave room')}</app-btn
+								>
+							</app-hori>`
 					)}
 					<app-btn name="back" @callback=${() => void this.close()}>${t('Back')}</app-btn>
 				</app-scroll>

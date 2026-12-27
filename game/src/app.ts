@@ -3,6 +3,8 @@
 import { UIMaster, hintPlayerIndex } from 'domgameui';
 import { inviteInLink } from '@domgame-netkit/netlobby';
 import { roomInLink } from '@domgame-netkit/netsignal';
+import { lobby, signalServer, useInviteServer } from './net/online';
+import { clearRoomAddress, inviteServer, syncRoomAddress } from './net/roomAddress';
 import { ControlWrap, ControllerId, UIInputMode } from 'controlwrap';
 import { leaveMatch } from './game/iconTextures';
 import { createHud } from './components/Hud';
@@ -78,11 +80,11 @@ export function boot(master: UIMaster): void {
 }
 
 /** A link into somebody's room: a listed one by its code, or an invite carried by hand. */
-export type WayIn = { room?: string; invite?: string };
+export type WayIn = { room?: string; invite?: string; server?: string; reopening?: boolean };
 
 function wayInLink(): WayIn | null {
 	const room = roomInLink(location.href);
-	if (room) return { room };
+	if (room) return { room, server: inviteServer(location.href), reopening: history.state?.tankHosted === true };
 	const invite = inviteInLink(location.href);
 	return invite ? { invite } : null;
 }
@@ -125,12 +127,15 @@ export const nav = {
 	},
 	/** The rooms other players have opened, and the way to open one. `way`: where this page's link leads. */
 	toOnline(way: WayIn = {}): void {
+		if (way.server) useInviteServer(way.server);
+		if (!way.room && roomInLink(location.href)) clearRoomAddress();
 		uiMode(UIInputMode.single);
 		controlHints.show();
 		setMain('app-online', way, true);
 	},
 	/** The room this machine is in: every machine seats its own people, as on the couch; the host opens the rules over it. */
 	toRoom(): void {
+		syncRoomAddress(lobby(), signalServer());
 		uiMode(UIInputMode.multi);
 		controlHints.hide();
 		setMain('app-join', { kind: 'online' }, true);

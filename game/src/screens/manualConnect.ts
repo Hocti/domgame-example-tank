@@ -16,11 +16,14 @@ import { sfx } from '../audio/sfx';
 import { t, t2 } from '../i18n';
 import { nav } from '../app';
 import { SIGNAL_SERVER } from '../identity';
-import { connectManually, disconnect, hasTurn, lobby, signalServer } from '../net/online';
+import { connectManually, disconnect, hasTurn, lobby, signalServer, useInviteServer } from '../net/online';
 import { settings } from '../store/settings';
+import { diagnostics } from './RoomBrowserTools';
+import { clearRoomAddress } from '../net/roomAddress';
 
 /** Untranslated, by `NetError` code. */
 const FAILURES: Record<string, string> = {
+	own_room: t2('You cannot join your own room.'),
 	room_full: t2('That room is full.'),
 	room_locked: t2('The room is locked or changing hosts. Try again later.'),
 	room_gone: t2('There is no such room. It may have closed.'),
@@ -71,6 +74,8 @@ export function explainFailure(
 export function openConnectionDetails(onSaved?: () => void): void {
 	openDetails(
 		{
+			title: t('Advanced connection settings'),
+			diagnostics,
 			load: () => ({ server: signalServer(), turn: { ...settings.get().online.turn } }),
 			save: ({ server = '', turn }) => {
 				const base = server ? signalBaseUrl(server) : SIGNAL_SERVER;
@@ -78,6 +83,7 @@ export function openConnectionDetails(onSaved?: () => void): void {
 				if (turn.url && !turnIceServer(turn))
 					return t('A TURN server needs an address like turn:example.com:3478, a username and a password.');
 				// The game's own server is the absence of a choice, so a later change of it is followed.
+				useInviteServer();
 				settings.set({ online: { server: base === SIGNAL_SERVER ? '' : base, turn } });
 				return '';
 			},
@@ -121,7 +127,7 @@ export function inviteFriend(): void {
 
 /** The page's address leads nowhere any more: a reload must not go there again. */
 export function forgetLink(): void {
-	history.replaceState(null, '', location.pathname + location.search);
+	clearRoomAddress();
 }
 
 /** Guest: into somebody's room by their invite. `cancelled` runs when the player gives up on it. */

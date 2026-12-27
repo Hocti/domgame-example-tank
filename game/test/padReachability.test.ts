@@ -14,7 +14,7 @@ import { NET_DEFAULTS, disconnect, encodeSetup, useLobby, type RoomSetup } from 
 import { askToLeaveRoom, initGameRoomPanel, openRoomPanel, roomPanelFrame } from '../src/net/roomPanel';
 import * as roomPanel from '../src/net/roomPanel';
 import { signalServer } from '../src/net/online';
-import { savedRooms, updateSavedRoom } from '../src/store/roomHistory';
+import { savedRooms, setSavedHost, updateSavedRoom } from '../src/store/roomHistory';
 import { joinByCode } from '../src/screens/roomLink';
 import { couchRules, roomRules } from '../src/screens/matchRules';
 import { deleteLevel, myLevels, newLevel } from '../src/store/levels';
@@ -36,6 +36,8 @@ const SETUP: RoomSetup = {
 	scoreHp: 50,
 	...NET_DEFAULTS,
 };
+
+const PLAYER_ID = 'ad058890-4b1c-4a19-aa31-b682e075f825';
 
 const hosting: RendezvousHosting = {
 	id: 'abcdefgh23',
@@ -68,7 +70,7 @@ async function lobbyAlone(listed: Awaited<ReturnType<Rendezvous['list']>> | null
 
 /** A room of three machines, seen from 'A'. */
 function roomOfThree(hostId: string): void {
-	const members = ['A', 'B', 'C'].map((id) => ({ id, name: id, isHost: id === hostId, data: { at: 'room' } }));
+	const members = ['A', 'B', 'C'].map((id) => ({ id, name: id, isHost: id === hostId, data: { at: 'room', playerId: PLAYER_ID } }));
 	const idle = async (): Promise<void> => {};
 	useLobby({
 		self: { id: 'A', name: 'A' },
@@ -135,7 +137,8 @@ describe('every control is reachable on a pad', () => {
 	it('online: the room list with no rooms, and the room as its host', async () => {
 		const lobby = await lobbyAlone();
 		await expectNoIslands(await show('main', 'app-online'), 8);
-		await expectNoIslands(await show('panel', 'app-online-profile'), 27);
+		await expectNoIslands(await show('panel', 'app-online-profile'), 4);
+		await expectNoIslands(await show('panel', 'app-spoken-languages'), 25);
 		await UIMaster.instance.closeAllPanel();
 		await lobby.createRoom({
 			name: 'den',
@@ -173,7 +176,7 @@ describe('every control is reachable on a pad', () => {
 		// A guest's menu: players, leave — and cancel.
 		await expectNoIslands(await menuOf(await show('main', 'app-join', { kind: 'online' })), 3);
 		// Mute, notify and hold to talk for both other members, plus microphone, back and leave.
-		await expectNoIslands(await panel(openRoomPanel, 'rp-panel'), 13);
+		await expectNoIslands(await panel(openRoomPanel, 'rp-panel'), 14);
 		await expectNoIslands(await panel(askToLeaveRoom, 'rp-leave'), 2);
 
 		roomOfThree('A');
@@ -223,28 +226,31 @@ describe('every control is reachable on a pad', () => {
 			maxMembers: 8,
 			locked: false,
 			joinable: true,
-			data: { players: '4' },
+			data: { players: '4', hostPlayerId: PLAYER_ID },
 		};
 		const notify = vi.spyOn(roomPanel, 'roomOpenNotice').mockImplementation(() => {});
-		updateSavedRoom(server, room, { favorite: true, joined: 1, watch: true });
+		const host = { server, id: PLAYER_ID, name: 'Peter', lastRoom: room.id };
+		setSavedHost(host, true);
+		updateSavedRoom(server, room, { joined: 1, watch: true });
 		try {
 			const lookup = vi.spyOn(lobby, 'lookupRoom').mockResolvedValue(null);
 			const screen = await show('main', 'app-online');
-			expect(screen.textContent).not.toContain('Favorites');
+			expect(screen.querySelector('app-btn[name^=star-]')).toBeNull();
 			expect(screen.textContent).not.toContain('Recently joined');
 			expect(screen.textContent).not.toContain('Peter');
 			lookup.mockResolvedValue(room);
 			const next = await show('main', 'app-online');
 			expect(notify).toHaveBeenCalledOnce();
 			expect(savedRooms(server)[0]?.watch).toBe(false);
-			expect(next.textContent).toContain('Favorites');
+			expect(next.querySelector('app-btn[name^=star-]')).not.toBeNull();
 			expect(next.textContent).toContain('Recently joined');
 			expect(next.textContent).not.toContain('Public rooms');
 			expect(next.textContent).toContain('2/8 devices');
-			await expectNoIslands(next, 11);
-			await expectNoIslands(await show('panel', 'app-saved-rooms', { rooms: savedRooms(server) }), 2);
+			await expectNoIslands(next, 10);
+			await expectNoIslands(await show('panel', 'app-saved-rooms', { entries: [{ host, rooms: [room] }] }), 3);
 		} finally {
 			notify.mockRestore();
+			setSavedHost(host, false);
 			updateSavedRoom(server, room, null);
 		}
 	});

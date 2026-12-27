@@ -28,6 +28,10 @@ describe('mountGame', () => {
 
 		try {
 			changeLanguage('en');
+			Object.defineProperty(navigator, 'locks', {
+				configurable: true,
+				value: { request: (_name: string, callback: () => unknown) => callback() },
+			});
 			const fetch = vi.fn(async () => Response.json({}, { status: 503 }));
 			vi.stubGlobal('fetch', fetch);
 			vi.stubGlobal('RTCPeerConnection', undefined);
@@ -67,13 +71,16 @@ describe('mountGame', () => {
 			expect(container.querySelector('app-online')?.textContent).toContain('Manual connection');
 			expect(container.querySelector('app-online')?.textContent).toContain('Try again');
 
-			fetch.mockResolvedValueOnce(Response.json({ ok: true }));
+			fetch
+				.mockResolvedValueOnce(Response.json({ ok: true }))
+				.mockResolvedValueOnce(Response.json({ id: 'ad058890-4b1c-4a19-aa31-b682e075f825' }));
 			container.querySelector('app-btn[name="retry"]')?.dispatchEvent(new Event('callback'));
 			await vi.waitFor(() =>
 				expect(container.querySelector('app-online')?.textContent).toContain('Could not load the room list')
 			);
 			expect(container.querySelector('app-online')?.textContent).not.toContain('No rooms are open');
 		} finally {
+			Reflect.deleteProperty(navigator, 'locks');
 			vi.unstubAllGlobals();
 		}
 	});

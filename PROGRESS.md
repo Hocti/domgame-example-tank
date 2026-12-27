@@ -5,6 +5,17 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## Tank! 0.22.1 — room links and saved hosts
+
+- Web links track the current room. An owned invite opens the host form when reopened
+  from its original tab or when the room has closed. Other tabs cannot join the active
+  room. Saved hosts follow their public player ID to new public room codes.
+- Updated the online browser, profile language picker, and Traditional Chinese catalog.
+  All 763 Tank tests passed. Web and Steam built. Local Chromium covered same-browser
+  rejection, link and list joins, host reload, saved hosts across room IDs, the language
+  picker, Traditional Chinese, and Steam ID selection with a simulated preload.
+- Next: validate native Steam and installed PWA on real devices. See [AGENTS.md](AGENTS.md).
+
 ## Tank! 0.22.0 — online rooms
 
 - Shipped room history and browsing, voice and player status, host admission controls,

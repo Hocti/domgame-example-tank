@@ -13,7 +13,7 @@ import {
 	seatOwners,
 	type MatchLink,
 } from '@domgame-netkit/netplay';
-import { P2pLobby, turnIceServer, type Rendezvous, type RoomBrief, type RoomDetail } from '@domgame-netkit/netlobby';
+import { P2pLobby, turnIceServer, type RoomBrief, type RoomDetail } from '@domgame-netkit/netlobby';
 import { SignalClient, signalBaseUrl } from '@domgame-netkit/netsignal';
 import { randomSeed } from 'utils/rng';
 import { t, t2 } from '../i18n';
@@ -39,6 +39,8 @@ import {
 } from './recovery';
 export { forgetPreviousRoom } from './recovery';
 import { settings } from '../store/settings';
+import { fixedRoomKey, onlineIdentity, playerId } from './playerIdentity';
+import { syncRoomAddress } from './roomAddress';
 
 /** Public STUN: it tells two players behind home routers their own outside address. */
 const STUN: RTCIceServer = { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] };
@@ -180,21 +182,18 @@ export function playerName(): string {
 }
 
 /** Where rooms are listed: the player's own choice of server, or the game's. */
-export function signalServer(): string {
-	return signalBaseUrl(settings.get().online.server) ?? SIGNAL_SERVER;
+let linkedServer: string | undefined;
+
+export function useInviteServer(server?: string): void {
+	linkedServer = server;
 }
 
-function identityToken(): string {
-	let key = settings.get().online.clientKey;
-	if (!key) {
-		key = crypto.randomUUID();
-		settings.set({ online: { clientKey: key } });
-	}
-	return key;
+export function signalServer(): string {
+	return linkedServer ?? signalBaseUrl(settings.get().online.server) ?? SIGNAL_SERVER;
 }
 
 /** Which rooms are ours. Machines with different balance numbers would play different games, so they never meet. */
-function gameKey(): string {
+export function gameKey(): string {
 	return `${ONLINE_GAME_ID}.${tuningFingerprint()}`;
 }
 
@@ -208,16 +207,19 @@ export function publicSummary(data: Readonly<Record<string, string>>): Record<st
 	return result;
 }
 
-async function stand(rendezvous?: Rendezvous): Promise<P2pLobby | null> {
+async function stand(rendezvous?: SignalClient): Promise<P2pLobby | null> {
 	const mine = connection;
+	const { id, token } = await onlineIdentity(rendezvous);
+	if (mine !== connection) return null;
 	const next = new P2pLobby({
 		name: playerName(),
-		identityToken: identityToken(),
+		identityToken: token,
+		rejectHostIdentity: true,
 		game: gameKey(),
 		rendezvous,
 		iceServers,
 		maxMembers: MAX_MACHINES,
-		listedData: publicSummary,
+		listedData: (data) => ({ ...publicSummary(data), ...(id ? { hostPlayerId: id } : {}) }),
 		resumeMs: () => ((live?.room && readSetup(live.room)?.wait) || DEFAULT_WAIT) * 1000,
 	});
 	try {
@@ -238,13 +240,20 @@ async function stand(rendezvous?: Rendezvous): Promise<P2pLobby | null> {
 function install(next: P2pLobby): void {
 	live = next;
 	listenRecovery(next, signalServer, () => !!(next.room && readSetup(next.room)?.recovery));
-	next.on('roomDataChanged', () => rememberGuest(next));
+	next.on('roomDataChanged', () => {
+		rememberGuest(next);
+		syncRoomAddress(next, signalServer());
+	});
+	next.on('hostChanged', () => syncRoomAddress(next, signalServer()));
 	next.on('peerState', ({ id, state }) => {
 		if (state === 'unstable') away.add(id);
 		else away.delete(id);
 	});
 	next.on('memberLeave', ({ id }) => away.delete(id));
-	next.on('roomClosed', () => away.clear());
+	next.on('roomClosed', () => {
+		away.clear();
+		syncRoomAddress(null, signalServer());
+	});
 }
 
 /** This member dropped off the network and is being waited for. Said by the lobby's `peerState`. */
@@ -259,12 +268,9 @@ export function isAway(id: string): boolean {
 export async function connect(): Promise<P2pLobby | null> {
 	disconnect();
 	const mine = connection;
-	let fixedRoomKey = settings.get().online.fixedRoomKey;
-	if (!fixedRoomKey) {
-		fixedRoomKey = crypto.randomUUID();
-		settings.set({ online: { fixedRoomKey } });
-	}
-	const rendezvous = new SignalClient(signalServer(), gameKey(), { fixedRoomKey });
+	const key = await fixedRoomKey();
+	if (mine !== connection) return null;
+	const rendezvous = new SignalClient(signalServer(), gameKey(), { fixedRoomKey: key });
 	const health = await rendezvous.health().catch(() => null);
 	if (mine !== connection) return null;
 	if (!health?.ok) throw new Error(t2('The online service is not available right now.'));
@@ -281,6 +287,7 @@ export function disconnect(): void {
 	connection++;
 	grants.clear();
 	continuation = undefined;
+	if (live?.room) syncRoomAddress(null, signalServer());
 	live?.dispose();
 	live = null;
 	away.clear();
@@ -378,7 +385,9 @@ export function isHostHere(): boolean {
 /** Tell the room which screen this machine is on. It seats nobody anywhere until it says so again. */
 export function setWhereabouts(at: Whereabouts): void {
 	if (at === 'join' && live) rememberGuest(live);
-	void live?.setSelfData({ at, seats: null, load: at === 'match' ? '0' : null }).catch(() => {});
+	void live
+		?.setSelfData({ at, playerId: playerId() ?? null, seats: null, load: at === 'match' ? '0' : null })
+		.catch(() => {});
 }
 
 export function whereabouts(member: { data: Readonly<Record<string, string>> }): Whereabouts {

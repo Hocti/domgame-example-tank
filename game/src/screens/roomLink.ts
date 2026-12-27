@@ -3,14 +3,16 @@
 import { AlertPanel, html } from 'domgameui';
 import { copyText, openJoinCode } from 'connectpanel';
 import { NetError, type P2pLobby } from '@domgame-netkit/netlobby';
-import { readRoomCode, roomLink } from '@domgame-netkit/netsignal';
+import { readRoomCode } from '@domgame-netkit/netsignal';
 import { isElectron } from 'platform_env';
 import { sfx } from '../audio/sfx';
 import { TextPrompt } from '../components/TextPrompt';
 import { t, t2 } from '../i18n';
 import { nav } from '../app';
 import { lobby, signalServer } from '../net/online';
-import { updateSavedRoom } from '../store/roomHistory';
+import { inviteAddress, listingBelongsTo } from '../net/roomAddress';
+import { playerId } from '../net/playerIdentity';
+import { savedHosts, setSavedHost, updateSavedRoom } from '../store/roomHistory';
 import { roomNotice } from '../net/roomPanel';
 import { explainFailure, inviteFriend } from './manualConnect';
 
@@ -20,7 +22,7 @@ export const MAX_PASSWORD = 32;
 /** What to send a friend, to bring them into the room this machine is in. */
 export function roomInvite(): string {
 	const id = lobby()?.room?.id ?? '';
-	return isElectron() ? id : roomLink(location.href, id);
+	return isElectron() ? id : inviteAddress(id, signalServer());
 }
 
 export function copyInviteLabel(): string {
@@ -72,6 +74,9 @@ export async function invite(): Promise<void> {
  * Rejects with `cancelled` when they have not.
  */
 export async function enterRoom(l: P2pLobby, id: string, locked = false): Promise<void> {
+	const listing = await l.lookupRoom?.(id).catch(() => null);
+	if (listingBelongsTo(listing ?? null, playerId())) throw new NetError('own_room', 'you cannot join your own room');
+	if (listing) locked = listing.locked;
 	let heading = t('This room has a password');
 	let ask = locked;
 	for (;;) {
@@ -81,7 +86,12 @@ export async function enterRoom(l: P2pLobby, id: string, locked = false): Promis
 		if (password === null) throw new NetError('cancelled', 'no password given');
 		try {
 			await l.joinRoom(id, { password });
-			if (l.room) updateSavedRoom(signalServer(), l.room, { joined: Date.now() });
+			const server = signalServer();
+			if (l.room) {
+				updateSavedRoom(server, l.room, { joined: Date.now() });
+				const host = savedHosts(server).find((saved) => saved.id === listing?.data.hostPlayerId);
+				if (host && host.lastRoom !== l.room.id) setSavedHost({ ...host, lastRoom: l.room.id }, true);
+			}
 			return;
 		} catch (err) {
 			if ((err as NetError).code !== 'wrong_password') throw err;

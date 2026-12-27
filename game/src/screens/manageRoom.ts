@@ -1,4 +1,4 @@
-import { settings } from '../store/settings';
+import { keepFixedRoomKey } from '../net/playerIdentity';
 import { TextPrompt } from '../components/TextPrompt';
 import { t } from '../i18n';
 import { isHostHere, lobby, roomMatch } from '../net/online';
@@ -71,7 +71,7 @@ export async function manageRoom(): Promise<void> {
 				replacementKey,
 				visibility: choice === 'rotate' ? undefined : hidden ? 'public' : 'private',
 			});
-			if (replacementKey) settings.set({ online: { fixedRoomKey: replacementKey } });
+			if (replacementKey) keepFixedRoomKey(replacementKey);
 			roomNotice(t('Invite replaced. Share the new link.'));
 		}
 	} catch {

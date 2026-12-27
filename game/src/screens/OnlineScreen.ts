@@ -4,14 +4,25 @@
 // Joining a room is what opens the link to its host.
 import { AlertPanel, register, html, repeat } from 'domgameui';
 import { NO, type Input } from 'controlwrap';
-import type { RoomBrief } from '@domgame-netkit/netlobby';
+import { NetError, type RoomBrief } from '@domgame-netkit/netlobby';
 import { sfx } from '../audio/sfx';
 import { HelpHintBar } from '../components/HelpHintBar';
 import { ChoicePanel } from './ChoicePanel';
 import { OnlineProfile } from './OnlineProfile';
-import { defaultQuery, describeQuery, diagnostics, queryRooms, SavedRoomsPanel } from './RoomBrowserTools';
-import { savedRooms, updateSavedRoom, filterRooms, playerCount, canEnter, type SavedRoom } from '../store/roomHistory';
+import { defaultQuery, describeQuery, queryRooms, SavedRoomsPanel } from './RoomBrowserTools';
+import {
+	savedRooms,
+	savedHosts,
+	roomsByHost,
+	updateSavedRoom,
+	filterRooms,
+	playerCount,
+	canEnter,
+	type SavedRoom,
+} from '../store/roomHistory';
 import { roomOpenNotice } from '../net/roomPanel';
+import { ownedRoom, listingBelongsTo } from '../net/roomAddress';
+import { playerId } from '../net/playerIdentity';
 import { t, t2 } from '../i18n';
 import { icon } from '../icons';
 import { nav } from '../app';
@@ -53,6 +64,7 @@ export class OnlineScreen extends AnimScreen {
 	invite = '';
 	/** The room this page's link leads to: entered as soon as the server is reached. */
 	room = '';
+	reopening = false;
 
 	private status: 'connecting' | 'ready' | 'failed' | 'unsupported' = 'connecting';
 	private failure = '';
@@ -65,7 +77,6 @@ export class OnlineScreen extends AnimScreen {
 	private known = new Map<string, RoomBrief>();
 	private refreshing = false;
 	private checks = new Map<string, number>();
-	private testing = false;
 	private gone = false;
 
 	connectedCallback(): void {
@@ -114,6 +125,7 @@ export class OnlineScreen extends AnimScreen {
 	private back = (): void => {
 		this.gone = true;
 		disconnect();
+		if (this.room || this.invite) forgetLink();
 		nav.toMenu();
 	};
 
@@ -147,9 +159,36 @@ export class OnlineScreen extends AnimScreen {
 			const id = this.room;
 			this.room = '';
 			forgetLink();
-			void this.enter(id);
+			void this.followLink(id);
 		}
 		this.listen();
+	}
+
+	private async followLink(id: string) {
+		const l = lobby();
+		if (!l) return;
+		const server = signalServer();
+		const owned = ownedRoom(server, id);
+		if (this.reopening && owned) {
+			await this.create(owned);
+			return;
+		}
+		if (owned) {
+			this.busy = true;
+			const listing = await l.lookupRoom(id).catch(() => undefined);
+			this.busy = false;
+			if (this.gone || l !== lobby()) return;
+			this.requestUpdate();
+			if (listing === null) {
+				await this.create(owned);
+				return;
+			}
+			if (listingBelongsTo(listing ?? null, playerId())) {
+				explainFailure(new NetError('own_room', 'you cannot join your own room'));
+				return;
+			}
+		}
+		await this.enter(id);
 	}
 
 	private listen(): void {
@@ -175,7 +214,11 @@ export class OnlineScreen extends AnimScreen {
 			const saved = savedRooms(server);
 			if (l.lookupRoom) {
 				const now = performance.now();
-				const pending = saved
+				const remembered = new Map<string, Pick<SavedRoom, 'id' | 'watch'>>([
+					...savedHosts(server).map((host) => [host.lastRoom, { id: host.lastRoom, watch: false }] as const),
+					...saved.map((room) => [room.id, room] as const),
+				]);
+				const pending = Array.from(remembered.values())
 					.filter((r) => {
 						if (known.has(r.id)) {
 							this.checks.delete(r.id);
@@ -230,29 +273,25 @@ export class OnlineScreen extends AnimScreen {
 				? (id) => {
 						if (this.gone || this.busy) return;
 						const server = signalServer();
-						const room = this.known.get(id) ??
-							savedRooms(server).find((r) => r.id === id) ?? { id, name: id };
-						updateSavedRoom(server, room, { watch: true });
+						const saved = savedRooms(server).find((r) => r.id === id);
+						const room = this.known.get(id) ?? saved ?? { id, name: id };
+						updateSavedRoom(server, room, { watch: !saved?.watch });
 						void this.refresh();
 					}
 				: undefined
 		);
 		this.requestUpdate();
 	}
-	private async test() {
-		if (this.testing || this.busy) return;
-		this.testing = true;
-		this.requestUpdate();
-		try {
-			await diagnostics(() => !this.gone);
-		} finally {
-			this.testing = false;
-			this.requestUpdate();
-		}
-	}
 	private async manage() {
-		const picked = await SavedRoomsPanel.ask(savedRooms(signalServer()));
-		if (picked && !this.gone) await this.actions(picked);
+		if (this.busy || this.gone || this.status !== 'ready') return;
+		const server = signalServer();
+		const picked = await SavedRoomsPanel.ask(
+			savedHosts(server).map((host) => ({ host, rooms: roomsByHost(this.known.values(), host.id) }))
+		);
+		if (!this.gone && server === signalServer()) {
+			this.requestUpdate();
+			if (picked) await this.enter(picked.id, picked.locked);
+		}
 	}
 	private async returnToRoom() {
 		const id = previousRoomId();
@@ -267,41 +306,6 @@ export class OnlineScreen extends AnimScreen {
 			forgetPreviousRoom();
 			this.requestUpdate();
 		}
-	}
-	private async actions(room: SavedRoom | RoomBrief) {
-		if (this.busy || this.gone) return;
-		const server = signalServer();
-		const saved = savedRooms(server).find((r) => r.id === room.id);
-		const live = this.known.get(room.id);
-		const open = live && canEnter(live);
-		const choice = await ChoicePanel.ask(room.name, [
-			...(!live || open
-				? [{ name: 'join', label: live && isPlaying(live) ? t('Join for next match') : t('Join') }]
-				: []),
-			{ name: 'favorite', label: saved?.favorite ? t('Remove favorite') : t('Add favorite') },
-			...(!open || saved?.watch
-				? [
-						{
-							name: 'watch',
-							label: saved?.watch ? t('Stop notifications') : t('Notify when open'),
-							help: t2('Keep the Online screen open to receive the alert.'),
-						},
-					]
-				: []),
-			...(saved ? [{ name: 'forget', label: t('Forget room') }] : []),
-		]);
-		if (this.busy || this.gone || server !== signalServer()) return;
-		if (choice === 'join') {
-			const current = this.known.get(room.id);
-			if (!current || canEnter(current)) await this.enter(room.id, !!current?.locked);
-		}
-		if (choice === 'favorite') updateSavedRoom(server, room, { favorite: !saved?.favorite });
-		if (choice === 'watch') updateSavedRoom(server, room, { watch: !saved?.watch });
-		if (choice === 'forget') {
-			updateSavedRoom(server, room, null);
-			this.checks.delete(room.id);
-		}
-		this.requestUpdate();
 	}
 
 	private details = (): void => {
@@ -346,9 +350,9 @@ export class OnlineScreen extends AnimScreen {
 		});
 	}
 
-	private create = async (): Promise<void> => {
+	private create = async (previous?: Pick<NewRoom, 'fixedId' | 'visibility'>): Promise<void> => {
 		if (this.busy || !lobby()) return;
-		const room = await CreateRoomPanel.ask();
+		const room = await CreateRoomPanel.ask(previous);
 		if (room && !this.gone) await this.openRoom(room);
 	};
 
@@ -442,14 +446,6 @@ export class OnlineScreen extends AnimScreen {
 					>${t('Open a room')}</app-btn
 				>
 				<app-btn
-					name="code"
-					?lock=${!ready || this.busy}
-					lockhelp=${t2('Not connected yet.')}
-					help=${t2('Into a friend’s room, by the room code or the link they sent you.')}
-					@callback=${() => this.status === 'ready' && !this.busy && joinByCode()}
-					>${t('Join by room code')}</app-btn
-				>
-				<app-btn
 					name="name"
 					?lock=${this.busy}
 					help=${t2('Name, microphone and spoken languages.')}
@@ -461,7 +457,7 @@ export class OnlineScreen extends AnimScreen {
 					?lock=${this.busy}
 					help=${t2('The server that lists rooms, and a TURN server for networks that block direct connections.')}
 					@callback=${this.details}
-					>${t('Connection details')}</app-btn
+					>${t('Advanced connection settings')}</app-btn
 				>
 				<app-btn
 					name="manual"
@@ -470,29 +466,20 @@ export class OnlineScreen extends AnimScreen {
 					@callback=${this.manual}
 					>${t('Manual connection')}</app-btn
 				>
-				<app-btn name="find" @callback=${() => void this.find()}>${t('Find rooms')}</app-btn>
-				${ready && savedRooms(signalServer()).length ? html`<app-btn name="manage" @callback=${() => void this.manage()}>${t('Manage saved rooms')}</app-btn>` : ''}
-				<app-btn name="diagnostics" ?lock=${this.testing || this.busy} @callback=${() => void this.test()}
-					>${this.testing ? t('Testing…') : t('Diagnostics')}</app-btn
-				>
 				<app-btn name="back" @callback=${this.back}>${t('Back')}</app-btn>
 			</app-scroll>
 		</div>`;
 	}
 
 	private renderRooms(ready: boolean) {
-		const box = 'flex h-[30rem] min-w-0 flex-col rounded-xl border border-white/10 bg-black/40';
+		const box = 'flex h-[22rem] min-w-0 flex-col rounded-xl border border-white/10 bg-black/40';
 		if (this.status === 'failed')
 			return html`<div class="${box} items-center justify-center">
 				<app-btn name="retry" class="text-[1.3rem]" @callback=${() => void this.open()}
 					>${t('Try again')}</app-btn
 				>
 			</div>`;
-		if (
-			!ready ||
-			!this.rooms ||
-			(!this.rooms.length && !savedRooms(signalServer()).some((r) => this.known.has(r.id)))
-		)
+		if (!ready || !this.rooms || !this.known.size)
 			return html`<div class="${box} items-center justify-center px-6 text-center text-[1.2rem] text-white/60">
 				${
 					this.listFailed
@@ -516,16 +503,16 @@ export class OnlineScreen extends AnimScreen {
 						html`<app-btn
 							name=${key + '-' + r.id}
 							?lock=${this.busy}
-							help=${t2('Join, save or manage this room.')}
-							@callback=${() => void this.actions(r)}
+							help=${isPlaying(r) ? t2('Join for next match') : t2('Join')}
+							@callback=${() => void this.enter(r.id, r.locked)}
 							>${this.roomLine(r)}</app-btn
 						>`
 				)}`;
 		};
 		const favorites = section(
 			'star',
-			t('Favorites'),
-			rows((r) => r.favorite)
+			t('Saved rooms'),
+			savedHosts(signalServer()).flatMap((host) => roomsByHost(this.known.values(), host.id))
 		);
 		const recent = section(
 			'recent',
@@ -552,7 +539,26 @@ export class OnlineScreen extends AnimScreen {
 				.loopCursor=${false}
 				.template=${'20rem minmax(0,1fr)'}
 			>
-				${this.renderActions(ready)} ${this.renderRooms(ready)}
+				${this.renderActions(ready)}
+				<app-list class="block h-[30rem] min-w-0 text-[1.15rem]" .loopCursor=${false}>
+					<app-btn name="find" ?lock=${this.busy} @callback=${() => void this.find()}
+						>${t('Find rooms')}</app-btn
+					>
+					<app-hori .template=${'minmax(0,1fr) minmax(0,1fr)'} .loopCursor=${false}>
+						<app-btn
+							name="code"
+							?lock=${!ready || this.busy}
+							lockhelp=${t2('Not connected yet.')}
+							help=${t2('Into a friend’s room, by the room code or the link they sent you.')}
+							@callback=${() => this.status === 'ready' && !this.busy && joinByCode()}
+							>${t('Join by room code')}</app-btn
+						>
+						<app-btn name="manage" ?lock=${!ready || this.busy} @callback=${() => void this.manage()}
+							>${t('Saved rooms')}</app-btn
+						>
+					</app-hori>
+					${this.renderRooms(ready)}
+				</app-list>
 			</app-hori>
 		</div>`;
 	}

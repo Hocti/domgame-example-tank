@@ -34,8 +34,9 @@ export class CreateRoomPanel extends AnimPanel {
 	answer: (room: NewRoom | null) => void = () => {};
 
 	/** Null when the player thought better of it. */
-	static ask(): Promise<NewRoom | null> {
+	static ask(previous?: Pick<NewRoom, 'fixedId' | 'visibility'>): Promise<NewRoom | null> {
 		const panel = document.createElement(CreateRoomPanel.tag) as CreateRoomPanel;
+		panel.set(previous ?? {});
 		return new Promise((resolve) => {
 			panel.answer = resolve;
 			void UIMaster.instance.showPanel(panel as never);

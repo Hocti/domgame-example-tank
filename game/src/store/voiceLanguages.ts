@@ -1,31 +1,33 @@
-import { t2 } from '../i18n';
-
 export const languages = [
-	['zh-TW', '🇹🇼', t2('Taiwan · Mandarin')],
-	['zh-CN', '🇨🇳', t2('China · Putonghua')],
-	['yue-HK', '🇭🇰', t2('Hong Kong · Cantonese')],
-	['en', '🇬🇧', t2('English')],
-	['ja', '🇯🇵', t2('Japanese')],
-	['ko', '🇰🇷', t2('Korean')],
-	['fr', '🇫🇷', t2('French')],
-	['de', '🇩🇪', t2('German')],
-	['es', '🇪🇸', t2('Spanish')],
-	['it', '🇮🇹', t2('Italian')],
-	['pt', '🇵🇹', t2('Portuguese')],
-	['pt-BR', '🇧🇷', t2('Brazilian Portuguese')],
-	['ru', '🇷🇺', t2('Russian')],
-	['pl', '🇵🇱', t2('Polish')],
-	['tr', '🇹🇷', t2('Turkish')],
-	['uk', '🇺🇦', t2('Ukrainian')],
-	['ar', '🇸🇦', t2('Arabic')],
-	['hi', '🇮🇳', t2('Hindi')],
-	['th', '🇹🇭', t2('Thai')],
-	['vi', '🇻🇳', t2('Vietnamese')],
-	['id', '🇮🇩', t2('Indonesian')],
-	['ms', '🇲🇾', t2('Malay')],
-	['fil', '🇵🇭', t2('Filipino')],
-	['nl', '🇳🇱', t2('Dutch')],
+	['zh-TW', '🇹🇼', '臺灣華語'],
+	['zh-CN', '🇨🇳', '普通话'],
+	['yue-HK', '🇭🇰', '廣東話'],
+	['en', '🇬🇧', 'English'],
+	['ja', '🇯🇵', '日本語'],
+	['ko', '🇰🇷', '한국어'],
+	['fr', '🇫🇷', 'Français'],
+	['de', '🇩🇪', 'Deutsch'],
+	['es', '🇪🇸', 'Español'],
+	['it', '🇮🇹', 'Italiano'],
+	['pt', '🇵🇹', 'Português'],
+	['pt-BR', '🇧🇷', 'Português do Brasil'],
+	['ru', '🇷🇺', 'Русский'],
+	['pl', '🇵🇱', 'Polski'],
+	['tr', '🇹🇷', 'Türkçe'],
+	['uk', '🇺🇦', 'Українська'],
+	['ar', '🇸🇦', 'العربية'],
+	['hi', '🇮🇳', 'हिन्दी'],
+	['th', '🇹🇭', 'ไทย'],
+	['vi', '🇻🇳', 'Tiếng Việt'],
+	['id', '🇮🇩', 'Bahasa Indonesia'],
+	['ms', '🇲🇾', 'Bahasa Melayu'],
+	['fil', '🇵🇭', 'Filipino'],
+	['nl', '🇳🇱', 'Nederlands'],
 ] as const;
+
+export function voiceLanguageNames(codes: readonly string[]): string {
+	return languages.filter(([code]) => codes.includes(code)).map(([, , name]) => name).join(' · ');
+}
 
 export function voiceLanguages(codes: readonly string[]): string {
 	return [...new Set(codes)]

@@ -96,12 +96,13 @@ export type GameSettings = {
 	online: {
 		mic: boolean;
 		languages: string[];
+		savedHosts: { server: string; id: string; name: string; lastRoom: string }[];
 		savedRooms: { server: string; id: string; name: string; favorite: boolean; watch: boolean; joined: number }[];
 		/** '' = never chosen: a name is made up for the session. */
 		name: string;
-		/** Who this install is to a room's ban list. Random, rolled on the first connect. */
+		/** Legacy identity token, migrated to its own browser storage key. */
 		clientKey: string;
-		/** A private key for this install's fixed room IDs. */
+		/** Legacy fixed room key, migrated to its own browser storage key. */
 		fixedRoomKey: string;
 		/** A signalling server of the player's own choosing. '' = the game's (`identity.ts`). */
 		server: string;
@@ -133,6 +134,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
 	online: {
 		mic: false,
 		languages: [],
+		savedHosts: [],
 		savedRooms: [],
 		name: '',
 		clientKey: '',
