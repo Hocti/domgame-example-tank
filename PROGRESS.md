@@ -5,14 +5,16 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
-## Tank! 0.21.5 — stage assets
+## Tank! 0.22.0 — online rooms
 
-- Nested UI and boss groups use swap. The game draws the arena before starting locally
-  or declaring network readiness. See `game/src/game/iconTextures.ts` and the framework's
-  `libs/domgame-assets/README.md`. Shops leave the stage bucket alone.
-- 747 tests, typecheck and web build passed. Mobile-sized Chromium verified stalled and
-  failed downloads, cache reuse through both shops, and release at stage 10 and menu exit
-  using simulated wins. Next check the original phone PWA and two online devices.
+- Shipped room history and browsing, voice and player status, host admission controls,
+  match recovery and replay. See the online rules in AGENTS.md.
+- 763 Tank tests and typecheck passed. Both shells built. Cloudflare Pages deployment
+  212030ef serves the verified Web build. Two Chromium contexts opened and joined a live
+  room, exchanged an announcement and opened the roster. Local two-context tests covered
+  seat recovery, departure policies and host-controlled replay.
+- Next: adapt Tank to the Steam lobby transport used by Pong and test real controllers,
+  microphones and installed PWA. The Electron build still uses WebRTC.
 
 ## Room notifications and private voice
 
