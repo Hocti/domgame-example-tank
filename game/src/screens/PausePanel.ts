@@ -8,6 +8,7 @@ import { TIRES, WEAPONS, isBomb, isSpecial } from '../game/items';
 import { Dev } from '../game/types';
 import { isHostHere } from '../net/online';
 import { openRoomPanel } from '../net/roomPanel';
+import { ControllerPanel } from './ControllerPanel';
 import type { GameScreen } from './GameScreen';
 import { PANEL_STYLE, SCROLL_PANEL_STYLE } from './panelStyle';
 import { roomPanelLabel } from './roomPanelLabel';
@@ -220,6 +221,7 @@ export class PausePanel extends AnimPanel {
 				>${t('Resume')}</app-btn
 			>
 			${this.game.gearSeat >= 0 ? this.armory() : ''}
+			${this.game.maySwitchControllers ? html`<app-btn name="switch" @callback=${() => ControllerPanel.open(this.game)}>${t('Switch controllers')}</app-btn>` : ''}
 			<app-btn
 				name="controls"
 				help=${t2('Keys and buttons, auto-aim, the touch controls and the camera.')}

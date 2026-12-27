@@ -490,7 +490,7 @@ function leaveFire(s: TanksState, c: TanksConst, i: number, inp: TankInput): voi
 export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 	const t = s.tanks[i]!;
 	const ai = t.ai;
-	const lv = LEVELS[Math.min(CPU_LEVEL_MAX, c.config.players[i]!.cpu)]!;
+	const lv = LEVELS[Math.min(CPU_LEVEL_MAX, c.config.players[i]!.cpu || 2)]!;
 	const sighted = c.config.players[i]!.sight !== undefined;
 	const wasHunting = ai.alert > 0;
 	const hunting = !sighted || watch(s, c, i);

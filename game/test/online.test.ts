@@ -5,6 +5,10 @@ import { P2pLobby, type Rendezvous, type RendezvousHosting } from '@domgame-netk
 import { MAX_TANKS } from '../src/game/matchSetup';
 import {
 	announceStart,
+	replayMatch,
+	publicSummary,
+	setCountdown,
+	countdownRunning,
 	cpusThatFit,
 	disconnect,
 	encodeSetup,
@@ -216,6 +220,36 @@ describe('who plays on each machine', () => {
 		expect(joinProblem(SETUP)).toBe('');
 	});
 
+	it('cancels a countdown and keeps non-playing guests out of a closed spectator session', async () => {
+		const { room, seats } = threeMachines();
+		room.data.noWatch = '1';
+		seats(1, [{ c: 1 }]);
+		setCountdown(true);
+		expect(countdownRunning()).toBe(true);
+		setCountdown(false);
+		expect(countdownRunning()).toBe(false);
+		await announceStart();
+		expect(roomMatch(room)?.machines).toEqual(['A', 'B']);
+	});
+
+	it('keeps member details off the list, and replays only with all the original players', async () => {
+		const { room, seats } = threeMachines();
+		seats(0, [{ c: 0 }]);
+		seats(1, [{ c: 1 }]);
+		await announceStart();
+		const first = roomMatch(room)!;
+		expect(publicSummary({ ...room.data, players: '2', announcement: 'for members only' })).toEqual({
+			...encodeSetup(SETUP),
+			players: '2',
+			playing: '1',
+		});
+		expect(await replayMatch()).toBe(false);
+		for (const m of room.members) m.data = { at: 'match' };
+		expect(await replayMatch()).toBe(true);
+		expect(roomMatch(room)?.id).not.toBe(first.id);
+		expect(roomMatch(room)?.seats).toEqual(first.seats);
+	});
+
 	it('takes the machines on the join screen into the match, and leaves the others waiting', async () => {
 		const { room, seats } = threeMachines();
 		seats(1, [{ c: 0 }]);
@@ -227,7 +261,7 @@ describe('who plays on each machine', () => {
 		expect(match.config.players.map((p) => p.controllerIndex)).toEqual([-1, -1, -1, -1]);
 		expect(match.session.seatsForPeer('A')).toEqual([]);
 		expect(match.session.seatsForPeer('B')).toEqual([0]);
-		expect(room.members[0]!.data).toEqual({ at: 'match' });
+		expect(room.members[0]!.data).toEqual({ at: 'match', load: '0' });
 		match.session.dispose();
 
 		await endMatch();

@@ -17,13 +17,16 @@ import { outcomeOf, seatLabel, strengthLabel } from './labels';
 import { PANEL_STYLE } from './panelStyle';
 import { AnimPanel } from './transitions';
 import '../components';
+import '../components/ReplayChoice';
+import { isHostHere, lobby, roomMatch, replayMatch } from '../net/online';
+import { roomNotice } from '../net/roomPanel';
 
 export class ResultPanel extends AnimPanel {
 	static readonly tag = 'app-result';
 	static suspendOnExit = false;
 	config!: MatchConfig;
 	state!: TanksState;
-	/** A networked match: the way on is back to the room, where the host starts the next one. */
+	/** A guest suggests the next action. Only the host commits it. */
 	online = false;
 
 	connectedCallback(): void {
@@ -31,7 +34,7 @@ export class ResultPanel extends AnimPanel {
 		// past that the rows scroll.
 		const stage = this.config.stage;
 		const beaten = stage !== undefined && this.won();
-		const buttons = this.online ? 1 : beaten && stage + 1 < campaignStages().length ? 4 : 3;
+		const buttons = this.online ? 4 : beaten && stage + 1 < campaignStages().length ? 4 : 3;
 		const body = Math.max(this.config.players.length * 3.6, buttons * 3.9);
 		const lines = beaten && stage + 1 === campaignStages().length ? 11 : 9;
 		this.style.cssText = `${PANEL_STYLE};padding:1.5rem;height:clamp(14rem,calc(100% - 3rem),${lines + body}rem);overflow:hidden`;
@@ -40,6 +43,35 @@ export class ResultPanel extends AnimPanel {
 		sfx(outcomeOf(this.config, this.state).good ? 'win' : 'lose');
 		super.connectedCallback();
 	}
+
+	private deciding = false;
+	private suggest = (event: CustomEvent<{ value: string }>) => {
+		const l = lobby(),
+			match = roomMatch(l?.room);
+		if (!this.online || !match || isHostHere()) return;
+		void l?.setSelfData({ suggestion: match.id + '-' + event.detail.value }).catch(() => {});
+	};
+	private decide = async (event: CustomEvent<string>) => {
+		const l = lobby(),
+			room = l?.room,
+			match = roomMatch(room);
+		if (!this.online || !isHostHere() || !l || !room || !match || this.deciding) return;
+		if (event.detail === 'room') {
+			nav.toRoom();
+			return;
+		}
+		if (event.detail !== 'replay') return;
+		this.deciding = true;
+		try {
+			if (!(await replayMatch())) {
+				this.deciding = false;
+				roomNotice(t('A player has left. Return to the room to change seats.'));
+			}
+		} catch {
+			this.deciding = false;
+			roomNotice(t('Could not start a rematch.'));
+		}
+	};
 
 	private won(): boolean {
 		return this.state.winner === this.config.players[0]!.team;
@@ -148,7 +180,13 @@ export class ResultPanel extends AnimPanel {
 				${
 					this.online
 						? html`<app-list class="block w-[16rem] shrink-0 text-[1.3rem]">
-								<app-btn name="room" @callback=${() => nav.toRoom()}>${t('Back to the room')}</app-btn>
+								<app-replay
+									name="suggest"
+									options="replay,room"
+									@advisorycursor=${this.suggest}
+									@decide=${this.decide}
+								></app-replay>
+								${!isHostHere() ? html`<app-btn name="room" @callback=${() => nav.toRoom()}>${t('Leave results')}</app-btn>` : ''}
 							</app-list>`
 						: html`<app-list class="block w-[16rem] shrink-0 text-[1.3rem]">
 								${hasNext ? html`<app-btn name="next" @callback=${this.next}>${t('Next stage')}</app-btn>` : ''}

@@ -12,6 +12,9 @@ import { blankLevel } from '../src/game/levels';
 import { MAX_TANKS, campaignConfig, levelConfig, versusConfig } from '../src/game/matchSetup';
 import { NET_DEFAULTS, disconnect, encodeSetup, useLobby, type RoomSetup } from '../src/net/online';
 import { askToLeaveRoom, initGameRoomPanel, openRoomPanel, roomPanelFrame } from '../src/net/roomPanel';
+import * as roomPanel from '../src/net/roomPanel';
+import { signalServer } from '../src/net/online';
+import { savedRooms, updateSavedRoom } from '../src/store/roomHistory';
 import { joinByCode } from '../src/screens/roomLink';
 import { couchRules, roomRules } from '../src/screens/matchRules';
 import { deleteLevel, myLevels, newLevel } from '../src/store/levels';
@@ -131,15 +134,17 @@ describe('every control is reachable on a pad', () => {
 
 	it('online: the room list with no rooms, and the room as its host', async () => {
 		const lobby = await lobbyAlone();
-		await expectNoIslands(await show('main', 'app-online'), 6);
+		await expectNoIslands(await show('main', 'app-online'), 8);
+		await expectNoIslands(await show('panel', 'app-online-profile'), 27);
+		await UIMaster.instance.closeAllPanel();
 		await lobby.createRoom({
 			name: 'den',
 			maxMembers: MAX_TANKS,
 			data: encodeSetup(SETUP),
 		});
 		const join = await show('main', 'app-join', { kind: 'online' });
-		// Start, the rules, players, the invite, leave — and cancel.
-		await expectNoIslands(await menuOf(join), 6);
+		// Start, the rules, players, management, the invite, leave — and cancel.
+		await expectNoIslands(await menuOf(join), 7);
 		await UIMaster.instance.closeAllPanel();
 		// Two tabs; map, mode, time, lives, CPU level; start, invite, close.
 		const rules = await show('panel', 'app-match-rules', { store: roomRules });
@@ -153,7 +158,7 @@ describe('every control is reachable on a pad', () => {
 		(rules as unknown as { tab: number }).tab = 1;
 		(rules as unknown as { requestUpdate(): void }).requestUpdate();
 		await settle();
-		await expectNoIslands(rules, 9);
+		await expectNoIslands(rules, 11);
 	});
 	it('online: the room as a guest, its panel as host and guest, and the way out', async () => {
 		initGameRoomPanel();
@@ -168,12 +173,12 @@ describe('every control is reachable on a pad', () => {
 		// A guest's menu: players, leave — and cancel.
 		await expectNoIslands(await menuOf(await show('main', 'app-join', { kind: 'online' })), 3);
 		// Mute, notify and hold to talk for both other members, plus microphone, back and leave.
-		await expectNoIslands(await panel(openRoomPanel, 'rp-panel'), 9);
+		await expectNoIslands(await panel(openRoomPanel, 'rp-panel'), 13);
 		await expectNoIslands(await panel(askToLeaveRoom, 'rp-leave'), 2);
 
 		roomOfThree('A');
 		// Besides: mute for all, crown and removal per machine, the voice switch, two sliders, two automatics.
-		await expectNoIslands(await panel(openRoomPanel, 'rp-panel'), 20);
+		await expectNoIslands(await panel(openRoomPanel, 'rp-panel'), 25);
 		await expectNoIslands(await panel(askToLeaveRoom, 'rp-leave'), 4);
 	});
 
@@ -208,6 +213,42 @@ describe('every control is reachable on a pad', () => {
 		);
 	});
 
+	it('online: hides empty groups, exposes saved private rooms only to their owner', async () => {
+		const server = signalServer();
+		const lobby = await lobbyAlone();
+		const room = {
+			id: 'abc',
+			name: 'Peter',
+			memberCount: 2,
+			maxMembers: 8,
+			locked: false,
+			joinable: true,
+			data: { players: '4' },
+		};
+		const notify = vi.spyOn(roomPanel, 'roomOpenNotice').mockImplementation(() => {});
+		updateSavedRoom(server, room, { favorite: true, joined: 1, watch: true });
+		try {
+			const lookup = vi.spyOn(lobby, 'lookupRoom').mockResolvedValue(null);
+			const screen = await show('main', 'app-online');
+			expect(screen.textContent).not.toContain('Favorites');
+			expect(screen.textContent).not.toContain('Recently joined');
+			expect(screen.textContent).not.toContain('Peter');
+			lookup.mockResolvedValue(room);
+			const next = await show('main', 'app-online');
+			expect(notify).toHaveBeenCalledOnce();
+			expect(savedRooms(server)[0]?.watch).toBe(false);
+			expect(next.textContent).toContain('Favorites');
+			expect(next.textContent).toContain('Recently joined');
+			expect(next.textContent).not.toContain('Public rooms');
+			expect(next.textContent).toContain('2/8 devices');
+			await expectNoIslands(next, 11);
+			await expectNoIslands(await show('panel', 'app-saved-rooms', { rooms: savedRooms(server) }), 2);
+		} finally {
+			notify.mockRestore();
+			updateSavedRoom(server, room, null);
+		}
+	});
+
 	it('online: every room in a list longer than its box, beside the actions', async () => {
 		await lobbyAlone(
 			Array.from({ length: 30 }, (_, i) => ({
@@ -221,7 +262,7 @@ describe('every control is reachable on a pad', () => {
 				data: {},
 			}))
 		);
-		await expectNoIslands(await show('main', 'app-online'), 36);
+		await expectNoIslands(await show('main', 'app-online'), 38);
 	});
 
 	it('stage select: the campaign, locked stages included, and the drawn levels', async () => {
@@ -240,6 +281,26 @@ describe('every control is reachable on a pad', () => {
 		await expectNoIslands(await show('main', 'app-levels'), 5);
 		const editor = await show('main', 'app-editor', { levelId: level.id });
 		await expectNoIslands(await show('panel', 'app-editor-menu', { editor }), 13);
+	});
+
+	it('switches a disconnected local pad to a spare keyboard from Pause', async () => {
+		const game = {
+			maySwitchControllers: true,
+			config: {
+				players: [
+					{ controllerIndex: 100, cpu: 0, name: 'Peter' },
+					{ controllerIndex: -1, cpu: 0 },
+				],
+			},
+			reassign: vi.fn(),
+		};
+		await expectNoIslands(await show('panel', 'app-pause', { game }), 6);
+		const panel = await show('panel', 'app-controller-seats', { game });
+		await expectNoIslands(panel, 2);
+		const row = panel.querySelector<HTMLElement & { value: string }>('app-select[name=seat-0]')!;
+		expect(row.value).toBe('—');
+		row.value = 'K2';
+		expect(game.reassign).toHaveBeenCalledWith(0, 1);
 	});
 
 	it('the pause menu, with and without a drawn level’s armory, and with the developer panel', async () => {
@@ -336,7 +397,7 @@ describe('every control is reachable on a pad', () => {
 		await UIMaster.instance.closeAllPanel();
 		await expectNoIslands(
 			await show('panel', 'app-result', { config: versus, state: new TanksGame(versus).fullState, online: true }),
-			1
+			2
 		);
 	});
 });

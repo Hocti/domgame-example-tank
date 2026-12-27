@@ -11,10 +11,10 @@
 // The mouse aims for keyboard 1's seat (`mouseAim.ts`): the turret points at the pointer, the
 // left button fires and the right one is the special weapon — so a right-click is not "back"
 // while a match is running.
-import { AlertPanel, register, html, UIMaster } from 'domgameui';
+import { AlertPanel, register, html, UIMaster, renderKeyText, glyphCtxForPlayer } from 'domgameui';
 import type { LeaveReason } from '@domgame-netkit/netlobby';
 import { MatchRunner } from '@domgame-netkit/netplay';
-import { ControlWrap, ControllerId, PAUSE, UIInputMode, type InputGroup } from 'controlwrap';
+import { ControlWrap, ControllerId, GamepadMaster, localSeats, PAUSE, UIInputMode, type InputGroup } from 'controlwrap';
 import { sfx, type SfxName } from '../audio/sfx';
 import type { AssetProgress } from 'platform_env';
 import { prepareMatch } from '../game/iconTextures';
@@ -54,15 +54,31 @@ import {
 } from '../game/types';
 import { TouchControls, touchControlsOn } from '../components/TouchControls';
 import { MousePointer } from '../mouseAim';
-import { endMatch, isHostHere, lobby, memberName, roomMatch, sessionClosed } from '../net/online';
+import { RETURN_CHANNEL, depart } from '../net/recovery';
+import {
+	takeStart,
+	readSetup,
+	consumeContinuation,
+	acceptReturn,
+	endMatch,
+	isHostHere,
+	lobby,
+	memberName,
+	roomMatch,
+	sessionClosed,
+} from '../net/online';
 import { openRoomPanel, roomNotice } from '../net/roomPanel';
 import { settings } from '../store/settings';
 import { outcomeOf, roomOverText, seatLabel, seatTag } from './labels';
 import { roomPanelLabel } from './roomPanelLabel';
+import { controllerMissing } from '../net/roomStatus';
+import { claimingController, missingSeats, rebindSeat, remappable, replaySeats } from './controllerSeats';
+import { reassignRemembered } from './JoinScreen';
 import { pauseKeyDown } from './pauseKey';
 import { AnimScreen } from './transitions';
 import '../components';
 
+const replayControllers = new WeakMap<TanksMatchSession, MatchConfig['players']>();
 const HERO_ICONS: readonly string[] = HERO_ARMS.map((arm) => arm.icon);
 
 /**
@@ -155,6 +171,17 @@ export class GameScreen extends AnimScreen {
 
 	private ready = false;
 	private progress?: AssetProgress;
+	private sentProgress = -1;
+	private departed = new Set<string>();
+	private pending = new Set<string>();
+
+	private publishProgress(percent: number): void {
+		if (!this.session || !this.isConnected || this.leaving || this.sentProgress === percent) return;
+		this.sentProgress = percent;
+		void lobby()
+			?.setSelfData({ load: percent < 0 ? null : String(percent) })
+			.catch(() => {});
+	}
 	private renderer?: TanksRenderer;
 	private resizeObserver?: ResizeObserver;
 	private touch?: TouchControls;
@@ -180,6 +207,9 @@ export class GameScreen extends AnimScreen {
 	}
 
 	connectedCallback(): void {
+		const pads = GamepadMaster.getInstance();
+		pads.addListener('add', this.checkSeats);
+		pads.addListener('remove', this.checkSeats);
 		this.runner.session = this.session;
 		if (!this.session) this.build(this.config);
 		// The right button is the special weapon while the match runs; behind a panel it is still "back".
@@ -203,6 +233,7 @@ export class GameScreen extends AnimScreen {
 				)
 			: -1;
 		this.mouseSeat = mouseSeat(config.players);
+		this.checkSeats();
 	}
 
 	protected firstUpdated(): void {
@@ -213,12 +244,21 @@ export class GameScreen extends AnimScreen {
 		}
 		session.onStart(() => {
 			this.runner.start();
+			this.publishProgress(-1);
+			const previous = consumeContinuation();
+			if (previous && this.game && isHostHere()) {
+				this.game.restore(previous);
+				this.runner.commitLoad();
+			}
+			this.applyDepartures();
+			this.checkReturn();
 			this.requestUpdate();
 		});
 		this.wire(session);
 		// The host's match arrives, is built and is on screen: only then is this machine ready.
 		session.onConfig((config) => {
-			this.build(config);
+			const previous = replayControllers.get(session);
+			this.build(previous ? { ...config, players: replaySeats(config.players, previous) } : config);
 			void this.prepare();
 			this.requestUpdate();
 		});
@@ -228,6 +268,11 @@ export class GameScreen extends AnimScreen {
 		try {
 			await prepareMatch(this.config, (progress) => {
 				this.progress = progress;
+				// Leave the final step for texture upload and the first draw.
+				const fraction = progress.totalBytes
+					? progress.bytes / progress.totalBytes
+					: progress.files / Math.max(1, progress.totalFiles);
+				this.publishProgress(Math.min(95, 5 * Math.floor(fraction * 20)));
 				this.requestUpdate();
 			});
 			if (!this.isConnected || this.leaving) return;
@@ -237,6 +282,7 @@ export class GameScreen extends AnimScreen {
 			if (this.renderer !== renderer || this.leaving) return;
 			renderer.draw(this.game!.fullState);
 			this.ready = true;
+			this.publishProgress(100);
 			this.session?.declareReady();
 			this.requestUpdate();
 		} catch (error) {
@@ -282,6 +328,10 @@ export class GameScreen extends AnimScreen {
 	}
 
 	disconnectedCallback(): void {
+		const pads = GamepadMaster.getInstance();
+		pads.removeListener('add', this.checkSeats);
+		pads.removeListener('remove', this.checkSeats);
+		controllerMissing(false);
 		for (const off of this.offs.splice(0)) off();
 		clearTimeout(this.noteTimer);
 		clearInterval(this.missingTimer);
@@ -296,6 +346,54 @@ export class GameScreen extends AnimScreen {
 
 	getHints() {
 		return null;
+	}
+
+	private disconnectedSeats: number[] = [];
+	get maySwitchControllers(): boolean {
+		return this.config.players.some(remappable);
+	}
+	private checkSeats = (): void => {
+		if (!this.config) return;
+		this.disconnectedSeats = missingSeats(
+			this.config.players,
+			localSeats().map((d) => d.controllerIndex)
+		);
+		controllerMissing(!this.finished && this.disconnectedSeats.length > 0);
+		this.requestUpdate();
+		this.pausePanel?.requestUpdate();
+	};
+	reassign(seat: number, target: number): void {
+		if (!this.ready || this.finished || this.leaving || !this.isConnected) return;
+		const players = rebindSeat(
+			this.config.players,
+			seat,
+			target,
+			localSeats().map((d) => d.controllerIndex)
+		);
+		if (!players) return;
+		const from = this.config.players[seat]!.controllerIndex;
+		this.config = { ...this.config, players };
+		reassignRemembered(from, target);
+		this.mouseSeat = mouseSeat(players);
+		if (this.mouseSeat < 0) {
+			this.mouse?.dispose();
+			this.mouse = undefined;
+		} else this.mouse ??= new MousePointer(this);
+		this.checkSeats();
+		this.say(t('{{name}} switched controllers.', { name: seatLabel(this.config, seat) }));
+	}
+	private renderDisconnected() {
+		const seat = this.disconnectedSeats[0];
+		if (seat === undefined || this.finished || this.paused) return '';
+		const spare = localSeats().filter(
+			(d) => !this.config.players.some((p) => p.controllerIndex === d.controllerIndex)
+		);
+		return html`<div class="pointer-events-none absolute inset-x-0 bottom-8 text-center">
+			<span class="rounded-xl bg-black/85 px-5 py-3 text-[1.2rem] font-bold text-amber-200"
+				>${t('{{name}} lost a controller. Reconnect or switch in Pause.', { name: seatLabel(this.config, seat) })}
+				${spare.map((d) => html`<span class="ml-3">${d.code} ${renderKeyText('%fire%', glyphCtxForPlayer(d.controllerIndex))}</span>`)}</span
+			>
+		</div>`;
 	}
 
 	/** UIMaster feeds full game input only while this answers true. */
@@ -318,6 +416,11 @@ export class GameScreen extends AnimScreen {
 			if (!this.watching) return true;
 		}
 
+		const missing = this.disconnectedSeats[0];
+		if (missing !== undefined && !UIMaster.instance.hasPanel && this.pauseArmed) {
+			const spare = claimingController(ips, this.config.players);
+			if (spare !== undefined) this.reassign(missing, spare);
+		}
 		const step = this.runner.advance(() => {
 			const inputs = adaptInputs(
 				ips,
@@ -451,6 +554,7 @@ export class GameScreen extends AnimScreen {
 
 	private finish(state: TanksState): void {
 		this.finished = true;
+		controllerMissing(false);
 		this.touch?.release();
 		if (this.touch) this.touch.hidden = true;
 		this.requestUpdate();
@@ -490,6 +594,7 @@ export class GameScreen extends AnimScreen {
 			if (!info) {
 				this.setPaused(false);
 				this.closePause();
+				this.applyDepartures();
 			} else if (!this.paused) {
 				this.closePause();
 				this.setPaused(true);
@@ -499,7 +604,16 @@ export class GameScreen extends AnimScreen {
 		const room = lobby();
 		if (!room) return;
 		this.offs.push(
-			room.on('memberLeave', ({ id }) => this.dropPeer(id)),
+			room.on('memberLeave', ({ id }) => {
+				this.dropPeer(id);
+				this.checkReturn();
+			}),
+			room.on('message', ({ ch }) => {
+				if (ch === RETURN_CHANNEL) this.checkReturn();
+			}),
+			room.on('memberDataChanged', () => {
+				if (!this.runner.started) this.requestUpdate();
+			}),
 			room.on('roomClosed', ({ reason }) => this.roomGone(reason)),
 			room.on('roomDataChanged', () => this.roomChanged())
 		);
@@ -508,7 +622,16 @@ export class GameScreen extends AnimScreen {
 	/** The host is back in the room: the match is over for everybody. */
 	private roomChanged(): void {
 		const room = lobby()?.room;
-		if (!room || this.leaving || roomMatch(room)) return;
+		if (!room || this.leaving) return;
+		if (roomMatch(room)) {
+			const next = takeStart();
+			if (next) {
+				this.leaving = true;
+				if (this.config) replayControllers.set(next.session, this.config.players);
+				nav.toGame(next.config, { kind: 'online' }, next.session);
+			}
+			return;
+		}
 		if (this.finished) this.toRoom();
 		else this.matchOver(t('The host ended the match.'));
 	}
@@ -518,8 +641,42 @@ export class GameScreen extends AnimScreen {
 		const plays = !!this.session?.seatsForPeer(id).length;
 		this.setMissing(id, false);
 		this.runner.dropPeer(id);
+		if (plays && isHostHere() && !this.departed.has(id)) {
+			this.departed.add(id);
+			this.pending.add(id);
+			this.applyDepartures();
+		}
 		if (!note || !plays || this.finished) return;
 		this.say(t(note, { who: this.nameOf(id) }));
+	}
+
+	private checkReturn(): void {
+		if (this.runner.started && this.game && !this.leaving && !this.finished && isHostHere())
+			acceptReturn(this.config, this.game.fullState);
+	}
+
+	private applyDepartures(): void {
+		const room = lobby()?.room;
+		if (
+			!this.pending.size ||
+			!room ||
+			!this.game ||
+			!this.runner.started ||
+			this.finished ||
+			this.leaving ||
+			!isHostHere()
+		)
+			return;
+		const policy = readSetup(room)?.departure ?? 'idle';
+		if (this.session?.pause && policy !== 'pause') return;
+		const seats = [...this.pending].flatMap((id) => this.session?.seatsForPeer(id) ?? []);
+		this.pending.clear();
+		if (policy === 'pause') {
+			if (!this.session?.pause) this.session?.requestPause(this.game.fullState.tick);
+		} else if (policy !== 'idle') {
+			this.game.restore(depart(this.game.fullState, seats, policy));
+			this.runner.commitLoad();
+		}
 	}
 
 	private nameOf(id: string): string {
@@ -647,12 +804,15 @@ export class GameScreen extends AnimScreen {
 
 	private closePause(): void {
 		const panel = this.pausePanel;
+		if (panel)
+			void document.querySelector<HTMLElement & { close(): Promise<void> }>('app-controller-seats')?.close();
 		this.pausePanel = undefined;
 		void panel?.close();
 	}
 
 	/** What Settings › Controls may have changed from the pause menu: the camera's zoom, and where the touch controls sit. */
 	private applyControls(): void {
+		this.checkSeats();
 		if (this.renderer) this.renderer.zoom = settings.get().view.zoom / 100;
 		if (!this.touch) return;
 		const fresh = document.createElement(TouchControls.tag) as TouchControls;
@@ -1035,8 +1195,19 @@ export class GameScreen extends AnimScreen {
 							bytes: Math.ceil(progress.totalBytes / 1024),
 						})
 					: t('Loading…');
-		return html`<div class="pointer-events-none absolute inset-0 grid place-items-center">
+		const room = this.session ? lobby()?.room : null;
+		const match = roomMatch(room);
+		const members = room?.members.filter((m) => match?.machines.includes(m.id)) ?? [];
+		return html`<div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2">
 			<span class="animate-pulse text-[2rem] font-black text-white/80">${line}</span>
+			${members.map((m) => {
+				const percent = Math.max(0, Math.min(100, Number(m.data.load) || 0));
+				return html`<div class="flex w-[30rem] max-w-full items-center gap-3 text-[1.1rem]">
+					<span class="w-[10rem] truncate">${m.name}</span>
+					<progress class="flex-1 accent-emerald-400" max="100" value=${percent}></progress>
+					<span class="w-[4rem] text-right tabular-nums">${percent}%</span>
+				</div>`;
+			})}
 		</div>`;
 	}
 
@@ -1149,7 +1320,7 @@ export class GameScreen extends AnimScreen {
 			<div class="hurt pointer-events-none absolute inset-0 opacity-0" style="background:${HURT_GLOW}"></div>
 			${s ? this.renderHud(s) : ''}
 			<div class="touch-host pointer-events-none absolute inset-0"></div>
-			${s ? this.renderOverlays(s) : this.renderWaiting()}`;
+			${s ? this.renderOverlays(s) : this.renderWaiting()} ${s ? this.renderDisconnected() : ''}`;
 	}
 }
 register(GameScreen);

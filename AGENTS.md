@@ -585,8 +585,20 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
   2026-12-15). Every other route shows nothing.
 - **Losing the connection is never called leaving**: `roomOverText` for this machine, the panel's notes
   and `GameScreen`'s for the others. `pathProblem` says why a join found no way.
-- **A host whose page closes ends the room and the match.** A guest leaving leaves their tanks standing.
-- Bump `ONLINE_GAME_ID` (v11 now) when the wire changes (`TankInput`, `MatchConfig`, `RoomSetup`, the
+- **The host's page owns the room.** A host closing it ends the match. Once the disconnect
+  grace period expires, the host's chosen policy applies: idle, pause, AI, or remove (last-tank
+  mode only). The host can enable reopen-and-return for listed rooms. A guest with a valid
+  ticket returns through normal admission and takes their old seats at a synchronized checkpoint.
+- **Room browser**: lists counts for players and devices separately. Favorites and recents only
+  show live listings, with lookup by known ID for private rooms. The room-open alert rings while
+  the Online screen polls. Member data includes voice languages, presence and loading progress.
+- **Room management**: hosts can lock admission, post an announcement and cancel a countdown.
+  Between matches, hosts can change visibility, password and invitation. A replacement code
+  revokes the current invitation. Guests can suggest Replay from results. Only the host starts it.
+  Replacing a local controller keeps the simulation seat and peer ownership intact.
+- **Tank's desktop shell uses WebRTC.** Pong's Steam lobby adapter is the reference for Tank's
+  future native Steam transport.
+- Bump `ONLINE_GAME_ID` (v12 now) when the wire changes (`TankInput`, `MatchConfig`, `RoomSetup`, the
   simulation's rules): two builds that would desync then stop seeing each other's rooms. The balance files
   need no bump: rooms are listed under `ONLINE_GAME_ID.<tuningFingerprint()>`, and F5 does
   nothing while this machine is online.

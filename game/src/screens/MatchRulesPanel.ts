@@ -23,6 +23,13 @@ import { MODES, MODE_HELP, SCORE_HP_HELP, SCORE_TARGET_HELP, modeLabel, percentL
 import { AnimPanel } from './transitions';
 import '../components';
 
+import { departures, type Departure } from '../net/recovery';
+const departureLabels: Record<Departure, string> = {
+	idle: t2('Idle'),
+	pause: t2('Pause'),
+	ai: t2('CPU takeover'),
+	remove: t2('Remove'),
+};
 const TABS = [t2('Game'), t2('Connection')];
 const ROLLBACKS = [AUTO_ROLLBACK, 0, ...FRAME_CHOICES];
 
@@ -297,10 +304,32 @@ export class MatchRulesPanel extends AnimPanel {
 				name="wait"
 				options=${WAITS.map(waitLabel).join(',')}
 				value=${waitLabel(setup.wait)}
-				help=${t2('When a player drops off the network, the match stops this long for them to get back. After that it goes on without them.')}
+				help=${t2('When a player drops off the network, the match stops this long for them to get back. Then the departure rule applies.')}
 				@callback=${this.onWait}
 				>${t('Wait for a lost player')}</app-select
-			>`;
+			>
+			<app-select
+				name="departure"
+				options=${departures(setup.mode)
+					.map((d) => t(departureLabels[d]))
+					.join(',')}
+				value=${t(departureLabels[setup.departure ?? 'idle'])}
+				help=${setup.mode === 'score' ? t2('Score matches always need an opponent. Choose pause, idle or CPU takeover.') : t2('After the wait, pause the match, leave tanks idle, let the CPU play or remove them for this round.')}
+				@callback=${() => writeSetup({ departure: departures(setup.mode).find((d) => t(departureLabels[d]) === this.valueOf('departure')) ?? 'idle' })}
+				>${t('When a player leaves')}</app-select
+			>
+			${
+				lobby()?.listed !== null
+					? html`<app-select
+							name="recovery"
+							options=${[t('Off'), t('On')].join(',')}
+							value=${onOff(!!setup.recovery)}
+							help=${t2('Guests can reopen this room and reclaim their seats on this device. Removed tanks stay out until the next round.')}
+							@callback=${() => writeSetup({ recovery: this.valueOf('recovery') === t('On') })}
+							>${t('Allow guests to return')}</app-select
+						>`
+					: ''
+			}`;
 	}
 
 	render() {

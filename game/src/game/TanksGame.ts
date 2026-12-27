@@ -518,7 +518,7 @@ function stepFrame(s: TanksState, c: TanksConst, inputs: readonly TankInput[]): 
 	const frame = s.tanks.map((t, i) => {
 		const p = c.config.players[i]!;
 		if (!t.alive || p.sandbag || (p.boss && p.cpu)) return IDLE_INPUT;
-		return p.cpu ? cpuInput(s, c, i) : (inputs[i] ?? IDLE_INPUT);
+		return p.cpu || t.autopilot ? cpuInput(s, c, i) : (inputs[i] ?? IDLE_INPUT);
 	});
 	for (let i = 0; i < s.tanks.length; i++) if (s.tanks[i]!.alive && !isBoss(c, i)) stepTank(s, c, i, frame[i]!);
 	stepBosses(s, c, frame);

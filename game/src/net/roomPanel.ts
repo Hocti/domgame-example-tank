@@ -14,6 +14,8 @@ import {
 	type TuningPatch,
 	type VoiceTransport,
 } from 'roompanel';
+import { manageRoom } from '../screens/manageRoom';
+import { activeNow, presence, roomUpdates, spokenLanguages, warnUnstable } from './roomStatus';
 import { t } from '../i18n';
 import { settings } from '../store/settings';
 import { nav } from '../app';
@@ -94,6 +96,12 @@ function members(): RoomMember[] {
 			isSelf,
 			isHost: m.isHost,
 			pingMs: isSelf || ping === undefined ? undefined : Math.round(ping),
+			...pings?.quality(m.id),
+			languages: spokenLanguages(m.data.languages),
+			progress:
+				m.data.load !== undefined && Number.isFinite(Number(m.data.load))
+					? Math.min(100, Math.max(0, Number(m.data.load)))
+					: undefined,
 			turn: viaTurn.has(m.id),
 			reconnecting: isAway(m.id),
 		};
@@ -103,6 +111,7 @@ function members(): RoomMember[] {
 		else if (at === 'join')
 			row.players = seats.flatMap((s, k) => (s.memberId === m.id ? [{ name: s.name, color: seatCss(k) }] : []));
 		else row.status = t('On the way');
+		row.status = presence(m.data) ?? (row.progress !== undefined ? t('Loading…') : row.status);
 		return row;
 	});
 }
@@ -159,6 +168,9 @@ const port: RoomPort = {
 	},
 
 	invite() {},
+	manage() {
+		void manageRoom();
+	},
 
 	tuning() {
 		const room = lobby()?.room;
@@ -223,6 +235,9 @@ const voice: VoiceTransport = {
 	send(to, data) {
 		if (lobby()?.room) lobby()!.send(to, Ch.voice, data, 'unreliable');
 	},
+	sendSignal(to, data) {
+		if (lobby()?.room) lobby()!.send(to, Ch.voice, data, 'reliable');
+	},
 	sendAttention(to) {
 		if (lobby()?.room) lobby()!.send(to, Ch.voice, Uint8Array.of(0), 'reliable');
 	},
@@ -259,7 +274,18 @@ function bind(next: P2pLobby | null): void {
 }
 
 export function initGameRoomPanel(): void {
-	controller ??= initRoomPanel({ room: port, voice, t, noticeVolume: () => settings.get().audio.se / 100, tabKey: () => true });
+	if (controller) return;
+	window.addEventListener('pointerdown', activeNow);
+	window.addEventListener('keydown', activeNow);
+	controller = initRoomPanel({
+		voicePreferencesKey: 'tanks:room-audio:v1',
+		defaultMic: () => settings.get().online.mic,
+		room: port,
+		voice,
+		t,
+		noticeVolume: () => settings.get().audio.se / 100,
+		tabKey: () => true,
+	});
 }
 
 /** Once per rendered frame, with what controlwrap read. */
@@ -267,11 +293,23 @@ export function roomPanelFrame(inputs: FrameInputs): void {
 	if (!controller) return;
 	if (lobby() !== bound) bind(lobby());
 	const now = performance.now();
-	if (bound && controller.isOpen && now - pathsAt > PATHS_MS) {
+	roomUpdates(bound, inputs, now);
+	if (bound?.room && now - pathsAt > PATHS_MS) {
+		if (roomMatch(bound.room))
+			warnUnstable(
+				now,
+				members().some(
+					(m) => !m.isSelf && ((m.jitterMs ?? 0) > 65 || (m.lossPercent ?? 0) >= 15 || (m.pingMs ?? 0) > 300)
+				)
+			);
 		pathsAt = now;
-		void readPaths(bound);
+		if (controller.isOpen) void readPaths(bound);
 	}
 	controller.frame(inputs);
+}
+
+export function roomOpenNotice(text: string): void {
+	controller?.notify(text);
 }
 
 export function openRoomPanel(): void {

@@ -94,6 +94,9 @@ export type GameSettings = {
 	/** Each controller seat's own name, at its slot (K1–K4 = 0–3, G1–G4 = 4–7). '' or absent = "Keyboard1"…. */
 	seatNames: string[];
 	online: {
+		mic: boolean;
+		languages: string[];
+		savedRooms: { server: string; id: string; name: string; favorite: boolean; watch: boolean; joined: number }[];
 		/** '' = never chosen: a name is made up for the session. */
 		name: string;
 		/** Who this install is to a room's ban list. Random, rolled on the first connect. */
@@ -127,7 +130,16 @@ export const DEFAULT_SETTINGS: GameSettings = {
 	touch: { mode: 'auto', size: 100, opacity: 70, layout: DEFAULT_TOUCH_LAYOUT },
 	view: { zoom: 100 },
 	seatNames: [],
-	online: { name: '', clientKey: '', fixedRoomKey: '', server: '', turn: { url: '', username: '', credential: '' } },
+	online: {
+		mic: false,
+		languages: [],
+		savedRooms: [],
+		name: '',
+		clientKey: '',
+		fixedRoomKey: '',
+		server: '',
+		turn: { url: '', username: '', credential: '' },
+	},
 };
 
 export const settings = new SettingsStore<GameSettings>(storageKey('settings:v1'), DEFAULT_SETTINGS, {

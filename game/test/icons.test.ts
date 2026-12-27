@@ -48,7 +48,12 @@ describe('icons', () => {
 			readFileSync(file, 'utf8')
 				.split('\n')
 				.flatMap((line, n) =>
-					EMOJI.test(line) ? [`${file.slice(root.length + 1)}:${n + 1}: ${line.trim()}`] : []
+					// Voice language labels deliberately use pairs of regional indicators.
+					EMOJI.test(
+						file.endsWith('voiceLanguages.ts') ? line.replace(/\p{Regional_Indicator}{2}/gu, '') : line
+					)
+						? [`${file.slice(root.length + 1)}:${n + 1}: ${line.trim()}`]
+						: []
 				)
 		);
 		expect(found).toEqual([]);

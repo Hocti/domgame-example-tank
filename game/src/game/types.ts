@@ -234,6 +234,7 @@ export type AiState = {
 };
 
 export type TankState = {
+	autopilot?: boolean;
 	alive: boolean;
 	/** Tanks left after this one. */
 	lives: number;

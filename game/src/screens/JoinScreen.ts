@@ -76,6 +76,7 @@ import {
 	writeSetup,
 } from '../net/online';
 import { askToLeaveRoom, openRoomPanel } from '../net/roomPanel';
+import { manageRoom } from './manageRoom';
 import { ChoicePanel, type Choice } from './ChoicePanel';
 import { JoinRoster } from './joinRoster';
 import { CPU_NAMES, localName, ownName, roomOverText, seatName, tapped } from './labels';
@@ -104,6 +105,13 @@ type Slot =
 
 /** Who sat down last time, so a rematch does not ask everybody again. Keyed by couch, coop, or the room. */
 let remembered: { key: string; joined: number[] } | null = null;
+
+/** Keep local join order after a controller is replaced during play. */
+export function reassignRemembered(from: number, to: number): void {
+	if (!remembered || remembered.joined.includes(to)) return;
+	const i = remembered.joined.indexOf(from);
+	if (i >= 0) remembered.joined[i] = to;
+}
 
 /** Whether `button` went down this frame on this controller. */
 function struck(ip: Input, button: string): boolean {
@@ -289,7 +297,18 @@ export class JoinScreen extends AnimScreen {
 		this.changed();
 	}
 
+	private cancelCountdown = (): boolean => {
+		if (this.left || !this.inCharge() || this.announced || !(this.online() ? countdownRunning() : this.startAt))
+			return false;
+		if (this.online()) setCountdown(false);
+		this.timeCountdown(false);
+		this.requestUpdate();
+		sfx('back');
+		return true;
+	};
+
 	private cancel(index: number): void {
+		if (this.cancelCountdown()) return;
 		if (this.left) return;
 		if (!this.roster.leave(index)) {
 			this.back();
@@ -300,6 +319,7 @@ export class JoinScreen extends AnimScreen {
 	}
 
 	private back = (): void => {
+		if (this.cancelCountdown()) return;
 		if (this.left) return;
 		if (this.online()) {
 			askToLeaveRoom();
@@ -444,7 +464,8 @@ export class JoinScreen extends AnimScreen {
 	/** Start: the couch's countdown at once; online, the host tells every machine it runs. */
 	private start = (): void => {
 		if (this.left || !this.inCharge()) return;
-		if (this.problem() || (this.online() ? countdownRunning() : this.startAt)) {
+		if (this.cancelCountdown()) return;
+		if (this.problem()) {
 			sfx('deny');
 			return;
 		}
@@ -548,16 +569,19 @@ export class JoinScreen extends AnimScreen {
 		if (this.left || UIMaster.instance.hasPanel) return;
 		sfx('select');
 		const choices: Choice[] = [];
-		if (this.inCharge()) choices.push({ name: 'start', label: t('Start') });
+		if (this.inCharge()) choices.push({ name: 'start', label: this.startAt ? t('Cancel countdown') : t('Start') });
 		if (this.store()?.mayEdit()) choices.push({ name: 'rules', label: t('Match rules') });
 		if (this.online()) {
+			if (isHostHere()) choices.push({ name: 'manage', label: t('Manage room') });
 			choices.push({ name: 'players', label: t('Players') });
-			if (isHostHere() && !roomFull()) choices.push({ name: 'invite', label: inviteLabel(), help: INVITE_HELP() });
+			if (isHostHere() && !roomFull())
+				choices.push({ name: 'invite', label: inviteLabel(), help: INVITE_HELP() });
 			choices.push({ name: 'leave', label: t('Leave the room') });
 		} else choices.push({ name: 'back', label: t('Back') });
 		void this.overlay(() => ChoicePanel.ask(t('Menu'), choices)).then((choice) => {
 			if (choice === 'start') this.start();
 			else if (choice === 'rules') this.openRules();
+			else if (choice === 'manage') void this.overlay(manageRoom);
 			else if (choice === 'players') openRoomPanel();
 			else if (choice === 'invite') void invite();
 			else if (choice === 'leave') askToLeaveRoom();
@@ -646,12 +670,12 @@ export class JoinScreen extends AnimScreen {
 		return frame(
 			html`${head}
 			${
-					tapped(index)
-						? ''
-						: html`<div class="text-[0.95rem] text-white/60">
-								${renderKeyText(t('%swap% Leave'), glyphCtxForPlayer(index))}
-							</div>`
-				}
+				tapped(index)
+					? ''
+					: html`<div class="text-[0.95rem] text-white/60">
+							${renderKeyText(t('%swap% Leave'), glyphCtxForPlayer(index))}
+						</div>`
+			}
 			${close(t('Leave'), () => this.cancel(index))}`
 		);
 	}
@@ -697,6 +721,8 @@ export class JoinScreen extends AnimScreen {
 		const charge = this.inCharge();
 		const counting = this.online() ? countdownRunning() : !!this.startAt;
 		const buttons = [];
+		if (charge && counting)
+			buttons.push(this.renderButton(t('Cancel countdown'), this.cancelCountdown, undefined, 'stop'));
 		if (charge && !counting)
 			buttons.push(
 				this.renderButton(
@@ -709,8 +735,13 @@ export class JoinScreen extends AnimScreen {
 		if (this.store()?.mayEdit())
 			buttons.push(this.renderButton(t('Match rules'), this.openRules, undefined, 'rules'));
 		if (this.online()) {
+			if (isHostHere())
+				buttons.push(
+					this.renderButton(t('Manage room'), () => void this.overlay(manageRoom), undefined, 'manage')
+				);
 			buttons.push(this.renderButton(roomPanelLabel(this.glyphIndex()), openRoomPanel, undefined, 'players'));
-			if (isHostHere() && !roomFull()) buttons.push(this.renderButton(inviteLabel(), () => void invite(), undefined, 'invite'));
+			if (isHostHere() && !roomFull())
+				buttons.push(this.renderButton(inviteLabel(), () => void invite(), undefined, 'invite'));
 		}
 		buttons.push(this.renderButton(this.online() ? t('Leave the room') : t('Back'), this.back, undefined, 'back'));
 		return html`<div class="flex flex-wrap items-center justify-center gap-3">${buttons}</div>
@@ -736,7 +767,7 @@ export class JoinScreen extends AnimScreen {
 		const l = lobby();
 		if (!this.online() || !l?.room) return '';
 		const unlisted = l.listed !== null && l.visibility === 'private' && isHostHere();
-		return html`${
+		return html`${l.room.data.announcement ? html`<div class="max-w-[60rem] break-words text-center text-[1.15rem] leading-tight text-amber-200">${t('Announcement')} · ${l.room.data.announcement.slice(0, 120)}</div>` : ''}${
 			unlisted
 				? html`<div
 						class="flex max-w-[48rem] items-center gap-3 rounded-xl border border-white/10 bg-black/40 px-4 py-1.5"
@@ -768,12 +799,12 @@ export class JoinScreen extends AnimScreen {
 		const room = this.online() ? lobby()?.room : undefined;
 		const watching = room ? watchers() : [];
 		const title = room ? room.name : this.coop ? t('Who is playing?') : t('Versus');
-		return html`<div class="absolute inset-0 flex flex-col items-center justify-center gap-4 pb-8">
+		return html`<div class="absolute inset-0 flex flex-col items-center justify-center gap-3 pb-6">
 			<h2 class="text-[2.2rem] font-black">${title}</h2>
 			${this.renderRules()} ${this.renderRoomNotes()}
 			<p class="text-[1.15rem] text-white/75">
 				${isMobileDevice() ? t('Tap to join.') : this.keyLabel(t('Press %fire% to join. The first to press is P1, the next is P2.'))}
-				${room ? t('A machine nobody joins on watches the match.') : ''}
+				${room ? (room.data.noWatch ? t('Spectators are disabled.') : t('A machine nobody joins on watches the match.')) : ''}
 			</p>
 			<div class="flex gap-4">${[0, 1, 2, 3].map((k) => this.renderSlot(seats[k], k))}</div>
 			<div class="flex min-h-[3.4rem] flex-wrap items-center justify-center gap-3">

@@ -22,7 +22,22 @@ import type { LevelDef } from '../game/levels';
 import { tanksMatchGame, type TanksMatchSession } from '../game/matchGame';
 import { tuningFingerprint } from '../game/tuning';
 import { MAX_TANKS, scoreRules, type VersusRules } from '../game/matchSetup';
-import type { MatchConfig, PlayerSetup } from '../game/types';
+
+import type { MatchConfig, PlayerSetup, TanksState } from '../game/types';
+import {
+	grants,
+	issueGrants,
+	listenRecovery,
+	ticket,
+	forgetPreviousRoom,
+	reclaim,
+	reassign,
+	rememberRoom,
+	departures,
+	DEPARTURES,
+	type Departure,
+} from './recovery';
+export { forgetPreviousRoom } from './recovery';
 import { settings } from '../store/settings';
 
 /** Public STUN: it tells two players behind home routers their own outside address. */
@@ -71,6 +86,8 @@ export type RoomSetup = VersusRules & {
 	delay: number;
 	/** Seconds a player who dropped off the network is waited for: one of {@link WAITS}. */
 	wait: number;
+	recovery?: boolean;
+	departure?: Departure;
 };
 
 /** What a host may set {@link RoomSetup.wait} to (owner, 2026-12-15: 10 unless the host says otherwise). */
@@ -81,7 +98,14 @@ const DEFAULT_WAIT = 10;
 export const AUTO_ROLLBACK = -1;
 
 /** How the room's match travels, unless the host changes it. */
-export const NET_DEFAULTS = { rollback: AUTO_ROLLBACK, udp: true, delay: 0, wait: DEFAULT_WAIT } as const;
+export const NET_DEFAULTS = {
+	rollback: AUTO_ROLLBACK,
+	udp: true,
+	delay: 0,
+	wait: DEFAULT_WAIT,
+	recovery: false,
+	departure: 'idle',
+} as const;
 
 /** The delays and predictions a host may choose by hand, in frames. */
 export const FRAME_CHOICES = Array.from({ length: UI_MAX_TUNING_FRAMES }, (_, k) => k + 1);
@@ -174,6 +198,16 @@ function gameKey(): string {
 	return `${ONLINE_GAME_ID}.${tuningFingerprint()}`;
 }
 
+/** No member names, recovery tokens, notices or local controller IDs belong on the public list. */
+export function publicSummary(data: Readonly<Record<string, string>>): Record<string, string> {
+	const result: Record<string, string> = {};
+	if (data.setup && data.setup.length <= 512) result.setup = data.setup;
+	if (data.match) result.playing = '1';
+	if (data.closed) result.closed = '1';
+	result.players = data.players ?? '0';
+	return result;
+}
+
 async function stand(rendezvous?: Rendezvous): Promise<P2pLobby | null> {
 	const mine = connection;
 	const next = new P2pLobby({
@@ -183,6 +217,7 @@ async function stand(rendezvous?: Rendezvous): Promise<P2pLobby | null> {
 		rendezvous,
 		iceServers,
 		maxMembers: MAX_MACHINES,
+		listedData: publicSummary,
 		resumeMs: () => ((live?.room && readSetup(live.room)?.wait) || DEFAULT_WAIT) * 1000,
 	});
 	try {
@@ -202,6 +237,8 @@ async function stand(rendezvous?: Rendezvous): Promise<P2pLobby | null> {
 
 function install(next: P2pLobby): void {
 	live = next;
+	listenRecovery(next, signalServer, () => !!(next.room && readSetup(next.room)?.recovery));
+	next.on('roomDataChanged', () => rememberGuest(next));
 	next.on('peerState', ({ id, state }) => {
 		if (state === 'unstable') away.add(id);
 		else away.delete(id);
@@ -242,6 +279,8 @@ export async function connectManually(): Promise<P2pLobby | null> {
 
 export function disconnect(): void {
 	connection++;
+	grants.clear();
+	continuation = undefined;
 	live?.dispose();
 	live = null;
 	away.clear();
@@ -296,9 +335,12 @@ export function readSetup(room: { data: Readonly<Record<string, string>> } | Roo
 			typeof v.udp !== 'boolean' ||
 			!Number.isInteger(v.delay) ||
 			v.delay! < 0 ||
+			(v.recovery !== undefined && typeof v.recovery !== 'boolean') ||
+			(v.departure !== undefined && !DEPARTURES.includes(v.departure)) ||
 			!WAITS.includes(v.wait!)
 		)
 			return null;
+		if (v.departure && !departures(v.mode).includes(v.departure)) v.departure = 'idle';
 		return v as RoomSetup;
 	} catch {
 		return null;
@@ -335,7 +377,8 @@ export function isHostHere(): boolean {
 
 /** Tell the room which screen this machine is on. It seats nobody anywhere until it says so again. */
 export function setWhereabouts(at: Whereabouts): void {
-	void live?.setSelfData({ at, seats: null }).catch(() => {});
+	if (at === 'join' && live) rememberGuest(live);
+	void live?.setSelfData({ at, seats: null, load: at === 'match' ? '0' : null }).catch(() => {});
 }
 
 export function whereabouts(member: { data: Readonly<Record<string, string>> }): Whereabouts {
@@ -486,14 +529,33 @@ export async function announceStart(): Promise<void> {
 	const seats = roomSeats()
 		.slice(0, MAX_TANKS)
 		.map((s) => ({ m: s.memberId, c: s.controllerIndex, name: s.name }));
-	const machines = room.members.filter((m) => whereabouts(m) === 'join').map((m) => m.id);
+	const machines = room.members
+		.filter((m) => whereabouts(m) === 'join' && (!room.data.noWatch || m.isHost || seats.some((s) => s.m === m.id)))
+		.map((m) => m.id);
+	grants.clear();
 	const match: RoomMatch = { id: crypto.randomUUID().slice(0, 8), machines, seats };
 	await live!.setRoomData({ match: JSON.stringify(match), go: null });
+}
+
+export async function replayMatch(): Promise<boolean> {
+	const l = live,
+		room = l?.room,
+		match = roomMatch(room);
+	if (!isHostHere() || !l || !room || !match) return false;
+	const machines = match.machines.filter(
+		(id) => !isAway(id) && room.members.some((m) => m.id === id && whereabouts(m) === 'match')
+	);
+	if (!machines.includes(room.hostId) || match.seats.some((s) => !machines.includes(s.m))) return false;
+	grants.clear();
+	await l.setRoomData({ match: JSON.stringify({ ...match, id: crypto.randomUUID().slice(0, 8), machines }) });
+	return true;
 }
 
 /** Host: no match is running any more. Whoever is still in one goes back to the room. */
 export async function endMatch(): Promise<void> {
 	if (!isHostHere()) return;
+	continuation = undefined;
+	grants.clear();
 	await live!.setRoomData({ match: null, go: null });
 }
 
@@ -524,7 +586,12 @@ export function takeStart(): OnlineMatch | null {
 	const setup = readSetup(room);
 	if (!start || !setup || start.id === heard) return null;
 	heard = start.id;
-	if (!start.machines.includes(self.id)) return null;
+	if (!start.machines.includes(self.id)) {
+		if (setup.recovery) reclaim(live, signalServer());
+		return null;
+	}
+	if (room.hostId === self.id && setup.recovery && setup.departure !== 'remove' && live.listed !== null)
+		issueGrants(live, start);
 
 	const isHost = room.hostId === self.id;
 	const cpus = cpusThatFit(setup, start.seats.length);
@@ -545,7 +612,7 @@ export function takeStart(): OnlineMatch | null {
 		players,
 		timeLimitSec: setup.timeLimitSec,
 		lives: setup.lives,
-		seed: isHost ? randomSeed() : undefined,
+		seed: isHost ? (continuation?.id === start.id ? continuation.seed : randomSeed()) : undefined,
 	};
 	const score = scoreRules(setup);
 	if (score) config.score = score;
@@ -559,7 +626,7 @@ export function takeStart(): OnlineMatch | null {
 		owners: seatOwners(
 			start.seats.map((s) => s.m),
 			cpus
-		),
+		).map((m) => (m && start.machines.includes(m) ? m : null)),
 		config,
 		initialTuning: {
 			inputDelay: setup.delay || INPUT_DELAY,
@@ -575,4 +642,52 @@ export function takeStart(): OnlineMatch | null {
 /** A member's name as the room knows it. */
 export function memberName(id: string): string {
 	return live?.room?.members.find((m) => m.id === id)?.name ?? '';
+}
+
+export function previousRoomId(): string | undefined {
+	return ticket(signalServer())?.id;
+}
+
+function rememberGuest(l: P2pLobby): void {
+	if (!l.room || l.room.hostId === l.self?.id) return;
+	const server = signalServer();
+	const prev = ticket(server);
+	if (readSetup(l.room)?.recovery) {
+		if (prev?.id !== l.room.id || (!roomMatch(l.room) && prev.token)) rememberRoom(server, l.room.id);
+	} else if (prev?.id === l.room.id) forgetPreviousRoom();
+}
+
+// Refresh the start barrier with the new set of peers, then publish the host's
+// existing state via the same checkpoint path used for a live state load.
+let continuation: { id: string; seed: string; state: TanksState } | undefined;
+export function consumeContinuation(): TanksState | undefined {
+	if (continuation?.id !== heard) return;
+	const state = continuation.state;
+	continuation = undefined;
+	return state;
+}
+
+export function acceptReturn(config: MatchConfig, state: TanksState): void {
+	const l = live;
+	const room = l?.room;
+	const match = roomMatch(room);
+	if (!l || !room || !match || !isHostHere() || !config.seed || continuation || !readSetup(room)?.recovery) return;
+	const members = room.members
+		.filter((m) => !match.machines.includes(m.id) || whereabouts(m) === 'match')
+		.map((m) => m.id);
+	const pair = grants.next(members, match);
+	if (!pair || room.members.some((m) => m.id === pair[0])) return;
+	const [old, id] = pair;
+	const next = reassign(match, members, old, id);
+	const copy = structuredClone(state);
+	match.seats.forEach((s, i) => {
+		if (s.m === old) delete copy.tanks[i]!.autopilot;
+	});
+	continuation = { id: next.id, seed: config.seed, state: copy };
+	void l
+		.setRoomData({ match: JSON.stringify(next) })
+		.then(() => grants.revoke(old))
+		.catch(() => {
+			if (continuation?.id === next.id) continuation = undefined;
+		});
 }

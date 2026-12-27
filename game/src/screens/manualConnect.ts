@@ -22,7 +22,7 @@ import { settings } from '../store/settings';
 /** Untranslated, by `NetError` code. */
 const FAILURES: Record<string, string> = {
 	room_full: t2('That room is full.'),
-	room_locked: t2('That room is changing hands. Try again in a moment.'),
+	room_locked: t2('The room is locked or changing hosts. Try again later.'),
 	room_gone: t2('There is no such room. It may have closed.'),
 	no_answer: t2('That room’s host did not answer. They may have just left.'),
 	too_many_tries: t2('Too many wrong passwords. Wait ten minutes, then try again.'),

@@ -9,7 +9,8 @@ import { sfx } from '../audio/sfx';
 import { TextPrompt } from '../components/TextPrompt';
 import { t, t2 } from '../i18n';
 import { nav } from '../app';
-import { lobby } from '../net/online';
+import { lobby, signalServer } from '../net/online';
+import { updateSavedRoom } from '../store/roomHistory';
 import { roomNotice } from '../net/roomPanel';
 import { explainFailure, inviteFriend } from './manualConnect';
 
@@ -80,6 +81,7 @@ export async function enterRoom(l: P2pLobby, id: string, locked = false): Promis
 		if (password === null) throw new NetError('cancelled', 'no password given');
 		try {
 			await l.joinRoom(id, { password });
+			if (l.room) updateSavedRoom(signalServer(), l.room, { joined: Date.now() });
 			return;
 		} catch (err) {
 			if ((err as NetError).code !== 'wrong_password') throw err;
