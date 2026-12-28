@@ -21,6 +21,21 @@ describe('the special slot', () => {
 		expect(game.fullState.events.some((e) => e.k === 'deny')).toBe(true);
 	});
 
+	it('fans each barrel of a rocket pod while using a single round for the salvo', () => {
+		const map = ['1..............', ...Array<string>(7).fill('...............'), '..............4'];
+		const game = startGame(map, [human(0), human(1)]);
+		const t = game.fullState.tanks[0]!;
+		const rockets = WEAPONS[STARTING_SPECIAL]!;
+		place(t, 7.5, 4.5);
+		t.triple = 100;
+		run(game, 1, special);
+		run(game, (rockets.burst - 1) * rockets.burstGap);
+		expect(game.fullState.bullets.filter((bullet) => bullet.weapon === STARTING_SPECIAL)).toHaveLength(
+			3 * rockets.burst
+		);
+		expect(t.rounds).toBe(rockets.ammo - 1);
+	});
+
 	it('takes a special weapon that is picked up, and leaves the weapon in hand alone', () => {
 		const game = startGame(open, [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
@@ -197,22 +212,22 @@ describe('upgraded cannon', () => {
 		expect(game.fullState.bullets.some((b) => b.kind === BulletKind.charged)).toBe(true);
 	});
 
-	it('a short tap charges nothing, a longer hold the first stage, a full hold the giant shell', () => {
-		const { game } = upgraded(['1......2', '........', '3......4']);
-		const kinds = () => game.fullState.bullets.map((b) => b.kind);
-		run(game, 10, fire);
-		run(game, 1);
-		expect(kinds().every((kind) => kind === BulletKind.shell)).toBe(true);
-		run(game, 40);
-		run(game, CHARGED_SHOTS[1]!.frames - 1, fire);
-		run(game, 1);
-		expect(kinds()).toContain(BulletKind.charged);
-		expect(kinds()).not.toContain(BulletKind.giant);
-		run(game, 40);
-		run(game, 1 + CHARGED_SHOTS[1]!.frames, fire);
-		run(game, 1);
-		expect(kinds()).toContain(BulletKind.giant);
-	});
+	it.each(CHARGED_SHOTS.map((shot, i) => [shot.frames, i] as const))(
+		'builds a charge of %i frames while idle, then fires stage %i on release',
+		(frames, stage) => {
+			const { game, t } = upgraded(['1......2', '........', '3......4']);
+			run(game, frames);
+			expect(t.charge).toBe(frames);
+			expect(game.fullState.bullets).toEqual([]);
+			run(game, 1, fire);
+			expect(game.fullState.bullets).toEqual([]);
+			run(game, 1);
+			expect(game.fullState.bullets.map((b) => b.kind)).toEqual([
+				stage === 0 ? BulletKind.charged : BulletKind.giant,
+			]);
+			expect(t.charge).toBe(0);
+		}
+	);
 
 	it('the giant shell breaks through three things, then is spent', () => {
 		const { game } = upgraded(['1.RTBTT.', '........', '3......4']);

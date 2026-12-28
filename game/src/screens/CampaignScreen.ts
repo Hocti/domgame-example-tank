@@ -95,7 +95,7 @@ export class CampaignScreen extends AnimScreen {
 				help=${
 					kind.robot
 						? t2(
-								'The giant robot: five cells across. Its fists fly and come back, its eyes sweep, its stomps send out rings — stand in an opening. Its back is its weak point.'
+								'The giant robot has 7,000 HP. Its chest takes triple damage when exposed during the eye sweep or stomp.'
 							)
 						: kind.bosses > 1
 							? t2(

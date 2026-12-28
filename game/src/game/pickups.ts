@@ -6,13 +6,13 @@ import { Tile, type TankState, type TanksConst, type TanksState } from './types'
 import { cellAt, owns } from './world';
 
 /**
- * Whether seat `i` picks `item` up. Nobody picks up what only a shop sells. A player and a versus
- * CPU take everything else. An enemy of a stage takes by its grade: an ordinary one nothing, a
+ * Whether seat `i` picks `item` up. Shop-exclusive weapons can be recovered from versus wrecks.
+ * An enemy of a stage takes by its grade: an ordinary one nothing, a
  * seasoned one weapons but no special weapon, an elite everything but money.
  */
 export function takes(c: TanksConst, i: number, item: number): boolean {
 	const def = ITEMS[item]!;
-	if (def.weapon !== undefined && SHOP_ONLY.includes(def.weapon)) return false;
+	if ((c.config.solo || c.config.score) && def.weapon !== undefined && SHOP_ONLY.includes(def.weapon)) return false;
 	const grade = c.config.players[i]!.grade;
 	if (!grade) return true;
 	if (grade === 1) return false;

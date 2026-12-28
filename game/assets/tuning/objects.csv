@@ -8,6 +8,7 @@ ARMOR_REGEN,0.1,Armour regained per frame once the tank has gone unhurt for ARMO
 ARMOR_REGEN_WAIT,150,Frames after a hit before armour grows back
 BASE_MP,100,Energy
 BASE_REGEN,0.2,Energy regained per frame
+CONTINUOUS_MIN_DRAIN,0.1,Minimum net energy lost after recovery during a frame of sustained fire
 LANE_ASSIST,0.04,How far a tank slides sideways per frame to line up with a lane
 TANK_PUSH_SLOW,0.4,Speed share while driving through another tank
 TANK_SEPARATE,0.012,How far two overlapping tanks are eased apart per frame
@@ -26,7 +27,6 @@ TURRET_HP,60,
 # money and loot
 KILL_REWARD,10,Coins a wreck leaves on top of half of what it carried (an enemy of a stage leaves its grade's FOEn_REWARD instead)
 DROP_COINS,4,Most coin items one wreck turns into
-DROP_HEART_CHANCE,0.5,Chance a wreck also leaves a repair kit
 DUPLICATE_REFUND,3,Coins for picking up something already owned or maxed
 STALL_RESTOCK,900,Frames a shop stall stays empty after a sale
 # match flow
@@ -42,8 +42,9 @@ BACK_HOLD_FRAMES,30,Frames a step-back button (previous weapon / previous tyres)
 POD_STAGE_BONUS,3,Rounds the rocket pod gains at the start of a stage when it is carried from the stage before (they pile up)
 SHOP_REPAIR_PRICE,0.5,Coins per HP the shop between stages charges to repair
 SHOP_SELL_SHARE,0.5,Share of its price the shop between stages pays for gear sold
-PERM_UP_SCALE,3,A permanent upgrade bought between stages gives this many pick-ups of the item (items.csv amount) for this many times its price
-PERM_UP_MAX,5,"Most permanent levels of each: hull, energy tank, generator, armour plating; one of each per shop visit"
+PERM_UP_SCALE,1.5,Field pickups of strength added by each permanent upgrade and the price multiplier for the first level
+PERM_UP_PRICE_STEP,0.5,Extra units of the field item price per permanent level already bought
+PERM_UP_MAX,10,"Most permanent levels of each: hull, energy tank, generator, armour plating"
 # auto-aim (Settings › Controls): firing with nothing aiming turns the turret to the weakest enemy in a clear straight line
 AUTO_AIM_RANGE,9,Farthest enemy auto-aim turns to
 # melee
@@ -193,8 +194,8 @@ HERO_PILLAR_COOLDOWN,900,Frames between two pillars of light (the special weapon
 HERO_CHARGE_WINDUP,15,Frames its spikes come out before the charge (dash); the CPU boss waits BOSS_CHARGE_WINDUP
 HERO_CHARGE_COOLDOWN,300,Frames between two charges
 HERO_RECOVER,12,Frames it stands after an attack (the CPU boss waits BOSS_RECOVER)
-# the giant robot of stage 10: five cells across, alone against the player, the BOSS_ rows for its plating, weak point (its back), damage share, bulk and rage. Its eye shells are cannon shells
-ROBOT_HP,5000,
+# the giant robot of stage 10: five cells across, alone against the player, the BOSS_ rows for its plating, damage share, bulk and rage. Its eye shells are cannon shells
+ROBOT_HP,7000,
 ROBOT_SPEED,0.022,Tiles per frame it walks
 ROBOT_TURN,0.55,Headings per frame its body turns
 ROBOT_HEAD_TURN,1.2,Headings per frame its head turns
@@ -230,6 +231,6 @@ ROBOT_WHIRL_FRAMES,150,Frames the whirl takes
 ROBOT_WHIRL_TURNS,3,Whole turns it makes in that time
 ROBOT_WHIRL_REACH,4.8,Tiles from its middle to a stretched-out fist
 ROBOT_WHIRL_DAMAGE,70,"To a tank an arm passes over, once a turn"
-ROBOT_CORE_TAKEN,10,"Share of a hit on its chest — the weak point, open only during the eye beam and the stomp"
+ROBOT_CORE_TAKEN,3,"Share of a hit on its chest — the weak point, open only during the eye beam and the stomp"
 ROBOT_CORE_ARC,40,Headings either side of straight ahead of its body that count as its chest
 ROBOT_RECOVER,40,Frames it stands after an attack

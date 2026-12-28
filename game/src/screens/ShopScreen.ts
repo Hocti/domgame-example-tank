@@ -52,10 +52,10 @@ const SELL_SLOTS: readonly GearSlot[] = ['weapon', 'special', 'bomb', 'tire'];
 
 /** What a permanent upgrade does, said in the shop: the item's own help is about one picked up on the field. */
 const PERM_HELP: Partial<Record<keyof Ups, string>> = {
-	hp: t2('More maximum HP for good: {{n}} times a reinforced hull picked up. One per visit.'),
-	mp: t2('More maximum energy for good: {{n}} times an energy tank picked up. One per visit.'),
-	armor: t2('More maximum armour for good: {{n}} times armour plating picked up. One per visit.'),
-	regen: t2('Energy recovers faster for good: {{n}} times a generator picked up. One per visit.'),
+	hp: t2('More maximum HP for good: {{n}} times a reinforced hull picked up.'),
+	mp: t2('More maximum energy for good: {{n}} times an energy tank picked up.'),
+	armor: t2('More maximum armour for good: {{n}} times armour plating picked up.'),
+	regen: t2('Energy recovers faster for good: {{n}} times a generator picked up.'),
 };
 
 export class ShopScreen extends AnimScreen {
@@ -178,7 +178,7 @@ export class ShopScreen extends AnimScreen {
 				<span class="text-[1.4rem]">${icon(def.icon)}</span>
 				<span class="flex-1 text-left">${t(def.name)}</span>
 				${level ? html`<span class="text-white/60">${seat.ups[level]}/${TUNE.PERM_UP_MAX}</span>` : ''}
-				<span>${icon('i-coin')}${shopPrice(item)}</span>
+				<span>${icon('i-coin')}${shopPrice(seat, item)}</span>
 			</span>
 		</app-btn>`;
 	}

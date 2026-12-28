@@ -62,6 +62,35 @@ describe('pickups and the shop', () => {
 		expect(t.money).toBe(price * 2);
 	});
 
+	it.each([Weapon.shotgun, Weapon.aurora, Weapon.c4])(
+		'keeps weapon %i in stock for every buyer without it',
+		(weapon) => {
+			const offer = weaponItem(weapon);
+			const game = startGame(shopRows, [human(0), human(1)], {}, [offer], shopWalls());
+			const { tanks, cd, events } = game.fullState;
+			const price = ITEMS[offer]!.price;
+			const [a, b] = tanks;
+			a!.money = price * 2;
+			b!.money = price;
+			place(a!, 2.5, 0.5, UP);
+			run(game, 1);
+			expect(events).toContainEqual(expect.objectContaining({ k: 'buy', n: offer }));
+			expect(a!.money).toBe(price);
+			expect(cd[2]).toBe(0);
+
+			place(a!, 2.5, 1.5, UP);
+			run(game, 24, NORTH);
+			expect(a!.y).toBeGreaterThan(1);
+			expect(a!.money).toBe(price);
+
+			place(b!, 2.5, 0.5, UP);
+			run(game, 1);
+			expect(events).toContainEqual(expect.objectContaining({ k: 'buy', n: offer }));
+			expect(b!.money).toBe(0);
+			expect(cd[2]).toBe(0);
+		}
+	);
+
 	it('only lets a tank into a shop through its door', () => {
 		const game = startGame(shopRows, [human(0), human(1)], {}, [Item.hpUp], shopWalls());
 		const t = game.fullState.tanks[0]!;

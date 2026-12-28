@@ -3,9 +3,8 @@
 //
 // Blocks are grown from smoothed noise, so they gather into woods, ruins and outcrops instead of
 // a checkerboard. Every cell but a spawn, a rail and a teleporter is given something: open
-// ground carries coins of several sizes or a power-up, a block hides one — an upgrade, a repair
-// kit or a boost that lasts a few seconds — and the middle of each mud pit, the hardest cell to
-// reach, holds premium gear.
+// ground carries coins or a power-up, while weapons and repair kits are hidden in obstacles.
+// The center of a mud pit holds tyres.
 import { Rng } from 'utils/rng';
 import {
 	Item,
@@ -311,14 +310,14 @@ function coin(rng: Rng): number {
 }
 
 /** Something worth picking up that is not money: an upgrade, a repair, a boost, a weapon, tyres. */
-export function powerUp(rng: Rng, water: boolean): number {
+export function powerUp(rng: Rng, water: boolean, hidden: boolean): number {
 	const r = rng.next();
 	if (r < 0.08) return Item.hpUp;
 	if (r < 0.12) return Item.armorUp;
 	if (r < 0.2) return Item.mpUp;
 	if (r < 0.24) return Item.atkUp;
 	if (r < 0.3) return Item.regenUp;
-	if (r < 0.44) return Item.heart;
+	if (r < 0.44) return hidden ? Item.heart : Item.regenUp;
 	if (r < 0.55) return Item.battery;
 	if (r < 0.59) return Item.cannonUp;
 	if (r < 0.64) return Item.power;
@@ -326,7 +325,7 @@ export function powerUp(rng: Rng, water: boolean): number {
 	if (r < 0.73) return Item.barrier;
 	if (r < 0.78) return Item.twinShot;
 	if (r < 0.83) return Item.tripleShot;
-	if (r < 0.93) return weaponItem(rng.pick(COMMON_WEAPONS));
+	if (r < 0.93 && hidden) return weaponItem(rng.pick(COMMON_WEAPONS));
 	if (water && rng.chance(0.4)) return tireItem(Tire.hover);
 	return tireItem(rng.int(1, TIRE_COUNT - 1));
 }
@@ -337,11 +336,11 @@ function premium(rng: Rng): number {
 
 /** What a cell holds. Never nothing, except where an item could never be reached or seen. */
 export function loot(rng: Rng, ch: string, water: boolean): number {
-	if (ch === 'T') return rng.chance(0.3) ? powerUp(rng, water) : coin(rng);
-	if (ch === 'B') return rng.chance(0.4) ? powerUp(rng, water) : coin(rng);
-	if (ch === 'R') return rng.chance(0.5) ? powerUp(rng, water) : rng.chance(0.5) ? Item.bag : Item.gem;
+	if (ch === 'T') return rng.chance(0.3) ? powerUp(rng, water, true) : coin(rng);
+	if (ch === 'B') return rng.chance(0.4) ? powerUp(rng, water, true) : coin(rng);
+	if (ch === 'R') return rng.chance(0.5) ? powerUp(rng, water, true) : rng.chance(0.5) ? Item.bag : Item.gem;
 	if (ch === '@') return rng.chance(0.6) ? premium(rng) : Item.gem;
-	if (GROUND.has(ch)) return rng.chance(0.3) ? powerUp(rng, water) : coin(rng);
+	if (GROUND.has(ch)) return rng.chance(0.3) ? powerUp(rng, water, false) : coin(rng);
 	return Item.none;
 }
 
@@ -422,7 +421,7 @@ export function generateMap(r: Recipe, seed: string): MapDef {
 	const water = m.g.includes('~');
 	for (let cell = 0; cell < n; cell++)
 		if (m.items[cell] === Item.none) m.items[cell] = loot(m.rng, m.g[cell]!, water);
-	for (const pit of pits) if (pit.length >= 5) m.items[heart(m, pit)] = premium(m.rng);
+	for (const pit of pits) if (pit.length >= 5) m.items[heart(m, pit)] = tireItem(m.rng.int(1, TIRE_COUNT - 1));
 
 	const rows = Array.from({ length: r.h }, (_, y) => m.g.slice(y * r.w, (y + 1) * r.w).join(''));
 	const stalls = m.g.flatMap((ch, cell) => (ch === '$' ? [m.items[cell]!] : []));

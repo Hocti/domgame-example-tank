@@ -64,7 +64,7 @@ describe('stage 10: the giant robot', () => {
 		expect([c.w, c.h]).toEqual([25, 21]);
 		expect(s.bosses.map((b) => b.tank)).toEqual([1]);
 		const it = s.tanks[1]!;
-		expect([it.maxHp, it.maxArmor]).toEqual([TUNE.ROBOT_HP, 0]);
+		expect([it.maxHp, it.maxArmor]).toEqual([7000, 0]);
 		expect([it.x, it.y]).toEqual(cellCenter(c, inside(c, c.foeSpawns[0]!)));
 		for (let y = Math.floor(it.y - ROBOT_HALF); y <= Math.floor(it.y + ROBOT_HALF); y++)
 			for (let x = Math.floor(it.x - ROBOT_HALF); x <= Math.floor(it.x + ROBOT_HALF); x++)
@@ -92,7 +92,7 @@ describe('stage 10: the giant robot', () => {
 		expect([taken(front), taken(back)]).toEqual([10 * TUNE.BOSS_FRONT_TAKEN, 10 * TUNE.BOSS_FRONT_TAKEN]);
 		for (const move of [BossMove.sweep, BossMove.stomp]) {
 			begin(game, move);
-			expect([taken(front), taken(back)]).toEqual([10 * TUNE.ROBOT_CORE_TAKEN, 10 * TUNE.BOSS_FRONT_TAKEN]);
+			expect([taken(front), taken(back)]).toEqual([30, 10 * TUNE.BOSS_FRONT_TAKEN]);
 		}
 		for (const move of [BossMove.punch, BossMove.rain, BossMove.whirl, BossMove.idle]) {
 			begin(game, move);

@@ -7,7 +7,7 @@ import { BossMove, HERO_ARMS, POD_OUT } from '../src/game/boss';
 import { TUNE } from '../src/game/constants';
 import { ITEMS, Item, STARTING_SPECIAL, Tire, WEAPONS, Weapon, tireItem, weaponItem } from '../src/game/items';
 import { campaignConfig } from '../src/game/matchSetup';
-import { buy, maxHpOf, refusal, repair, repairOffer, sell, sellPrice } from '../src/game/shop';
+import { buy, maxHpOf, refusal, repair, repairOffer, sell, sellPrice, shopPrice } from '../src/game/shop';
 import { campaignStages } from '../src/game/stages';
 import { TanksGame } from '../src/game/TanksGame';
 import { SOLO_CONTROLLER, Tile, Wall, type PlayerSetup } from '../src/game/types';
@@ -303,7 +303,11 @@ describe('the campaign, between stages', () => {
 		expect(buy(seat, Item.hpUp)).toBe(true);
 		expect([seat.ups.hp, seat.hp]).toEqual([1, hp + ITEMS[Item.hpUp]!.amount * TUNE.PERM_UP_SCALE]);
 		expect(before - seat.money).toBe(ITEMS[Item.hpUp]!.price * TUNE.PERM_UP_SCALE);
-		expect(buy(seat, Item.hpUp)).toBe(false);
+		const next = shopPrice(seat, Item.hpUp);
+		expect(next).toBeGreaterThan(before - seat.money);
+		const beforeSecond = seat.money;
+		expect(buy(seat, Item.hpUp)).toBe(true);
+		expect(beforeSecond - seat.money).toBe(next);
 		const maxed = { ...freshSeat(), money: 5000 };
 		maxed.ups.armor = TUNE.PERM_UP_MAX;
 		expect(refusal(maxed, Item.armorUp)).not.toBe('');
@@ -317,6 +321,35 @@ describe('the campaign, between stages', () => {
 		expect([seat.kit.weapon, seat.money]).toEqual(['cannon', coins + back]);
 		expect(sell(seat, 'weapon')).toBe(false);
 		expect(buy({ ...freshSeat(), money: 0 }, Item.mpUp)).toBe(false);
+	});
+
+	it('sells ten equal upgrade gains with a higher price at each level', () => {
+		const seat = { ...freshSeat(), money: 10000 };
+		const base = seat.hp;
+		let paid = 0;
+		for (let level = 1; level <= 10; level++) {
+			const price = shopPrice(seat, Item.hpUp);
+			expect(price).toBeGreaterThan(paid);
+			const money = seat.money;
+			expect(buy(seat, Item.hpUp)).toBe(true);
+			expect(seat.money).toBe(money - price);
+			expect(seat.ups.hp).toBe(level);
+			expect(seat.hp).toBe(base + level * ITEMS[Item.hpUp]!.amount * 1.5);
+			paid = price;
+		}
+		expect(buy(seat, Item.hpUp)).toBe(false);
+	});
+
+	it('converts an existing campaign save without changing earned stats', () => {
+		const { upgradeVersion: _, ...legacy } = freshSeat();
+		legacy.ups = { hp: 2, armor: 1, mp: 3, regen: 5, atk: 1, cannon: 1 };
+		legacy.hp = TUNE.BASE_HP + ITEMS[Item.hpUp]!.amount * 6;
+		settings.set({ campaign: { runs: [null, [legacy]] } });
+		const [seat] = stageSeats(1);
+		expect(seat!.ups).toEqual({ hp: 4, armor: 2, mp: 6, regen: 10, atk: 1, cannon: 1 });
+		expect(maxHpOf(seat!.ups)).toBe(legacy.hp);
+		saveStageSeats(1, [seat!]);
+		expect(stageSeats(1)).toEqual([seat]);
 	});
 
 	it('keeps what the shop sold for every later play of the stage', () => {
@@ -366,7 +399,7 @@ describe('fire that stays', () => {
 		place(foeTank!, 12.5, 0.5);
 		place(friend!, 12.5, 3.5);
 		run(game, 2, { fire: true, aim: RIGHT });
-		expect(me!.flameLen).toBeGreaterThan(3);
+		expect(me!.rays.find((ray) => ray.kind === 'flame')!.len).toBeGreaterThan(3);
 		const cell = 2 * game.fullConst.w + 4;
 		expect(s.flames[cell]).toBeGreaterThan(0);
 		run(game, 1);

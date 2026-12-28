@@ -81,7 +81,7 @@ const none = {
 };
 
 export const RECIPES: readonly Recipe[] = [
-	{ ...none, id: 'meadow', name: t2('Meadow'), w: 15, h: 11, blocks: 0.38, mix: [6, 3, 1], mud: 2, shops: 1 },
+	{ ...none, id: 'meadow', name: t2('Meadow'), w: 15, h: 11, blocks: 0.38, mix: [6, 3, 1], mud: 2, shops: 3 },
 	{
 		...none,
 		id: 'ruins',
@@ -93,7 +93,7 @@ export const RECIPES: readonly Recipe[] = [
 		steel: 0.02,
 		mud: 2,
 		zap: 2,
-		shops: 1,
+		shops: 3,
 	},
 	{
 		...none,
@@ -108,7 +108,7 @@ export const RECIPES: readonly Recipe[] = [
 		mud: 2,
 		zap: 2,
 		turrets: 1,
-		shops: 2,
+		shops: 4,
 		teleports: 1,
 	},
 	{
@@ -125,7 +125,7 @@ export const RECIPES: readonly Recipe[] = [
 		zap: 4,
 		belts: 3,
 		turrets: 2,
-		shops: 2,
+		shops: 4,
 		rail: true,
 	},
 	{
@@ -140,7 +140,7 @@ export const RECIPES: readonly Recipe[] = [
 		mud: 5,
 		zap: 2,
 		turrets: 2,
-		shops: 1,
+		shops: 3,
 		teleports: 1,
 	},
 	{
@@ -156,7 +156,7 @@ export const RECIPES: readonly Recipe[] = [
 		lava: 2,
 		zap: 4,
 		turrets: 4,
-		shops: 2,
+		shops: 4,
 		teleports: 1,
 	},
 	{
@@ -173,15 +173,15 @@ export const RECIPES: readonly Recipe[] = [
 		zap: 6,
 		belts: 2,
 		turrets: 6,
-		shops: 2,
+		shops: 4,
 		rail: true,
 	},
 	// Open ground and cover the boss flattens as it comes: nothing in it can stop a hull three cells across.
-	{ ...none, id: 'arena', name: t2('Proving Ground'), w: 17, h: 13, blocks: 0.3, mix: [4, 4, 2] },
+	{ ...none, id: 'arena', name: t2('Proving Ground'), w: 17, h: 13, blocks: 0.3, mix: [4, 4, 2], shops: 3 },
 	// Three bosses from three corners: room to run between them, and cover none of them minds.
-	{ ...none, id: 'colosseum', name: t2('Colosseum'), w: 25, h: 25, blocks: 0.3, mix: [4, 4, 2] },
+	{ ...none, id: 'colosseum', name: t2('Colosseum'), w: 25, h: 25, blocks: 0.3, mix: [4, 4, 2], shops: 3 },
 	// The giant robot's: wide enough to run from its fists and round its back, walls it walks through.
-	{ ...none, id: 'foundry', name: t2('Foundry'), w: 25, h: 21, blocks: 0.28, mix: [1, 6, 3] },
+	{ ...none, id: 'foundry', name: t2('Foundry'), w: 25, h: 21, blocks: 0.28, mix: [1, 6, 3], shops: 3 },
 ];
 
 export function getRecipe(id: string): Recipe {

@@ -5,14 +5,54 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
-## Tank! 0.22.8 — twelve-way fire
+## Tank! 0.22.9 — versus balance and campaign tuning
 
-- Triple shot uses the nearest heading to 30 degrees on either side of the turret. Four-way shot
-  fires at quarter turns. Both pickups together fire twelve headings in the same volley.
-- Room protocol v16 keeps the new simulation separate from older builds. This release is based
-  on the deployed 0.22.6 interface. The separate 0.22.7 balance edits are still pending.
-- Typecheck, 766 tests including the rollback lab, the web build, and a Chromium versus smoke
-  test passed. Next: playtest the pending versus balance edits on devices.
+- Integrated the pending versus balance and automatic cannon charge into main. Directional
+  boosts now fan beams, flame, special projectiles and the mortar. Match callouts have no fill
+  or backdrop. Rooms use protocol v17.
+- Campaign shop upgrades have ten smaller levels at increasing prices. Five-level saves
+  preserve their stats. Stage 9 sells aurora and money cannons. Stage 10's robot has 7,000 HP
+  and an exposed chest damage multiplier of 3. Sustained energy weapons drain at least 0.1 per
+  firing frame after regeneration. See [simulation rules](AGENTS.md).
+- Typecheck, 784 tests including the rollback lab, and the web build passed. Next: review the
+  balance on controllers and installed clients.
+
+## Tank! 0.22.8 live — twelve-way fire
+
+- Triple shot uses the nearest heading to 30 degrees. Four-way shot fires at quarter turns.
+  Both timed pickups fire twelve headings together. Room protocol v16 isolates the new rules.
+- Tank `7fccf65` is on main. Cloudflare Pages `5ca0dfe4` serves the Tank alias. Release typecheck,
+  766 tests and the web build passed. Live Chromium verified a private two-player match and shared
+  pause. The working checkout passed 774 tests.
+- The release used the deployed 0.22.6 source. The versus balance was integrated in 0.22.9.
+
+## Tank! 0.22.7 — versus balance
+
+- Wrecks drop gear based on the pre-kill ranking. Nonleaders retain the weapon in hand and
+  last-place tanks retain all tyres. Removed repair drops. Generated and drawn versus arenas
+  hide initial repairs and weapons in cover, and coin-mode weapon stalls can serve each buyer
+  without a restock delay. See [simulation rules](AGENTS.md).
+- The equipped upgraded cannon charges automatically and fires its charged shot on trigger
+  release. Stage 9 offers the super aurora and money cannons before stage 10. Rooms use v15.
+- Typecheck, 774 tests including the rollback lab, and both renderer builds passed. Next: playtest
+  the balance changes in couch and online matches. No deployment from this task.
+
+## Tank! 0.22.6 live — shared home and match HUD
+
+- Start and cancel switch the prompt and menu in place. The radar animation and wordmark stay mounted. The lower-right Domgame link provides project context, and the new match skin covers player cards, timers, notices, pause, and touch controls.
+- Cloudflare Pages `b4028de3` came from an isolated UI release with room protocol v14. Separate gameplay and protocol v15 edits remain in the working checkout.
+- Typecheck, all 766 tests, and the web build passed for the release. Chromium verified the published start screen and versus HUD, plus simulated pad navigation and the phone menu.
+- Next: review on physical controllers and installed clients.
+
+## Tank! 0.22.5 live — radar UI
+
+- The main menu uses animated SVG radar layers and a foundry wordmark. The Tank skin applies
+  to the game's controls and the room and connection panels. Numeric adjustments use arrows,
+  binary settings use switches, and tabs show focus separately from the open page.
+- Cloudflare Pages deployment `85b4b15a` serves the Tank alias. Typecheck, 766 tests and the
+  web build passed. Chromium verified the live menu, a private room, text entry and UDP changes,
+  with simulated pad and reduced-motion phone checks.
+- Next: review the UI with physical gamepads and installed clients.
 
 ## Tank! 0.22.4 — pad-first versus setup
 

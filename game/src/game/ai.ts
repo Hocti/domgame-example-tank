@@ -145,11 +145,11 @@ function has(t: TankState, weapon: number): boolean {
 	return (t.weapons & (1 << weapon)) !== 0;
 }
 
-function cellCost(s: TanksState, t: TankState, cell: number): number {
+function cellCost(s: TanksState, c: TanksConst, t: TankState, cell: number): number {
 	const tile = s.tile[cell]!;
 	const tire = TIRES[t.tire]!;
 	if (tile === Tile.floor) return 1;
-	if (tile === Tile.stall) return stallOffer(s, t, cell) > 0 ? 3 : CLOSED;
+	if (tile === Tile.stall) return stallOffer(s, c, t, cell) > 0 ? 3 : CLOSED;
 	if (tile === Tile.tree) return has(t, Weapon.axe) ? 2 : has(t, Weapon.flame) ? 3 : 6;
 	if (tile === Tile.brick) return has(t, Weapon.hammer) ? 2 : has(t, Weapon.drillAxe) ? 4 : 8;
 	if (tile === Tile.rock) return has(t, Weapon.drillAxe) ? 4 : CLOSED;
@@ -211,7 +211,7 @@ function route(s: TanksState, c: TanksConst, i: number, start: number): void {
 			if (nx < 0 || ny < 0 || nx >= c.w || ny >= c.h) continue;
 			const to = ny * c.w + nx;
 			if (wallBetween(s, c, at, to)) continue;
-			const cost = cellCost(s, t, to);
+			const cost = cellCost(s, c, t, to);
 			if (cost >= CLOSED) continue;
 			const total =
 				best +
@@ -234,7 +234,7 @@ function itemValue(s: TanksState, c: TanksConst, i: number, cell: number): numbe
 	const tile = s.tile[cell]!;
 	const shop = tile === Tile.stall;
 	if (shop && c.config.players[i]!.grade) return 0;
-	const item = shop ? Math.max(0, stallOffer(s, t, cell)) : isGround(tile) ? s.item[cell]! : 0;
+	const item = shop ? Math.max(0, stallOffer(s, c, t, cell)) : isGround(tile) ? s.item[cell]! : 0;
 	if (item === Item.none || !takes(c, i, item)) return 0;
 	const def = ITEMS[item]!;
 	if (item === Item.crown) return 30;
@@ -575,9 +575,10 @@ export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 		}
 	}
 
-	// An upgraded cannon fires the charged shell on the release: let go once it is full.
+	// An upgraded cannon fires on release: tap if it has already charged while idle.
 	if (
 		inp.fire &&
+		t.prevFire &&
 		t.weapon === Weapon.cannon &&
 		t.charger &&
 		t.charge >= CHARGED_SHOTS[CHARGED_SHOTS.length - 1]!.frames

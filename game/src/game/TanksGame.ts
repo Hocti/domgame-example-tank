@@ -13,6 +13,7 @@ import {
 	Item,
 	STARTING_SPECIAL,
 	SWORD_PARTS,
+	TIRES,
 	TIRE_COUNT,
 	Tire,
 	WEAPONS,
@@ -46,7 +47,7 @@ import {
 	type TanksState,
 } from './types';
 import { auroraPouring, autoAim, fireBomb, fireSpecial, fireWeapon, stepBullet } from './weapons';
-import { blockHp, cellAt, cellCenter, clearShot, isGround, stallOffer } from './world';
+import { blockHp, cellAt, cellCenter, clearShot, isBlock, isGround, stallOffer } from './world';
 
 /** Which corner each seat starts in: two players face each other across the diagonal. */
 const SPAWN_ORDER = [0, 3, 1, 2];
@@ -278,12 +279,10 @@ function newTank(c: TanksConst, i: number, lives: number, home: number, faceX = 
 		cooldown: 0,
 		burstLeft: 0,
 		burstTimer: 0,
-		beamLen: 0,
+		rays: [],
 		pillar: 0,
 		auroraT: 0,
 		dev: 0,
-		flaming: false,
-		flameLen: 0,
 		swing: 0,
 		swingWith: Weapon.cannon,
 		windup: 0,
@@ -327,6 +326,26 @@ function maxHpFor(c: TanksConst): number {
 	return (TUNE.BASE_HP - TUNE.LIFE_HP_CUT * (livesOf(c) - 1)) * strength(c);
 }
 
+/** Move exposed supplies in a drawn versus level into available destructible cover. */
+function hideLevelLoot(tiles: readonly number[], items: number[]): void {
+	const cover = tiles.flatMap((tile, cell) => (isBlock(tile) || tile === Tile.turret ? [cell] : []));
+	const destinations = [
+		...cover.filter((cell) => items[cell] === Item.none),
+		...cover.filter((cell) => ITEMS[items[cell]!]!.money > 0),
+	];
+	let next = 0;
+	for (let cell = 0; cell < items.length; cell++) {
+		const item = items[cell]!;
+		const tile = tiles[cell]!;
+		const repairOnDisplay = item === Item.heart && (isGround(tile) || tile === Tile.stall);
+		const exposedWeapon = ITEMS[item]!.weapon !== undefined && isGround(tile);
+		if (!repairOnDisplay && !exposedWeapon) continue;
+		const target = destinations[next++];
+		if (target !== undefined) items[target] = item;
+		items[cell] = Item.none;
+	}
+}
+
 export function buildState(c: TanksConst): TanksState {
 	const map = c.map;
 	const n = map.w * map.h;
@@ -348,6 +367,7 @@ export function buildState(c: TanksConst): TanksState {
 		}
 	}
 	c.stalls.forEach((cell, k) => (item[cell] = map.stalls[k] ?? Item.none));
+	if (!c.config.solo && c.config.level) hideLevelLoot(tile, item);
 
 	let starters = 0;
 	const bosses = c.config.players.filter((p) => p.boss && p.cpu).length;
@@ -574,6 +594,12 @@ function respawn(s: TanksState, c: TanksConst, i: number): void {
 	t.shield = TUNE.RESPAWN_SHIELD;
 	t.ai.think = 0;
 	if (p.cpu && p.kit) fitKit(t, p.kit);
+	if (!c.config.solo && s.tanks.length > 1) {
+		t.weapons |= old.weapons;
+		if (old.weapon !== Weapon.cannon) t.weapon = old.weapon;
+		t.tires |= old.tires;
+		if (old.tire !== Tire.wheels && (s.tile[home] !== Tile.water || TIRES[old.tire]!.water)) t.tire = old.tire;
+	}
 	s.tanks[i] = t;
 	ev(s, 'respawn', t.x, t.y, i);
 }
@@ -660,7 +686,9 @@ function stepTank(s: TanksState, c: TanksConst, i: number, inp: TankInput): void
 		t.sx = t.sy = 0;
 		return;
 	}
+	const beforeRecovery = t.mp;
 	t.mp = Math.min(t.maxMp, t.mp + t.regen);
+	const recovered = t.mp - beforeRecovery;
 	if (t.cooldown > 0) t.cooldown--;
 	if (t.hurt > 0) t.hurt--;
 	if (t.swing > 0) t.swing--;
@@ -675,10 +703,8 @@ function stepTank(s: TanksState, c: TanksConst, i: number, inp: TankInput): void
 	if (t.triple > 0) t.triple--;
 	if (t.armorWait > 0) t.armorWait--;
 	else t.armor = Math.min(t.maxArmor, t.armor + TUNE.ARMOR_REGEN);
-	t.beamLen = 0;
+	t.rays.length = 0;
 	t.pillar = 0;
-	t.flaming = false;
-	t.flameLen = 0;
 
 	if (inp.dev >= 0) t.dev = inp.dev;
 	if (c.config.armory || t.dev & Dev.armory) armory(t, inp);
@@ -699,7 +725,7 @@ function stepTank(s: TanksState, c: TanksConst, i: number, inp: TankInput): void
 	// While the super aurora cannon pours out, the turret turns `AURORA_TURN` a frame at most (owner, 2026-12-14).
 	t.dir = auroraPouring(t) ? toward(t.dir, wanted, turns(s.tick, TUNE.AURORA_TURN)) : wanted;
 	const { cooldown, mp, burstTimer, rounds } = t;
-	fireWeapon(s, c, i, inp.fire);
+	fireWeapon(s, c, i, inp.fire, recovered);
 	t.prevFire = inp.fire;
 	fireSpecial(s, c, i, inp.special);
 	if (
@@ -908,11 +934,11 @@ function touchCell(s: TanksState, c: TanksConst, i: number): void {
 function buy(s: TanksState, c: TanksConst, i: number, cell: number): void {
 	const t = s.tanks[i]!;
 	if (c.config.players[i]!.grade) return;
-	const item = stallOffer(s, t, cell);
+	const item = stallOffer(s, c, t, cell);
 	if (item <= 0) return;
 	pay(s, t, ITEMS[item]!.price);
 	collect(s, c, t, item);
-	s.cd[cell] = TUNE.STALL_RESTOCK;
+	if (c.config.solo || s.tanks.length < 2 || ITEMS[item]!.weapon === undefined) s.cd[cell] = TUNE.STALL_RESTOCK;
 	ev(s, 'buy', t.x, t.y, item);
 }
 

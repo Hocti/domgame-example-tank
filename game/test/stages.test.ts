@@ -54,11 +54,12 @@ describe('the campaign files', () => {
 		}
 	});
 
-	it.each(ids)('stage %i, once cleared, sells three things the shop can sell (none after the last)', (_, i) => {
+	it.each(ids)('stage %i lists the correct number of valid shop offers', (_, i) => {
 		const shop = levelRules(stages[i]!).shop;
-		const last = i === stages.length - 1;
-		expect(shopItems(shop)).toHaveLength(last ? 0 : 3);
-		expect(shop).toHaveLength(last ? 0 : 3);
+		const count = i === stages.length - 1 ? 0 : i === 8 ? 2 : 3;
+		expect(shopItems(shop)).toHaveLength(count);
+		expect(shop).toHaveLength(count);
+		if (i === 8) expect(shop).toEqual(['w.aurora', 'w.money']);
 	});
 
 	it('brings in one new thing a stage: trees and walls, strips and tools, a shop, a river, boulders, turrets, rails', () => {

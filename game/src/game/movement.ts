@@ -278,7 +278,7 @@ function startHop(s: TanksState, c: TanksConst, i: number, dir: number): boolean
 	const cell = cellAt(c, lx, ly);
 	if (cell < 0) return false;
 	const tile = s.tile[cell]!;
-	if (tile === Tile.stall || solidForTank(s, cell, t)) return false;
+	if (tile === Tile.stall || solidForTank(s, c, cell, t)) return false;
 	if (
 		s.tanks.some(
 			(o, j) => j !== i && o.alive && tankOverlapsCell(o, c, cell) && Math.abs(o.x - lx) + Math.abs(o.y - ly) < 1
@@ -419,7 +419,7 @@ function blocked(s: TanksState, c: TanksConst, i: number, x: number, y: number):
 			// under its edge: it may hang over the hole, never drive its middle into it.
 			const tile = s.tile[cell];
 			if ((tile === Tile.stall || tile === Tile.gone) && tankOverlapsCell(t, c, cell)) continue;
-			if (solidForTank(s, cell, t)) return true;
+			if (solidForTank(s, c, cell, t)) return true;
 		}
 	}
 	return boxHitsWall(s, c, x, y, TANK_HALF);
@@ -441,7 +441,7 @@ export function slide(s: TanksState, c: TanksConst, i: number, dx: number, dy: n
 	const cy = Math.floor(t.y);
 	const here = cy * c.w + cx;
 	const ahead = cellAt(c, cx + 0.5 + Math.sign(dx), cy + 0.5 + Math.sign(dy));
-	if (ahead < 0 || solidForTank(s, ahead, t) || wallBetween(s, c, here, ahead)) return;
+	if (ahead < 0 || solidForTank(s, c, ahead, t) || wallBetween(s, c, here, ahead)) return;
 	const off = dx !== 0 ? cy + 0.5 - t.y : cx + 0.5 - t.x;
 	const step = Math.max(-TUNE.LANE_ASSIST, Math.min(TUNE.LANE_ASSIST, off));
 	if (step === 0) return;

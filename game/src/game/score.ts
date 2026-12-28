@@ -29,7 +29,8 @@ export function moneyless(map: MapDef): MapDef {
 	const rows = map.rows.map((row) =>
 		[...row].map((ch) => (ch === '$' || isMoney(ITEM_CHARS[ch] ?? Item.none) ? '.' : ch)).join('')
 	);
-	const items = map.items?.map((item) => (isMoney(item) ? Item.none : item));
+	const cells = map.rows.join('');
+	const items = map.items?.map((item, cell) => (cells[cell] === '$' || isMoney(item) ? Item.none : item));
 	return { ...map, rows, stalls: [], ...(items ? { items } : {}) };
 }
 
@@ -88,7 +89,7 @@ function restock(s: TanksState, c: TanksConst): void {
 		s.tick,
 		'restock',
 		'power-up',
-		(r) => [r.pick(empty), powerUp(r, false)] as const
+		(r) => [r.pick(empty), powerUp(r, false, false)] as const
 	);
 	s.item[cell] = item;
 	const [x, y] = cellCenter(c, cell);

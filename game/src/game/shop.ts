@@ -1,8 +1,8 @@
 // The shop between two campaign stages (owner, 2026-12-14): what it sells and what a sale does to
 // what a player starts the next stage with (`SavedSeat`). Nothing in it is random — repairs, the
-// three items the cleared stage's file names (`LevelRules.shop`), and the permanent upgrades: hull,
-// energy tank, armour plating, generator, each `PERM_UP_SCALE` pick-ups' worth for that many times
-// the price, one of each per visit, up to `PERM_UP_MAX`.
+// items the cleared stage's file names (`LevelRules.shop`), and the permanent upgrades: hull,
+// energy tank, armour plating, generator. Each level adds `PERM_UP_SCALE` pickups' worth
+// and costs more than the last, up to `PERM_UP_MAX`.
 import { t2 } from '../i18n';
 import { TUNE } from './constants';
 import {
@@ -43,10 +43,11 @@ export function maxHpOf(ups: Ups): number {
 	return TUNE.BASE_HP + ups.hp * ITEMS[Item.hpUp]!.amount * TUNE.PERM_UP_SCALE;
 }
 
-/** What `item` costs here: a permanent upgrade `PERM_UP_SCALE` times its price. */
-export function shopPrice(item: number): number {
+/** The price of the next permanent level for this seat, or the flat price of other stock. */
+export function shopPrice(seat: SavedSeat, item: number): number {
 	const price = ITEMS[item]!.price;
-	return permanentOf(item) ? price * TUNE.PERM_UP_SCALE : price;
+	const perm = permanentOf(item);
+	return perm ? Math.ceil(price * (TUNE.PERM_UP_SCALE + seat.ups[perm] * TUNE.PERM_UP_PRICE_STEP)) : price;
 }
 
 function permanentOf(item: number): keyof Ups | undefined {
@@ -100,7 +101,6 @@ export function refusal(seat: SavedSeat, item: number): string {
 	const def = ITEMS[item]!;
 	const perm = permanentOf(item);
 	if (perm && seat.ups[perm] >= TUNE.PERM_UP_MAX) return t2('Already at its best.');
-	if (perm && seat.shopped?.includes(perm)) return t2('One of each per visit.');
 	const up = carriedOf(item);
 	if (up && seat.ups[up] >= (up === 'cannon' ? 1 : def.max || Infinity)) return t2('Already at its best.');
 	const w = def.weapon;
@@ -108,7 +108,7 @@ export function refusal(seat: SavedSeat, item: number): string {
 	if (w !== undefined && isBomb(w) && seat.kit.bomb === WEAPON_KEYS[w]) return t2('Already in the bomb slot.');
 	if (w !== undefined && isTool(w) && ownsTool(seat, w)) return t2('Already yours.');
 	if (def.tire !== undefined && seat.kit.tire === TIRE_KEYS[def.tire]) return t2('Already on.');
-	if (seat.money < shopPrice(item)) return t2('Not enough coins.');
+	if (seat.money < shopPrice(seat, item)) return t2('Not enough coins.');
 	return '';
 }
 
@@ -120,12 +120,11 @@ export function refusal(seat: SavedSeat, item: number): string {
 export function buy(seat: SavedSeat, item: number): boolean {
 	if (refusal(seat, item)) return false;
 	const def = ITEMS[item]!;
-	seat.money -= shopPrice(item);
+	seat.money -= shopPrice(seat, item);
 	const perm = permanentOf(item);
 	const up = carriedOf(item);
 	if (perm) {
 		seat.ups[perm]++;
-		seat.shopped = [...(seat.shopped ?? []), perm];
 		if (perm === 'hp') seat.hp += def.amount * TUNE.PERM_UP_SCALE;
 	} else if (up) seat.ups[up]++;
 	else if (def.weapon !== undefined && isBomb(def.weapon)) seat.kit.bomb = WEAPON_KEYS[def.weapon]!;

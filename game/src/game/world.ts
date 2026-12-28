@@ -50,18 +50,20 @@ export function crossesWater(t: TankState): boolean {
 }
 
 /** What a stall in `cell` would sell this tank right now, or −1 when the door is shut to it. */
-export function stallOffer(s: TanksState, t: TankState, cell: number): number {
+export function stallOffer(s: TanksState, c: TanksConst, t: TankState, cell: number): number {
 	const item = s.item[cell]!;
 	if (item === 0 || s.cd[cell]! > 0) return 0;
-	return t.money >= ITEMS[item]!.price && !owns(t, item) ? item : -1;
+	const weapon = ITEMS[item]!.weapon;
+	const loaded = !c.config.solo && weapon !== undefined && t.special === weapon && t.rounds > 0;
+	return t.money >= ITEMS[item]!.price && !owns(t, item) && !loaded ? item : -1;
 }
 
 /** A stall is open to a tank that can pay for what it sells, or when there is nothing on sale. */
-export function solidForTank(s: TanksState, cell: number, t: TankState): boolean {
+export function solidForTank(s: TanksState, c: TanksConst, cell: number, t: TankState): boolean {
 	const tile = s.tile[cell]!;
 	if (tile === Tile.gone) return true;
 	if (tile === Tile.water) return !crossesWater(t);
-	if (tile === Tile.stall) return stallOffer(s, t, cell) < 0;
+	if (tile === Tile.stall) return stallOffer(s, c, t, cell) < 0;
 	return stopsShots(tile);
 }
 

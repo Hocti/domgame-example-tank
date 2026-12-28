@@ -1170,8 +1170,8 @@ export class GameScreen extends AnimScreen {
 		// The result panel says it again, larger and with the scores: the banner makes way.
 		if (!this.bannerShown || this.finished) return '';
 		const o = outcomeOf(this.config, this.match.fullState);
-		return html`<div class="tank-match-shade pointer-events-none absolute inset-0 grid place-items-center">
-			<div class="banner tank-hud-banner flex flex-col items-center">
+		return html`<div class="pointer-events-none absolute inset-0 grid place-items-center">
+			<div class="banner flex flex-col items-center">
 				<span class="text-[6rem] leading-none">${icon(o.icon)}</span>
 				<span
 					class="text-[7.5rem] font-black uppercase leading-none tracking-[0.06em]"
@@ -1300,7 +1300,7 @@ export class GameScreen extends AnimScreen {
 		${
 			this.note
 				? html`<div
-						class="pointer-events-none absolute left-1/2 top-[8.6rem] -translate-x-1/2 tank-hud-notice px-4 py-1 text-[1.1rem] font-bold"
+						class="pointer-events-none absolute left-1/2 top-[8.6rem] -translate-x-1/2 tank-match-callout text-[1.1rem] font-bold"
 					>
 						${this.note}
 					</div>`

@@ -2,8 +2,9 @@
 import { describe, it, expect } from 'vitest';
 import { TUNE } from '../src/game/constants';
 import { ITEMS, Item, WEAPONS, Weapon } from '../src/game/items';
-import { dirOf, wrapDir } from '../src/game/tables';
+import { DIR_X, DIR_Y, dirOf, wrapDir } from '../src/game/tables';
 import { BulletKind, Tile, Wall } from '../src/game/types';
+import { permUpgrade } from '../src/game/pickups';
 import { spawn } from '../src/game/weapons';
 import { blockHp } from '../src/game/world';
 import type { TanksGame } from '../src/game/TanksGame';
@@ -128,18 +129,48 @@ describe('guns', () => {
 		expect(volley(Weapon.shotgun, false, true)).toHaveLength(27);
 	});
 
-	it('the four-way and triple shot are timed power-ups that leave the special weapon alone', () => {
-		const game = startGame(['1h...', '.....', '3...4'], [human(0), human(1)]);
+	it('keeps the directional boosts timed and applies both to a special volley for one round', () => {
+		const game = startGame(['1h......', '........', '........', '...4....', '........'], [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
 		game.fullState.item[1] = Item.twinShot;
 		place(t, 0.5, 0.5);
 		run(game, 20, EAST);
 		expect(t.twin).toBeGreaterThan(ITEMS[Item.twinShot]!.frames - 30);
+		place(t, 3.5, 2.5);
+		const opponent = game.fullState.tanks[1]!;
+		place(opponent, 7.5, 4.5);
+		opponent.shield = ITEMS[Item.twinShot]!.frames + 1;
+		t.triple = 100;
 		load(t, Weapon.missile);
 		run(game, 1, special);
-		expect(game.fullState.bullets).toHaveLength(1);
+		expect(game.fullState.bullets).toHaveLength(12);
+		expect(t.rounds).toBe(WEAPONS[Weapon.missile]!.ammo - 1);
 		run(game, ITEMS[Item.twinShot]!.frames);
-		expect(t.twin).toBe(0);
+		expect([t.twin, t.triple]).toEqual([0, 0]);
+	});
+
+	it.each([
+		{ weapon: Weapon.beam, kind: 'beam', button: fire() },
+		{ weapon: Weapon.flame, kind: 'flame', button: fire() },
+		{ weapon: Weapon.rail, kind: 'rail', button: special },
+		{ weapon: Weapon.aurora, kind: 'aurora', button: special },
+	])('the triple $kind hits off-axis and renders its real directions', ({ weapon, kind, button }) => {
+		const game = startGame(['1........', '.........', '.........', '.........', '........4'], [human(0), human(1)]);
+		const [a, b] = game.fullState.tanks;
+		const spread = ITEMS[Item.tripleShot]!.amount;
+		place(a!, 2.5, 2.5);
+		place(b!, 2.5 + DIR_X[spread]! * 3, 2.5 + DIR_Y[spread]! * 3);
+		a!.triple = TUNE.AURORA_WINDUP + 10;
+		if (button === special) load(a!, weapon);
+		else arm(a!, weapon);
+		run(game, kind === 'aurora' ? TUNE.AURORA_WINDUP + 1 : 1, button);
+		expect(health(b!)).toBeLessThan(FULL);
+		const headings =
+			kind === 'rail'
+				? game.fullState.events.filter((event) => event.k === 'rail').map((event) => event.n)
+				: a!.rays.filter((ray) => ray.kind === kind).map((ray) => ray.dir);
+		expect(headings).toEqual([0, wrapDir(-spread), spread]);
+		if (kind === 'aurora') expect(a!.rounds).toBe(WEAPONS[weapon]!.ammo - TUNE.AURORA_DRAIN);
 	});
 
 	it('fires a whole burst, then waits out the cooldown before the next', () => {
@@ -403,13 +434,37 @@ describe('energy', () => {
 		arm(a!, Weapon.beam);
 		run(game, 30, fire());
 		expect(health(b!)).toBeLessThan(FULL);
-		expect(a!.beamLen).toBeLessThan(3.1);
+		expect(a!.rays.find((ray) => ray.kind === 'beam')!.len).toBeLessThan(3.1);
 		expect(health(c!)).toBe(FULL);
 		a!.mp = 0;
 		a!.regen = 0;
 		const left = health(b!);
 		run(game, 30, fire());
 		expect(health(b!)).toBe(left);
+	});
+
+	it.each([
+		{ weapon: Weapon.beam, kind: 'beam' },
+		{ weapon: Weapon.flame, kind: 'flame' },
+		{ weapon: Weapon.drillAxe, kind: 'drill' },
+	])('nets at least 0.1 energy per firing frame for $kind with a maxed generator', ({ weapon, kind }) => {
+		const game = startGame(['1R......', '........', '.......4'], [human(0), human(1)]);
+		const t = game.fullState.tanks[0]!;
+		if (kind === 'drill') t.weapons |= 1 << weapon;
+		else arm(t, weapon);
+		permUpgrade(t, Item.regenUp, TUNE.PERM_UP_MAX);
+		t.mp = t.maxMp;
+		for (let frame = 0; frame < 8; frame++) {
+			const before = t.mp;
+			run(game, 1, fire());
+			expect(before - t.mp).toBeGreaterThanOrEqual(0.1 - 1e-9);
+			if (kind === 'drill') expect(t.swingWith).toBe(weapon);
+			else expect(t.rays[0]?.kind).toBe(kind);
+		}
+		t.mp = 0;
+		run(game, 1, fire());
+		expect(t.mp).toBeCloseTo(t.regen);
+		expect(t.rays).toEqual([]);
 	});
 
 	it('spends energy on shots and wins it back over time', () => {

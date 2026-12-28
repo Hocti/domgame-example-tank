@@ -9,12 +9,12 @@ import {
 	SWORD_PARTS,
 	TIRES,
 	TIRE_COUNT,
+	Tire,
 	WEAPON_COUNT,
 	Weapon,
 	tireItem,
 	weaponItem,
 } from './items';
-import { frameDraw } from './random';
 import { DIRS, DIR_X, DIR_Y, dirDelta, dirOf, wrapDir } from './tables';
 import {
 	BulletKind,
@@ -222,13 +222,19 @@ function hitStop(t: TankState, hit: number, from: readonly [number, number] | un
 
 /**
  * Tank `j` is destroyed, by tank `by` (−1: by nobody). Its wreck leaves a reward — an enemy's by
- * its grade — plus half the coins it carried and every piece of gear and every upgrade it had
- * picked up, on the ground for whoever gets there first. In a score match it leaves no coins and
- * is back before long; the kill is a point, and a crown it wore falls off first.
+ * its grade — plus half the coins it carried, and gear according to its rank before the kill.
+ * In a score match it leaves no coins; the kill is a point, and a worn crown falls off first.
  */
 export function destroyTank(s: TanksState, c: TanksConst, j: number, by: number): void {
 	const t = s.tanks[j]!;
 	const from = s.tanks[by];
+	const versus = !c.config.solo && s.tanks.length > 1;
+	const rank = c.config.score ? t.score : t.kills;
+	const otherRanks = s.tanks.filter((_, i) => i !== j).map((o) => (c.config.score ? o.score : o.kills));
+	const leader = s.crown?.wearer === j || otherRanks.every((score) => score < rank);
+	const keepWeapon = versus && !leader;
+	const last = otherRanks.every((score) => score >= rank) && otherRanks.some((score) => score > rank);
+	const keepTires = keepWeapon && last;
 	t.hp = 0;
 	t.alive = false;
 	t.riding = false;
@@ -254,24 +260,32 @@ export function destroyTank(s: TanksState, c: TanksConst, j: number, by: number)
 		: grade
 			? TUNE[`FOE${Math.max(1, Math.min(3, grade)) as 1 | 2 | 3}_REWARD`]
 			: TUNE.KILL_REWARD;
-	dropLoot(s, c, j, c.config.score ? 0 : reward + loot);
+	const gear = gearOf(t, keepWeapon, keepTires, versus);
+	dropLoot(s, c, j, c.config.score ? 0 : reward + loot, gear);
+	if (versus) {
+		if (!keepWeapon) t.weapon = Weapon.cannon;
+		t.weapons = (1 << Weapon.cannon) | (1 << t.weapon);
+		if (!keepTires) {
+			t.tires = 1 << Tire.wheels;
+			t.tire = Tire.wheels;
+		}
+	}
 }
 
 /**
- * The items that hand back everything a tank picked up: weapons, the special weapon, the bomb,
- * tyres, the upgrades picked up on the field. Not the rocket pod every tank starts with, what only
- * a shop sells, or the permanent upgrades bought between stages.
+ * The wreck's weapons, tyres and field upgrades. The starting rocket pod and campaign purchases
+ * exclusive to shops stay out of campaign wrecks.
  */
-function gearOf(t: TankState): number[] {
+function gearOf(t: TankState, keepWeapon: boolean, keepTires: boolean, versus: boolean): number[] {
 	const items: number[] = [];
 	for (let w = 1; w < WEAPON_COUNT; w++) {
-		if (!(t.weapons & (1 << w))) continue;
+		if (!(t.weapons & (1 << w)) || (keepWeapon && w === t.weapon)) continue;
 		if (w === Weapon.laserSword) items.push(...SWORD_PARTS.map(weaponItem));
-		else if (!SHOP_ONLY.includes(w)) items.push(weaponItem(w));
+		else if (versus || !SHOP_ONLY.includes(w)) items.push(weaponItem(w));
 	}
 	if (t.special >= 0 && t.special !== STARTING_SPECIAL) items.push(weaponItem(t.special));
 	if (t.bomb >= 0) items.push(weaponItem(t.bomb));
-	for (let k = 1; k < TIRE_COUNT; k++) if (t.tires & (1 << k)) items.push(tireItem(k));
+	if (!keepTires) for (let k = 1; k < TIRE_COUNT; k++) if (t.tires & (1 << k)) items.push(tireItem(k));
 	const upgrades: readonly (readonly [number, number])[] = [
 		[Item.cannonUp, t.charger ? 1 : 0],
 		[Item.hpUp, t.hpLv],
@@ -292,14 +306,11 @@ export function damageShare(t: TankState): number {
 
 /**
  * What a wreck leaves behind: `value` in coins, as few of them as it takes, the gear it had
- * picked up, and sometimes a repair kit — one item to a free cell of open ground, starting where
- * the tank stood. With no free cell left within `DROP_REACH`, the coins are lost and the gear
- * replaces coins already lying there.
+ * dropped, one item per free cell near the wreck. Gear can displace coins already on the ground.
  */
-function dropLoot(s: TanksState, c: TanksConst, j: number, value: number): void {
+function dropLoot(s: TanksState, c: TanksConst, j: number, value: number, gear: number[]): void {
 	const t = s.tanks[j]!;
 	const items: number[] = [];
-	const heart = frameDraw(c.seed, s.tick, `tank:${j}`, 'wreck', (r) => r.chance(TUNE.DROP_HEART_CHANCE));
 	let coins = 0;
 	const worths = ITEMS.flatMap((def, item) => (def.money ? [[item, def.money] as const] : [])).sort(
 		(a, b) => b[1] - a[1]
@@ -307,8 +318,6 @@ function dropLoot(s: TanksState, c: TanksConst, j: number, value: number): void 
 	for (const [item, worth] of worths) {
 		for (; value >= worth && coins < TUNE.DROP_COINS; value -= worth, coins++) items.push(item);
 	}
-	const gear = gearOf(t);
-	if (heart) gear.push(Item.heart);
 	const taken = new Set<number>();
 	const lay = (cell: number, item: number): void => {
 		const [x, y] = cellCenter(c, cell);

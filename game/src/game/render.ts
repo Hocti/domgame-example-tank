@@ -1246,11 +1246,10 @@ export class TanksRenderer {
 	}
 
 	/** The flamethrower's tongue of fire, as long as the flame really reaches this frame. */
-	private drawFlame(t: TankState): void {
-		if (!t.flaming || t.flameLen <= 0) return;
+	private drawFlame(t: TankState, dir: number, len: number): void {
 		const g = this.gBeams;
-		const ux = DIR_X[t.dir]!;
-		const uy = DIR_Y[t.dir]!;
+		const ux = DIR_X[dir]!;
+		const uy = DIR_Y[dir]!;
 		const cone = (from: number, to: number, w0: number, w1: number, color: number, alpha: number) => {
 			const ax = t.x + ux * from;
 			const ay = t.y + uy * from;
@@ -1263,7 +1262,6 @@ export class TanksRenderer {
 				.closePath()
 				.fill({ color, alpha });
 		};
-		const len = t.flameLen;
 		cone(0.45, len, 0.12, 0.5, 0xff6b1a, 0.35);
 		cone(0.45, len * 0.75, 0.08, 0.3, 0xffa94d, 0.45);
 		cone(0.45, len * 0.45, 0.05, 0.16, 0xfff3bf, 0.55);
@@ -1984,7 +1982,6 @@ export class TanksRenderer {
 		this.gBeams.clear();
 		this.gFists.clear();
 		this.drawSights(state);
-		for (const t of state.tanks) if (t.alive) this.drawFlame(t);
 		this.drawBossSigns(state);
 		if (this.weakFlash > 0) this.weakFlash--;
 		state.tanks.forEach((t, i) => {
@@ -2075,27 +2072,31 @@ export class TanksRenderer {
 			const uy = DIR_Y[t.dir]!;
 			const x0 = (t.x + ux * reach) * PX;
 			const y0 = (t.y + uy * reach) * PX;
-			if (t.beamLen > 0) {
-				const x1 = (t.x + ux * t.beamLen) * PX;
-				const y1 = (t.y + uy * t.beamLen) * PX;
-				this.gBeams.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: 0xfff2a8, width: 16, alpha: 0.35 });
-				this.gBeams.moveTo(x0, y0).lineTo(x1, y1).stroke({ color: 0xffffff, width: 5 });
-			}
-			if (t.pillar > 0) {
-				const wide = robot
-					? TUNE.ROBOT_SWEEP_HALF * 2 * PX
-					: boss
-						? TUNE.BOSS_PILLAR_HALF * 2 * PX
-						: auroraWidth(t) * 0.95 * PX;
-				const x1 = (t.x + ux * t.pillar) * PX;
-				const y1 = (t.y + uy * t.pillar) * PX;
-				this.drawAurora(x0, y0, x1, y1, state.tick, wide);
-				if (!boss && !robot) {
-					// Light bursts out like spray, at the muzzle and where the pillar meets what it burns through (owner, 2026-12-14).
-					this.spray(x0 / PX, y0 / PX, t.dir + DIRS / 2, wide / PX);
-					this.spray(x1 / PX, y1 / PX, t.dir + DIRS / 2, wide / PX);
+			for (const { kind, dir, len } of t.rays) {
+				const rx = DIR_X[dir]!;
+				const ry = DIR_Y[dir]!;
+				const startX = (t.x + rx * reach) * PX;
+				const startY = (t.y + ry * reach) * PX;
+				const endX = (t.x + rx * len) * PX;
+				const endY = (t.y + ry * len) * PX;
+				if (kind === 'flame') this.drawFlame(t, dir, len);
+				else if (kind === 'beam') {
+					this.gBeams
+						.moveTo(startX, startY)
+						.lineTo(endX, endY)
+						.stroke({ color: 0xfff2a8, width: 16, alpha: 0.35 });
+					this.gBeams.moveTo(startX, startY).lineTo(endX, endY).stroke({ color: 0xffffff, width: 5 });
+				} else {
+					const wide = auroraWidth(t) * 0.95;
+					this.drawAurora(startX, startY, endX, endY, state.tick, wide * PX);
+					this.spray(startX / PX, startY / PX, dir + DIRS / 2, wide);
+					this.spray(endX / PX, endY / PX, dir + DIRS / 2, wide);
 				}
-			} else if (t.auroraT > 0 && t.special >= 0 && WEAPONS[t.special]!.kind === 'aurora') {
+			}
+			if ((boss || robot) && t.pillar > 0) {
+				const wide = (robot ? TUNE.ROBOT_SWEEP_HALF : TUNE.BOSS_PILLAR_HALF) * 2 * PX;
+				this.drawAurora(x0, y0, (t.x + ux * t.pillar) * PX, (t.y + uy * t.pillar) * PX, state.tick, wide);
+			} else if (!t.pillar && t.auroraT > 0 && t.special >= 0 && WEAPONS[t.special]!.kind === 'aurora') {
 				this.drawGather(x0, y0, t.auroraT / Math.max(1, TUNE.AURORA_WINDUP), state.tick);
 			}
 			if (t.boost > 0 && (t.boost > 90 || state.tick % 8 < 5)) {

@@ -22,11 +22,14 @@ const FLAME_CONE = 22;
 const HELD = new Set(['beam', 'flame', 'drill']);
 const GIANT_R = 0.32;
 
-export function fireWeapon(s: TanksState, c: TanksConst, i: number, fire: boolean): void {
+export function fireWeapon(s: TanksState, c: TanksConst, i: number, fire: boolean, recovered: number): void {
 	const t = s.tanks[i]!;
 	if (t.windup > 0 && --t.windup === 0) swingTool(s, c, i, t.windupWith);
-	if (t.weapon === Weapon.cannon && t.charger) chargeCannon(s, c, i, fire);
-	else if (fire && t.burstLeft === 0) trigger(s, c, i);
+	if (t.weapon === Weapon.cannon && t.charger) chargeCannon(s, c, i, fire, recovered);
+	else {
+		t.charge = 0;
+		if (fire && t.burstLeft === 0) trigger(s, c, i, recovered);
+	}
 	if (t.burstLeft > 0) stepBurst(s, c, i);
 }
 
@@ -60,14 +63,14 @@ export function fireSpecial(s: TanksState, c: TanksConst, i: number, held: boole
 	} else {
 		if (t.specialCd > 0 || t.salvo > 0) return;
 		if (def.kind === 'rail') {
-			railShot(s, c, i, t.dir, def);
-			kick(t, t.dir, def.recoil);
+			for (const ahead of gunFan(t)) railShot(s, c, i, wrapDir(t.dir + ahead), def);
+			if (t.twin === 0) kick(t, t.dir, def.recoil);
 		} else if (def.burst > 1) {
 			t.salvo = def.burst;
 			t.salvoT = 0;
 			t.salvoW = w;
 			stepSalvo(s, c, i);
-		} else volley(s, c, i, w, false);
+		} else volley(s, c, i, w);
 		t.specialCd = def.cooldown;
 		t.stun = Math.max(t.stun, def.stun);
 		t.rounds--;
@@ -149,7 +152,7 @@ function stepSalvo(s: TanksState, c: TanksConst, i: number): void {
 	const t = s.tanks[i]!;
 	if (--t.salvoT > 0) return;
 	const def = WEAPONS[t.salvoW]!;
-	volley(s, c, i, t.salvoW, false, (def.burst - t.salvo - (def.burst - 1) / 2) * def.parallel);
+	volley(s, c, i, t.salvoW, (def.burst - t.salvo - (def.burst - 1) / 2) * def.parallel);
 	t.salvoT = def.burstGap;
 	t.salvo--;
 }
@@ -163,32 +166,30 @@ function kick(t: TankState, dir: number, tiles: number): void {
 }
 
 /**
- * An upgraded cannon fires an ordinary shell on the press, charges while the trigger is held,
- * and on the release fires the charged shell of the last stage it reached. A tool still swings
- * at a block in front.
+ * The equipped cannon charges automatically. A press fires an ordinary shell if no charged
+ * shot is ready, and a release fires the strongest charge available. Tools still take priority
+ * on the press.
  */
-function chargeCannon(s: TanksState, c: TanksConst, i: number, fire: boolean): void {
+function chargeCannon(s: TanksState, c: TanksConst, i: number, fire: boolean, recovered: number): void {
 	const t = s.tanks[i]!;
-	if (fire && (!t.prevFire || toolFor(s, c, i) >= 0)) {
-		trigger(s, c, i);
-		t.charge = 0;
-		return;
-	}
-	if (fire) {
-		t.charge = Math.min(t.charge + 1, CHARGED_SHOTS[CHARGED_SHOTS.length - 1]!.frames);
-		return;
-	}
 	let stage = -1;
 	CHARGED_SHOTS.forEach((shot, k) => {
 		if (t.charge >= shot.frames) stage = k;
 	});
-	t.charge = 0;
-	if (stage < 0) return;
+	if (fire || !t.prevFire || stage < 0) {
+		const tool = fire && toolFor(s, c, i) >= 0;
+		const cooldown = t.cooldown;
+		if (tool || (fire && !t.prevFire && stage < 0)) trigger(s, c, i, recovered);
+		if (!tool && t.cooldown > cooldown) t.charge = 0;
+		else t.charge = Math.min(t.charge + 1, CHARGED_SHOTS[CHARGED_SHOTS.length - 1]!.frames);
+		return;
+	}
 	const shot = CHARGED_SHOTS[stage]!;
 	if (!spend(s, i, shot.cost)) {
 		ev(s, 'deny', t.x, t.y);
 		return;
 	}
+	t.charge = 0;
 	const giant = stage === CHARGED_SHOTS.length - 1;
 	for (const ahead of gunFan(t)) {
 		const dir = wrapDir(t.dir + ahead);
@@ -215,13 +216,18 @@ function chargeCannon(s: TanksState, c: TanksConst, i: number, fire: boolean): v
 	ev(s, 'charged', t.x, t.y, i, stage);
 }
 
-function trigger(s: TanksState, c: TanksConst, i: number): void {
+/** Sustained fire spends at least the energy recovered this frame plus the minimum net drain. */
+function firingCost(def: WeaponDef, recovered: number): number {
+	return HELD.has(def.kind) ? Math.max(def.cost, recovered + TUNE.CONTINUOUS_MIN_DRAIN) : def.cost;
+}
+
+function trigger(s: TanksState, c: TanksConst, i: number, recovered: number): void {
 	const t = s.tanks[i]!;
 	const def = WEAPONS[t.weapon]!;
 	const tool = toolFor(s, c, i);
 	if (tool >= 0) {
-		if (t.cooldown > 0 || !spend(s, i, WEAPONS[tool]!.cost)) return;
 		const blow = WEAPONS[tool]!;
+		if (t.cooldown > 0 || !spend(s, i, firingCost(blow, recovered))) return;
 		if (blow.kind === 'drill') drill(s, c, i, tool);
 		else if (blow.windup > 0) {
 			t.windup = blow.windup;
@@ -235,7 +241,7 @@ function trigger(s: TanksState, c: TanksConst, i: number): void {
 		fireMoney(s, c, i);
 		return;
 	}
-	if (!spend(s, i, def.cost)) return;
+	if (!spend(s, i, firingCost(def, recovered))) return;
 	t.stun = Math.max(t.stun, def.stun);
 
 	if (def.kind === 'shell') {
@@ -243,7 +249,7 @@ function trigger(s: TanksState, c: TanksConst, i: number): void {
 			t.burstLeft = def.burst;
 			t.burstTimer = 0;
 		} else {
-			volley(s, c, i, t.weapon, true);
+			volley(s, c, i, t.weapon);
 			t.cooldown = def.cooldown;
 		}
 	} else if (def.kind === 'beam') fireBeam(s, c, i, def);
@@ -297,7 +303,7 @@ function fireMoney(s: TanksState, c: TanksConst, i: number): void {
 	}
 	const damage = Math.floor(t.money / TUNE.MONEY_DAMAGE_DIV);
 	t.money -= TUNE.MONEY_SHOT_COST;
-	volley(s, c, i, t.weapon, true, 0, damage);
+	volley(s, c, i, t.weapon, 0, damage);
 	t.cooldown = WEAPONS[t.weapon]!.cooldown;
 }
 
@@ -425,7 +431,7 @@ function stepBurst(s: TanksState, c: TanksConst, i: number): void {
 	const t = s.tanks[i]!;
 	const def = WEAPONS[t.weapon]!;
 	if (--t.burstTimer > 0) return;
-	volley(s, c, i, t.weapon, true);
+	volley(s, c, i, t.weapon);
 	t.burstTimer = def.burstGap;
 	if (--t.burstLeft === 0) t.cooldown = def.cooldown;
 }
@@ -443,23 +449,15 @@ function gunFan(t: TankState): number[] {
 
 /**
  * One volley: `shots` fanned `spread` apart, each made of `pellets` shells scattered by `jitter`,
- * set `parallel` apart side by side. From the `gun` in hand — not the special slot — it goes every
- * way a four-way or triple shot adds (`gunFan`). `offset` moves the whole volley sideways: the barrel
+ * set `parallel` apart side by side. Each volley follows the directions set by `gunFan`.
+ * `offset` moves the whole volley sideways: the barrel
  * of a rocket pod it leaves from. `damage` is each shell's, when it is not the weapon's own (the
  * money cannon).
  */
-function volley(
-	s: TanksState,
-	c: TanksConst,
-	i: number,
-	w: number,
-	gun: boolean,
-	offset = 0,
-	damage = WEAPONS[w]!.damage
-): void {
+function volley(s: TanksState, c: TanksConst, i: number, w: number, offset = 0, damage = WEAPONS[w]!.damage): void {
 	const t = s.tanks[i]!;
 	const def = WEAPONS[w]!;
-	for (const ahead of gun ? gunFan(t) : [0]) {
+	for (const ahead of gunFan(t)) {
 		for (let k = 0; k < def.shots; k++) {
 			const centred = k - (def.shots - 1) / 2;
 			for (let p = 0; p < def.pellets; p++) {
@@ -489,7 +487,7 @@ function volley(
 			}
 		}
 	}
-	if (!gun || t.twin === 0) kick(t, t.dir, def.recoil);
+	if (t.twin === 0) kick(t, t.dir, def.recoil);
 	ev(s, 'shot', t.x, t.y, i);
 }
 
@@ -587,19 +585,23 @@ export function aimMark(s: TanksState, c: TanksConst, i: number): AimMark {
 
 function fireBeam(s: TanksState, c: TanksConst, i: number, def: WeaponDef): void {
 	const t = s.tanks[i]!;
-	t.beamLen = ray(
-		s,
-		c,
-		i,
-		def.life,
-		(cell, tank) => {
-			if (tank >= 0) hurtTank(s, c, tank, def.damage, i, s.tick % 10 !== 0);
-			else hitTile(s, c, cell, def.tileDmg, def.damage, i);
-			return true;
-		},
-		t.dir,
-		true
-	);
+	for (const ahead of gunFan(t)) {
+		const dir = wrapDir(t.dir + ahead);
+		const len = ray(
+			s,
+			c,
+			i,
+			def.life,
+			(cell, tank) => {
+				if (tank >= 0) hurtTank(s, c, tank, def.damage, i, s.tick % 10 !== 0);
+				else hitTile(s, c, cell, def.tileDmg, def.damage, i);
+				return true;
+			},
+			dir,
+			true
+		);
+		t.rays.push({ kind: 'beam', dir, len });
+	}
 	if (s.tick % 6 === 0) ev(s, 'beam', t.x, t.y);
 }
 
@@ -631,7 +633,9 @@ export function lightPillar(s: TanksState, c: TanksConst, i: number, def: Weapon
 			hitTile(s, c, cell, def.tileDmg, def.damage, i, true);
 		}
 	}
-	burnAlong(s, c, i, def, len, half);
+	burnAlong(s, c, i, def, t.dir, len, half);
+	t.pillar = len;
+	if (s.tick % 6 === 0) ev(s, 'beam', t.x, t.y);
 }
 
 /** Half the width of the super aurora cannon's pillar, in tiles, until it thickens. */
@@ -644,10 +648,23 @@ const AURORA_HALF = 0.45;
  * `AURORA_THICK_2` rounds left it is twice as wide, under `AURORA_THICK_4` four times, under
  * `AURORA_THICK_8` eight times (owner, 2026-12-15). Every enemy in it burns.
  */
-export function fireAurora(s: TanksState, c: TanksConst, i: number, def: WeaponDef): void {
+function fireAurora(s: TanksState, c: TanksConst, i: number, def: WeaponDef): void {
 	const t = s.tanks[i]!;
-	const ux = DIR_X[t.dir]!;
-	const uy = DIR_Y[t.dir]!;
+	const hit = new Set<number>();
+	for (const ahead of gunFan(t)) {
+		const dir = wrapDir(t.dir + ahead);
+		const len = boreAlong(s, c, i, dir);
+		burnAlong(s, c, i, def, dir, len, AURORA_HALF * auroraWidth(t), hit);
+		t.rays.push({ kind: 'aurora', dir, len });
+		if (ahead === 0) t.pillar = len;
+	}
+	if (s.tick % 6 === 0) ev(s, 'beam', t.x, t.y);
+}
+
+function boreAlong(s: TanksState, c: TanksConst, i: number, dir: number): number {
+	const t = s.tanks[i]!;
+	const ux = DIR_X[dir]!;
+	const uy = DIR_Y[dir]!;
 	let px = t.x;
 	let py = t.y;
 	let len = 0.4;
@@ -669,7 +686,7 @@ export function fireAurora(s: TanksState, c: TanksConst, i: number, def: WeaponD
 		py = y;
 		len = d;
 	}
-	burnAlong(s, c, i, def, len, AURORA_HALF * auroraWidth(t));
+	return len;
 }
 
 /** How many times its usual width tank `t`'s aurora pillar is, by the rounds it has left: 1, 2, 4 or 8. */
@@ -716,10 +733,19 @@ function boreWall(s: TanksState, c: TanksConst, edge: number): void {
 }
 
 /** Every enemy within `half` of the pillar from tank `i`, `len` tiles long, takes `def.damage` this frame. */
-function burnAlong(s: TanksState, c: TanksConst, i: number, def: WeaponDef, len: number, half: number): void {
+function burnAlong(
+	s: TanksState,
+	c: TanksConst,
+	i: number,
+	def: WeaponDef,
+	dir: number,
+	len: number,
+	half: number,
+	hit?: Set<number>
+): void {
 	const t = s.tanks[i]!;
-	const ux = DIR_X[t.dir]!;
-	const uy = DIR_Y[t.dir]!;
+	const ux = DIR_X[dir]!;
+	const uy = DIR_Y[dir]!;
 	const team = teamOf(c, i);
 	for (let j = 0; j < s.tanks.length; j++) {
 		const o = s.tanks[j]!;
@@ -727,10 +753,10 @@ function burnAlong(s: TanksState, c: TanksConst, i: number, def: WeaponDef, len:
 		const along = (o.x - t.x) * ux + (o.y - t.y) * uy;
 		const across = Math.abs((o.x - t.x) * uy - (o.y - t.y) * ux);
 		const r = TANK_HIT_R + bulk(c, j);
-		if (along > 0 && along <= len + r && across < half + r) hurtTank(s, c, j, def.damage, i, s.tick % 10 !== 0);
+		if (along <= 0 || along > len + r || across >= half + r || hit?.has(j)) continue;
+		hurtTank(s, c, j, def.damage, i, s.tick % 10 !== 0);
+		hit?.add(j);
 	}
-	t.pillar = len;
-	if (s.tick % 6 === 0) ev(s, 'beam', t.x, t.y);
 }
 
 /** A drill grinds at whatever is in front for as long as the trigger is held. */
@@ -756,9 +782,43 @@ function drill(s: TanksState, c: TanksConst, i: number, w: number): void {
 
 function fireFlame(s: TanksState, c: TanksConst, i: number, def: WeaponDef): void {
 	const t = s.tanks[i]!;
-	t.flaming = true;
 	const team = teamOf(c, i);
-	t.flameLen = ray(
+	const dirs = gunFan(t).map((ahead) => wrapDir(t.dir + ahead));
+	for (const dir of dirs) {
+		const len = flameRay(s, c, i, def, dir);
+		t.rays.push({ kind: 'flame', dir, len });
+		// Ignition persists on ground the flame passed over.
+		for (let d = 0.6; d < len; d += 0.5) {
+			const cell = cellAt(c, t.x + DIR_X[dir]! * d, t.y + DIR_Y[dir]! * d);
+			if (cell < 0 || !isGround(s.tile[cell]!) || s.tile[cell] === Tile.water) continue;
+			s.flames[cell] = TUNE.GROUND_FIRE_FRAMES;
+			s.flameTeam[cell] = team;
+		}
+	}
+	for (let j = 0; j < s.tanks.length; j++) {
+		const o = s.tanks[j]!;
+		if (!o.alive || o.air > 0 || teamOf(c, j) === team) continue;
+		const dx = o.x - t.x;
+		const dy = o.y - t.y;
+		const extra = bulk(c, j);
+		const distance2 = dx * dx + dy * dy;
+		if (distance2 > (def.life + TANK_HIT_R + extra) ** 2) continue;
+		const overlapping = distance2 < (TANK_HIT_R * 2 + extra) ** 2;
+		const heading = dirOf(dx, dy);
+		if (
+			!overlapping &&
+			(!dirs.some((dir) => Math.abs(dirDelta(dir, heading)) <= FLAME_CONE) ||
+				!clearShot(s, c, t.x, t.y, o.x, o.y))
+		)
+			continue;
+		hurtTank(s, c, j, def.damage, i, s.tick % 10 !== 0);
+		o.singed = true;
+	}
+	if (s.tick % 5 === 0) ev(s, 'flame', t.x, t.y, t.dir, t.rays[0]!.len);
+}
+
+function flameRay(s: TanksState, c: TanksConst, i: number, def: WeaponDef, dir: number): number {
+	return ray(
 		s,
 		c,
 		i,
@@ -772,35 +832,9 @@ function fireFlame(s: TanksState, c: TanksConst, i: number, def: WeaponDef): voi
 			if (isBlock(s.tile[cell]!)) hitTile(s, c, cell, def.tileDmg, def.damage, i);
 			return true;
 		},
-		t.dir,
+		dir,
 		true
 	);
-	// What the flame passed over keeps burning a while (owner, 2026-12-14).
-	for (let d = 0.6; d < t.flameLen; d += 0.5) {
-		const cell = cellAt(c, t.x + DIR_X[t.dir]! * d, t.y + DIR_Y[t.dir]! * d);
-		if (cell < 0 || !isGround(s.tile[cell]!) || s.tile[cell] === Tile.water) continue;
-		s.flames[cell] = TUNE.GROUND_FIRE_FRAMES;
-		s.flameTeam[cell] = team;
-	}
-	for (let j = 0; j < s.tanks.length; j++) {
-		const o = s.tanks[j]!;
-		if (!o.alive || o.air > 0 || teamOf(c, j) === team) continue;
-		const dx = o.x - t.x;
-		const dy = o.y - t.y;
-		const extra = bulk(c, j);
-		if (dx * dx + dy * dy > (def.life + TANK_HIT_R + extra) ** 2) continue;
-		const overlapping = dx * dx + dy * dy < (TANK_HIT_R * 2 + extra) ** 2;
-		if (
-			!overlapping &&
-			(Math.abs(dirDelta(t.dir, dirOf(dx, dy))) > FLAME_CONE || !clearShot(s, c, t.x, t.y, o.x, o.y))
-		) {
-			continue;
-		}
-		hurtTank(s, c, j, def.damage, i, s.tick % 10 !== 0);
-		// It takes `FLAME_IGNITE_FRAMES` in the flame to catch fire (owner, 2026-12-14): `stepFires` counts them.
-		o.singed = true;
-	}
-	if (s.tick % 5 === 0) ev(s, 'flame', t.x, t.y, t.dir, t.flameLen);
 }
 
 /** A rail from tank `i` along heading `dir`, straight across the map: through every tank, tree and brick wall; rock, steel and walls stop it. */

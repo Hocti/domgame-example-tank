@@ -6,7 +6,7 @@
 // away (`recordLoss`).
 import { TIRE_KEYS, WEAPON_COUNT, WEAPON_KEYS, isTool, type TireKey, type WeaponKey } from '../game/items';
 import type { StageStart } from '../game/matchSetup';
-import { maxHpOf } from '../game/shop';
+import { maxHpOf, SHOP_UPGRADES } from '../game/shop';
 import type { Kit, MatchConfig, TankState, TanksState, Ups } from '../game/types';
 import { settings, type SavedKit, type SavedSeat } from './settings';
 
@@ -19,12 +19,21 @@ export function freshSeat(): SavedSeat {
 		kit: { weapon: 'cannon', special: '', rounds: 0, tire: 'wheels' },
 		hp: maxHpOf({ ...NO_UPS }),
 		ups: { ...NO_UPS },
+		upgradeVersion: 2,
 	};
 }
 
 /** What each player starts stage `stage` with, P1 first; empty before anything was recorded. */
 export function stageSeats(stage: number): SavedSeat[] {
-	return stage > 0 ? structuredClone(settings.get().campaign.runs[stage] ?? []) : [];
+	const seats = stage > 0 ? structuredClone(settings.get().campaign.runs[stage] ?? []) : [];
+	for (const seat of seats) {
+		if (seat.upgradeVersion === 2) continue;
+		seat.ups = { ...NO_UPS, ...seat.ups };
+		// Each old level gave twice as much as a new one, so keep the earned strength.
+		for (const [, key] of SHOP_UPGRADES) seat.ups[key] *= 2;
+		seat.upgradeVersion = 2;
+	}
+	return seats;
 }
 
 /** The coins stage `stage` starts with, every player's together. */
@@ -99,6 +108,7 @@ function savedSeat(t: TankState): SavedSeat {
 		},
 		hp: Math.max(1, Math.min(maxHpOf(ups), Math.ceil(t.hp))),
 		ups,
+		upgradeVersion: 2,
 	};
 }
 

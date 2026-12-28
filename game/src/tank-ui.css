@@ -645,8 +645,7 @@ app-project-link:is(:hover, :focus-within, .active) .tank-project-about {
 .tank-hud-card,
 .tank-hud-strip,
 .tank-hud-clock,
-.tank-hud-notice,
-.tank-hud-banner {
+.tank-hud-notice {
 	border: 1px solid var(--tank-edge);
 	background: #102522ed;
 	color: var(--tank-text);
@@ -705,13 +704,9 @@ app-project-link:is(:hover, :focus-within, .active) .tank-project-about {
 	--cut-width: 2px;
 }
 
-.tank-match-shade {
-	background: #091b18a0;
-}
-
-.tank-hud-banner {
-	padding: .8rem 2rem;
-	border-top-color: var(--tank-accent);
+.tank-match-callout {
+	color: var(--tank-accent);
+	text-shadow: 0 2px 5px #081714;
 }
 
 .tank-match-countdown {

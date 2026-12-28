@@ -34,7 +34,7 @@ export type LevelRules = {
 	win: 'all' | 'targets';
 	/** Seconds; 0 = no limit. */
 	timeLimitSec: number;
-	/** The three items the shop after this stage is cleared sells, by `itemKey`. */
+	/** The items the shop after this stage is cleared sells, by `itemKey`. */
 	shop: string[];
 };
 

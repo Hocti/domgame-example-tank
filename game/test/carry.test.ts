@@ -1,14 +1,15 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { TUNE } from '../src/game/constants';
-import { ITEMS, SHOP_ONLY, Tire, WEAPONS, Weapon, weaponItem } from '../src/game/items';
+import { ITEMS, Item, Tire, WEAPONS, Weapon, weaponItem } from '../src/game/items';
 import { RECIPES } from '../src/game/maps';
 import { campaignStages, stageKind } from '../src/game/stages';
 import { SOLO_CONTROLLER } from '../src/game/types';
 import { campaignConfig, enemyStrength, levelConfig } from '../src/game/matchSetup';
 import { blankLevel } from '../src/game/levels';
 import { TanksGame } from '../src/game/TanksGame';
-import { IDLE_INPUT, type Difficulty } from '../src/game/types';
+import { IDLE_INPUT, Tile, type Difficulty } from '../src/game/types';
+import { isGround } from '../src/game/world';
 import { destroy, human, place, run, startGame } from './helpers';
 
 describe('a stage hands the next the gear that was on', () => {
@@ -83,30 +84,54 @@ describe('difficulty', () => {
 });
 
 describe('weapons out of the way', () => {
-	it('never puts a hidden weapon or a shop-only one on the ground, and only shops sell the money cannon', () => {
+	it('puts weapons and repairs in cover and stocks the money cannon at shops', () => {
 		const ground = new Set<number>();
 		const stalls = new Set<number>();
 		for (const recipe of RECIPES)
 			for (const seed of ['a', 'b', 'c', 'd']) {
 				const game = new TanksGame({ mapId: recipe.id, players: [human(0), human(1)], timeLimitSec: 0, seed });
 				const { fullState: s, fullConst: c } = game;
-				s.item.forEach((item, cell) => (c.stalls.includes(cell) ? stalls : ground).add(item));
+				expect(c.stalls.length).toBeGreaterThanOrEqual(3);
+				s.item.forEach((item, cell) => {
+					if (c.stalls.includes(cell)) stalls.add(item);
+					else if (isGround(s.tile[cell]!)) ground.add(item);
+					else expect(item).not.toBe(weaponItem(Weapon.money));
+				});
 			}
-		for (const w of SHOP_ONLY) expect(ground.has(weaponItem(w))).toBe(false);
+		expect(ground.has(Item.heart)).toBe(false);
+		expect([...ground].some((item) => ITEMS[item]!.weapon !== undefined)).toBe(false);
 		expect(stalls.has(weaponItem(Weapon.money))).toBe(true);
 		expect(ITEMS[weaponItem(Weapon.money)]!.price).toBe(WEAPONS[Weapon.money]!.price);
 	});
 
-	it('cannot pick the money cannon up, and a wreck never leaves it', () => {
+	it('hides exposed repairs and weapons from a drawn versus level', () => {
+		const level = blankLevel('loot', 'Loot', [5, 5]);
+		level.rows[1] = '.TRB$';
+		level.items[9] = 'heart';
+		level.items[11] = 'heart';
+		level.items[12] = 'w.axe';
+		const { fullState: s } = new TanksGame({
+			mapId: 'meadow',
+			level,
+			players: [human(0), human(1)],
+			timeLimitSec: 0,
+		});
+		expect([s.tile[6], s.tile[8]]).toEqual([Tile.tree, Tile.brick]);
+		expect(s.item.slice(6, 10)).toEqual([Item.heart, Item.heart, weaponItem(Weapon.axe), Item.none]);
+		expect([s.item[11], s.item[12]]).toEqual([Item.none, Item.none]);
+	});
+
+	it('allows recovery of the money cannon from the versus leader’s wreck', () => {
 		const game = startGame(['1......2', '........', '3......4'], [human(0), human(1)]);
 		const [a, b] = game.fullState.tanks;
-		game.fullState.item[1] = weaponItem(Weapon.money);
-		place(a!, 0.5, 0.5);
-		run(game, 30, { mx: 4 });
-		expect(a!.weapons & (1 << Weapon.money)).toBe(0);
-		expect(game.fullState.item[1]).toBe(weaponItem(Weapon.money));
+		b!.kills = 1;
+		b!.weapon = Weapon.money;
 		b!.weapons |= 1 << Weapon.money;
 		destroy(game, 1, 0);
-		expect(game.fullState.item.filter((item) => item === weaponItem(Weapon.money))).toHaveLength(1);
+		const cell = game.fullState.item.indexOf(weaponItem(Weapon.money));
+		expect(cell).toBeGreaterThanOrEqual(0);
+		place(a!, (cell % 8) + 0.5, Math.floor(cell / 8) + 0.5);
+		run(game, 1);
+		expect(a!.weapon).toBe(Weapon.money);
 	});
 });

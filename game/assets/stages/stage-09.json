@@ -89,6 +89,6 @@
 		{"level":3,"hp":0,"after":0,"boss":true},
 		{"level":3,"hp":0,"after":0,"boss":true}
 	],
-	"rules": {"win":"all","timeLimitSec":0,"shop":["w.nuke","w.aurora","atkUp"]},
+	"rules": {"win":"all","timeLimitSec":0,"shop":["w.aurora","w.money"]},
 	"meta": {"format":1,"game":"tanks","note":"Three bosses at once, one from each corner. Do not let them pin you down between them.","author":"generated 2026-12-14, edit freely"}
 }

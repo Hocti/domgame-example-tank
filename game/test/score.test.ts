@@ -1,13 +1,13 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { FPS, TUNE } from '../src/game/constants';
-import { ITEMS, Item, Weapon, weaponItem } from '../src/game/items';
+import { ITEMS, Item, Tire, Weapon, tireItem, weaponItem } from '../src/game/items';
 import { tanksMatchGame } from '../src/game/matchGame';
 import { scoreRules, versusConfig } from '../src/game/matchSetup';
 import { collapseTick } from '../src/game/shrink';
 import { TanksGame } from '../src/game/TanksGame';
 import { Phase, Tile, type MatchConfig, type ScoreRules } from '../src/game/types';
-import { EAST, FULL, cpu, destroy, health, human, place, run, startGame } from './helpers';
+import { EAST, FULL, arm, cpu, destroy, fit, health, human, place, run, startGame } from './helpers';
 
 const OPEN = ['1.......2', '.........', '.........', '.........', '3.......4'];
 const three = [human(0), human(1), human(2)];
@@ -56,6 +56,33 @@ describe('a score match', () => {
 		}
 		expect(s.phase).toBe(Phase.play);
 		expect(TUNE.SCORE_RESPAWN_FRAMES).toBe(3 * FPS);
+	});
+
+	it.each([
+		{ seat: 0, weaponDropped: true, tiresDropped: true },
+		{ seat: 1, weaponDropped: false, tiresDropped: true },
+		{ seat: 2, weaponDropped: false, tiresDropped: false },
+	])('drops gear using the rank of seat $seat before the kill', ({ seat, weaponDropped, tiresDropped }) => {
+		const { game, s } = match();
+		s.tanks.forEach((t, i) => (t.score = 2 - i));
+		s.crown!.wearer = 0;
+		const t = s.tanks[seat]!;
+		place(t, 4.5, 2.5);
+		arm(t, Weapon.shotgun);
+		t.weapons |= 1 << Weapon.ricochet;
+		fit(t, Tire.spiked);
+		t.tires |= 1 << Tire.hover;
+		t.boost = t.shield = t.haste = t.twin = t.triple = 10;
+		kill(game, seat, (seat + 1) % 3);
+		const dropped = s.events.filter((event) => event.k === 'drop').map((event) => event.n);
+		expect(dropped).toContain(weaponItem(Weapon.ricochet));
+		expect(dropped.includes(weaponItem(Weapon.shotgun))).toBe(weaponDropped);
+		for (const tire of [Tire.spiked, Tire.hover]) expect(dropped.includes(tireItem(tire))).toBe(tiresDropped);
+		for (const item of [Item.heart, Item.power, Item.barrier, Item.haste, Item.twinShot, Item.tripleShot])
+			expect(dropped).not.toContain(item);
+		run(game, TUNE.SCORE_RESPAWN_FRAMES);
+		expect(s.tanks[seat]!.weapon).toBe(weaponDropped ? Weapon.cannon : Weapon.shotgun);
+		expect(s.tanks[seat]!.tire).toBe(tiresDropped ? Tire.wheels : Tire.spiked);
 	});
 
 	it('comes back at the corner farthest from everybody', () => {
@@ -122,7 +149,15 @@ describe('a score match', () => {
 		run(game, TUNE.SCORE_RESTOCK_FRAMES * 40);
 		const open = s.tile.length;
 		expect(lying().length).toBe(Math.ceil(open * TUNE.SCORE_RESTOCK_SHARE));
-		expect(lying().filter((item) => ITEMS[item]!.money > 0 || item === Item.crown)).toEqual([]);
+		expect(
+			lying().filter(
+				(item) =>
+					ITEMS[item]!.money > 0 ||
+					ITEMS[item]!.weapon !== undefined ||
+					item === Item.heart ||
+					item === Item.crown
+			)
+		).toEqual([]);
 		s.tanks.forEach((t) => expect(s.item[Math.floor(t.y) * 9 + Math.floor(t.x)]).toBe(Item.none));
 	});
 });

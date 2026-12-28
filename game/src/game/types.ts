@@ -314,7 +314,7 @@ export type TankState = {
 	/** The bomb slot's weapon (a `bomb`-slot weapon), or −1 for an empty slot. A new one replaces it. */
 	bomb: number;
 	bombCd: number;
-	/** The cannon upgrade is fitted: holding the trigger charges the cannon through every stage of `CHARGED_SHOTS`. */
+	/** The cannon upgrade is fitted: the equipped cannon charges automatically through every stage of `CHARGED_SHOTS`. */
 	charger: boolean;
 	/** Upgrades picked up on the field, each up to its item's `max`: hull, energy tank, generator, attack, armour plating. */
 	hpLv: number;
@@ -327,7 +327,7 @@ export type TankState = {
 	mpPerm: number;
 	regenPerm: number;
 	armorPerm: number;
-	/** Frames the trigger has been held with an upgraded cannon. */
+	/** Frames of charge stored by the equipped upgraded cannon. */
 	charge: number;
 	tires: number;
 	tire: number;
@@ -336,7 +336,8 @@ export type TankState = {
 	cooldown: number;
 	burstLeft: number;
 	burstTimer: number;
-	beamLen: number;
+	/** The lengths and headings of this frame’s continuous weapon rays. */
+	rays: { kind: 'beam' | 'flame' | 'aurora'; dir: number; len: number }[];
 	/** How far the aurora's pillar reaches this frame; 0 when it is not firing. */
 	pillar: number;
 	/**
@@ -346,9 +347,6 @@ export type TankState = {
 	auroraT: number;
 	/** The developer panel's switches on this tank (`Dev`), set by `TankInput.dev`. */
 	dev: number;
-	flaming: boolean;
-	/** How far the flame reaches this frame, in tiles; 0 when it is not firing. */
-	flameLen: number;
 	swing: number;
 	/** The weapon behind the current swing — a tool drawn for one blow on a block leaves `weapon` alone. */
 	swingWith: number;

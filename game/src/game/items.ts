@@ -292,7 +292,7 @@ export const NO_SPECIAL = 'ui-noSpecial';
 /** The picture of an empty bomb slot. */
 export const NO_BOMB = 'ui-noBomb';
 
-/** Weapons that only come from a shop, a turret or the middle of a mud pit. */
+/** Premium weapons stocked by shops and hidden inside turrets. */
 export const PREMIUM_WEAPONS: readonly number[] = [
 	Weapon.rail,
 	Weapon.nuke,
@@ -301,7 +301,7 @@ export const PREMIUM_WEAPONS: readonly number[] = [
 	Weapon.aurora,
 ];
 
-/** Weapons only a shop sells: never lying anywhere, never in a wreck, and never picked up (`pickups.ts`'s `takes`). */
+/** Weapons initially available only from shops. Versus wrecks can drop them. */
 export const SHOP_ONLY: readonly number[] = [Weapon.money];
 
 /** The three tools that, owned together, become the laser sword. */
@@ -310,9 +310,9 @@ export const SWORD_PARTS: readonly number[] = [Weapon.axe, Weapon.hammer, Weapon
 export const MADE_WEAPONS: readonly number[] = [Weapon.laserSword, STARTING_SPECIAL];
 /**
  * The cannon, upgraded: the `cannon+1`, `cannon+2`… rows of `weapons.csv`. One cannon upgrade
- * gives every stage (owner, 2026-12-13): hold the trigger to charge, let go to fire a stronger
- * shell; keep holding for the last stage — a giant shell that keeps going through whatever it
- * breaks, up to `pierce` things. `frames` is how long the trigger must be held for the stage.
+ * charges automatically while equipped. Release the trigger to fire the strongest shell ready.
+ * The final stage is a giant shell that pierces up to `pierce` obstacles. `frames` is the charge
+ * time for the stage.
  */
 export type ChargedShot = {
 	frames: number;
@@ -481,7 +481,7 @@ const BASIC_LOOKS: readonly ItemLook[] = [
 	{
 		name: t2('Cannon upgrade'),
 		help: t2(
-			'Your cannon learns to charge: hold, then let go. Keep holding for a giant shell that breaks through three things.'
+			'The equipped cannon charges automatically. Release the trigger to fire a charged shell. A full charge pierces up to three obstacles.'
 		),
 	},
 	{ name: t2('Overdrive'), help: t2('Double damage for 10 seconds.') },
@@ -493,8 +493,11 @@ const BASIC_LOOKS: readonly ItemLook[] = [
 		name: t2('Crown'),
 		help: t2('Falls where the leader of a score match is destroyed. Picking it up is worth points.'),
 	},
-	{ name: t2('Four-way shot'), help: t2('For 10 seconds your gun fires forward and backward as well as to both sides.') },
-	{ name: t2('Triple shot'), help: t2('For 10 seconds your gun fires three ways at 30-degree intervals.') },
+	{
+		name: t2('Four-way shot'),
+		help: t2('For 10 seconds, directional weapons fire forward, backward and to both sides.'),
+	},
+	{ name: t2('Triple shot'), help: t2('For 10 seconds directional weapons fire three ways at 30-degree intervals.') },
 ];
 export const ITEM_KEYS_BASIC = Object.keys(Item) as ItemKey[];
 
