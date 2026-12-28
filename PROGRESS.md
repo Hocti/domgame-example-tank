@@ -5,7 +5,7 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
-## Tank! 0.22.9 — versus balance and campaign tuning
+## Tank! 0.22.9 live — versus balance and campaign tuning
 
 - Integrated the pending versus balance and automatic cannon charge into main. Directional
   boosts now fan beams, flame, special projectiles and the mortar. Match callouts have no fill
@@ -14,8 +14,10 @@ Where the work is. Replace this entry at the end of each task; detail lives in
   preserve their stats. Stage 9 sells aurora and money cannons. Stage 10's robot has 7,000 HP
   and an exposed chest damage multiplier of 3. Sustained energy weapons drain at least 0.1 per
   firing frame after regeneration. See [simulation rules](AGENTS.md).
-- Typecheck, 784 tests including the rollback lab, and the web build passed. Next: review the
-  balance on controllers and installed clients.
+- Cloudflare Pages `1b0edbab` serves Tank commit `19bee31`. Typecheck, 784 tests including the
+  rollback lab, and the web build passed. Live Chromium verified automatic charge, the clear
+  banner, campaign purchases, robot HP, and a private two-player match with shared pause.
+  Next: review the balance on controllers and installed clients.
 
 ## Tank! 0.22.8 live — twelve-way fire
 
