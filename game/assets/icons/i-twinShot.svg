@@ -1,1 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96"><g fill="none" stroke="#1c2430" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><circle cx="48" cy="48" r="42" fill="#ff922b"/><circle cx="48" cy="48" r="9" fill="#aab2bd"/><g transform="translate(48 30)"><path d="M0 22V-8" stroke-width="7"/><path d="M-13 -4L0 -22L13 -4z" fill="#fff3bf"/></g><g transform="translate(48 66) rotate(180)"><path d="M0 22V-8" stroke-width="7"/><path d="M-13 -4L0 -22L13 -4z" fill="#fff3bf"/></g></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <defs>
+    <path id="arrow" d="M48 10L59 25H53V38H43V25H37Z" fill="#fff3bf"/>
+  </defs>
+  <g stroke="#1c2430" stroke-width="4" stroke-linejoin="round">
+    <circle cx="48" cy="48" r="42" fill="#ff922b"/>
+    <use href="#arrow"/>
+    <use href="#arrow" transform="rotate(90 48 48)"/>
+    <use href="#arrow" transform="rotate(180 48 48)"/>
+    <use href="#arrow" transform="rotate(270 48 48)"/>
+    <circle cx="48" cy="48" r="8" fill="#aab2bd"/>
+  </g>
+</svg>

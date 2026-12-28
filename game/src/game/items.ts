@@ -493,8 +493,8 @@ const BASIC_LOOKS: readonly ItemLook[] = [
 		name: t2('Crown'),
 		help: t2('Falls where the leader of a score match is destroyed. Picking it up is worth points.'),
 	},
-	{ name: t2('Twin shot'), help: t2('For 10 seconds every shot of your gun also flies straight back.') },
-	{ name: t2('Triple shot'), help: t2('For 10 seconds every shot of your gun goes three ways.') },
+	{ name: t2('Four-way shot'), help: t2('For 10 seconds your gun fires forward and backward as well as to both sides.') },
+	{ name: t2('Triple shot'), help: t2('For 10 seconds your gun fires three ways at 30-degree intervals.') },
 ];
 export const ITEM_KEYS_BASIC = Object.keys(Item) as ItemKey[];
 

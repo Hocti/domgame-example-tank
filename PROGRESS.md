@@ -5,6 +5,15 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## Tank! 0.22.8 — twelve-way fire
+
+- Triple shot uses the nearest heading to 30 degrees on either side of the turret. Four-way shot
+  fires at quarter turns. Both pickups together fire twelve headings in the same volley.
+- Room protocol v16 keeps the new simulation separate from older builds. This release is based
+  on the deployed 0.22.6 interface. The separate 0.22.7 balance edits are still pending.
+- Typecheck, 766 tests including the rollback lab, the web build, and a Chromium versus smoke
+  test passed. Next: playtest the pending versus balance edits on devices.
+
 ## Tank! 0.22.4 — pad-first versus setup
 
 - Online results now follow their vertical layout. Tab and Select share the temporary player

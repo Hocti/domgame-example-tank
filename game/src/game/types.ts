@@ -268,7 +268,7 @@ export type TankState = {
 	/** Frames left of a picked-up boost: double damage, and extra speed. */
 	boost: number;
 	haste: number;
-	/** Frames left of a twin shot and a triple shot: the gun in hand also fires straight back, or three ways. */
+	/** Frames left of the four-way and triple shot power-ups. */
 	twin: number;
 	triple: number;
 	mp: number;

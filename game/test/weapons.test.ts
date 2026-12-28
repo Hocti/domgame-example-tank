@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { TUNE } from '../src/game/constants';
 import { ITEMS, Item, WEAPONS, Weapon } from '../src/game/items';
+import { dirOf, wrapDir } from '../src/game/tables';
 import { BulletKind, Tile, Wall } from '../src/game/types';
 import { spawn } from '../src/game/weapons';
 import { blockHp } from '../src/game/world';
@@ -109,7 +110,7 @@ describe('guns', () => {
 		expect(game.fullState.bullets).toHaveLength(9);
 	});
 
-	it('a triple shot fires the gun in hand three ways, a twin shot straight back as well, both together six', () => {
+	it('fires at 30-degree intervals with triple shot, in four directions with four-way shot, and in twelve with both', () => {
 		const volley = (weapon: number, twin: boolean, triple: boolean): number[] => {
 			const game = startGame(['1....', '.....', '3...4'], [human(0), human(1)]);
 			const t = game.fullState.tanks[0]!;
@@ -117,16 +118,17 @@ describe('guns', () => {
 			arm(t, weapon);
 			t.twin = twin ? 100 : 0;
 			t.triple = triple ? 100 : 0;
-			run(game, 1, fire());
-			return game.fullState.bullets.map((b) => Math.sign(Math.round(b.vx * 100)));
+			const aim = 250;
+			run(game, 1, fire(aim));
+			return game.fullState.bullets.map((b) => wrapDir(dirOf(b.vx, b.vy) - aim)).sort((a, b) => a - b);
 		};
-		expect(volley(Weapon.cannon, false, true)).toEqual([1, 1, 1]);
-		expect(volley(Weapon.cannon, true, false).sort()).toEqual([-1, 1]);
-		expect(volley(Weapon.cannon, true, true)).toHaveLength(6);
+		expect(volley(Weapon.cannon, false, true)).toEqual([0, 21, 235]);
+		expect(volley(Weapon.cannon, true, false)).toEqual([0, 64, 128, 192]);
+		expect(volley(Weapon.cannon, true, true)).toEqual([0, 21, 43, 64, 85, 107, 128, 149, 171, 192, 213, 235]);
 		expect(volley(Weapon.shotgun, false, true)).toHaveLength(27);
 	});
 
-	it('the twin and triple shot are timed power-ups that leave the special weapon alone', () => {
+	it('the four-way and triple shot are timed power-ups that leave the special weapon alone', () => {
 		const game = startGame(['1h...', '.....', '3...4'], [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
 		game.fullState.item[1] = Item.twinShot;

@@ -431,19 +431,20 @@ function stepBurst(s: TanksState, c: TanksConst, i: number): void {
 }
 
 /**
- * The headings off the turret's that a shot of the gun in hand leaves along: a twin shot adds
- * straight back, a triple shot one either side (`items.csv`'s `tripleShot` `amount` apart).
+ * A four-way shot adds a volley every quarter turn. Triple shot fans each volley by the
+ * spread in `items.csv`, rounded to the nearest heading to 30 degrees by default.
  */
 function gunFan(t: TankState): number[] {
 	const spread = ITEMS[Item.tripleShot]!.amount;
 	const ways = t.triple > 0 ? [0, -spread, spread] : [0];
-	return t.twin > 0 ? [...ways, ...ways.map((d) => d + DIRS / 2)] : ways;
+	if (t.twin === 0) return ways;
+	return [0, DIRS / 4, DIRS / 2, (DIRS * 3) / 4].flatMap((base) => ways.map((d) => base + d));
 }
 
 /**
  * One volley: `shots` fanned `spread` apart, each made of `pellets` shells scattered by `jitter`,
  * set `parallel` apart side by side. From the `gun` in hand — not the special slot — it goes every
- * way a twin or triple shot adds (`gunFan`). `offset` moves the whole volley sideways: the barrel
+ * way a four-way or triple shot adds (`gunFan`). `offset` moves the whole volley sideways: the barrel
  * of a rocket pod it leaves from. `damage` is each shell's, when it is not the weapon's own (the
  * money cannon).
  */
