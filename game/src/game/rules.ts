@@ -15,6 +15,7 @@ import {
 	tireItem,
 	weaponItem,
 } from './items';
+import { FIST_R, HAND_SIDES, handIndex, handPosition } from './robotHands';
 import { DIRS, DIR_X, DIR_Y, dirDelta, dirOf, wrapDir } from './tables';
 import {
 	BulletKind,
@@ -142,6 +143,42 @@ export function enemyNear(s: TanksState, c: TanksConst, team: number, x: number,
 		if (dx * dx + dy * dy < reach * reach) return j;
 	}
 	return -1;
+}
+
+/** A robot hand can be hit independently of its chassis, in flight or attached. */
+export function hitRobotHands(
+	s: TanksState,
+	c: TanksConst,
+	by: number,
+	x: number,
+	y: number,
+	radius: number,
+	damage: number,
+	all = false
+): boolean {
+	const team = teamOf(c, by);
+	const attacker = s.tanks[by];
+	let hit = false;
+	for (const b of s.bosses) {
+		const t = s.tanks[b.tank]!;
+		if (!isRobot(c, b.tank) || !t.alive || b.tank === by || (team >= 0 && teamOf(c, b.tank) === team)) continue;
+		for (const side of HAND_SIDES) {
+			const k = handIndex(side);
+			if (b.handHp[k] <= 0) continue;
+			const [hx, hy] = handPosition(t, b, side);
+			if ((hx - x) ** 2 + (hy - y) ** 2 >= (FIST_R + radius) ** 2) continue;
+			hit = true;
+			if (damage > 0) {
+				b.handHp[k] = Math.max(0, b.handHp[k] - damage * (attacker ? damageShare(attacker) : 1));
+				if (!b.handHp[k]) {
+					b.fists = b.fists.filter((fist) => fist.side !== side);
+					ev(s, 'blast', hx, hy, 10);
+				}
+			}
+			if (!all) return true;
+		}
+	}
+	return hit;
 }
 
 /**
@@ -400,6 +437,7 @@ export function blast(
 		}
 	}
 	shootDown(s, by, x, y, r, undefined, true);
+	hitRobotHands(s, c, by, x, y, r, dmg, true);
 	for (let j = 0; j < s.tanks.length; j++) {
 		const t = s.tanks[j]!;
 		if (!t.alive || t.air > 0 || (j !== by && team >= 0 && teamOf(c, j) === team)) continue;

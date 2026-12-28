@@ -253,6 +253,7 @@ function newTank(c: TanksConst, i: number, lives: number, home: number, faceX = 
 		kills: 0,
 		score: 0,
 		weapons: 1 << Weapon.cannon,
+		seenWeapons: (1 << Weapon.cannon) | (special < 0 ? 0 : 1 << special),
 		weapon: Weapon.cannon,
 		special,
 		rounds: special < 0 ? 0 : WEAPONS[special]!.ammo,
@@ -274,6 +275,7 @@ function newTank(c: TanksConst, i: number, lives: number, home: number, faceX = 
 		armorPerm: 0,
 		charge: 0,
 		tires: 1 << Tire.wheels,
+		seenTires: 1 << Tire.wheels,
 		tire: Tire.wheels,
 		tireBack: -1,
 		cooldown: 0,
@@ -468,6 +470,7 @@ function fitKit(t: TankState, kit: Kit): void {
 	for (const w of [kit.weapon, kit.bomb ?? -1]) if (known(w) && isBomb(w)) loadBomb(t, w);
 	if (kit.special >= 0 && kit.special < WEAPON_COUNT && isSpecial(kit.special) && kit.rounds > 0) {
 		t.special = kit.special;
+		t.seenWeapons |= 1 << kit.special;
 		t.rounds =
 			kit.special === STARTING_SPECIAL
 				? kit.rounds + TUNE.POD_STAGE_BONUS
@@ -489,6 +492,8 @@ function fitKit(t: TankState, kit: Kit): void {
 		for (let k = 0; k < Math.min(atk, ITEMS[Item.atkUp]!.max); k++) upgrade(t, Item.atkUp);
 		t.charger = cannon > 0;
 	}
+	t.seenWeapons |= t.weapons;
+	t.seenTires |= t.tires;
 	if (kit.hp !== undefined) t.hp = Math.max(1, Math.min(t.maxHp, kit.hp));
 }
 
@@ -589,6 +594,8 @@ function respawn(s: TanksState, c: TanksConst, i: number): void {
 	const t = newTank(c, i, old.lives, home);
 	t.kills = old.kills;
 	t.score = old.score;
+	t.seenWeapons |= old.seenWeapons;
+	t.seenTires |= old.seenTires;
 	t.money = old.money;
 	t.dev = old.dev;
 	t.shield = TUNE.RESPAWN_SHIELD;
@@ -937,7 +944,7 @@ function buy(s: TanksState, c: TanksConst, i: number, cell: number): void {
 	const item = stallOffer(s, c, t, cell);
 	if (item <= 0) return;
 	pay(s, t, ITEMS[item]!.price);
-	collect(s, c, t, item);
+	collect(s, c, t, item, true);
 	if (c.config.solo || s.tanks.length < 2 || ITEMS[item]!.weapon === undefined) s.cd[cell] = TUNE.STALL_RESTOCK;
 	ev(s, 'buy', t.x, t.y, item);
 }

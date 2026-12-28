@@ -104,7 +104,7 @@ HOP_CELLS,2,
 HOP_FRAMES,26,
 BOOST_FRAMES,120,Hover skirt: frames of double speed. It cannot stop meanwhile; the stick still steers
 BOOST_MULT,2,Hover skirt: its speed during the dash
-CHARGE_WINDUP,24,Spiked treads: frames it digs in before the charge
+CHARGE_WINDUP,12,Spiked treads: frames it digs in before the charge
 CHARGE_CELLS,5,Spiked treads: cells the charge covers
 CHARGE_FRAMES,20,Spiked treads: frames the charge takes
 CHARGE_DAMAGE,25,Spiked treads: the shockwave's damage to each enemy it reaches
@@ -196,6 +196,10 @@ HERO_CHARGE_COOLDOWN,300,Frames between two charges
 HERO_RECOVER,12,Frames it stands after an attack (the CPU boss waits BOSS_RECOVER)
 # the giant robot of stage 10: five cells across, alone against the player, the BOSS_ rows for its plating, damage share, bulk and rage. Its eye shells are cannon shells
 ROBOT_HP,7000,
+ROBOT_HAND_HP,2000,HP per robot hand
+ROBOT_HAND_LASER_WINDUP,36,Frames to telegraph a finger laser attack
+ROBOT_HAND_LASER_FRAMES,48,Frames a hand holds its beam
+ROBOT_MISSILE_COUNT,12,Homing missiles launched in a single salvo
 ROBOT_SPEED,0.022,Tiles per frame it walks
 ROBOT_TURN,0.55,Headings per frame its body turns
 ROBOT_HEAD_TURN,1.2,Headings per frame its head turns
@@ -208,13 +212,13 @@ ROBOT_FIST_RANGE,13,Tiles a fist flies before it comes back
 ROBOT_FIST_DAMAGE,120,Per tank a fist passes through (once out and once back)
 ROBOT_FIST_GAP,30,Frames between the two fists under rage
 ROBOT_SWEEP_WINDUP,55,Frames its eyes glow before the sweep
-ROBOT_SWEEP_FRAMES,70,Frames the eye beam takes from one end of its arc to the other
+ROBOT_SWEEP_FRAMES,100,Frames the eye beam takes from one end of its arc to the other
 ROBOT_SWEEP_ARC,48,Headings either side of the target the eye beam sweeps
 ROBOT_SWEEP_HALF,0.45,Half the eye beam's width in tiles
-ROBOT_SWEEP_DAMAGE,10,Per frame to a tank in the eye beam
+ROBOT_SWEEP_DAMAGE,20,Per frame to a tank in the eye beam
 ROBOT_STOMP_WINDUP,45,Frames a foot is raised before the stomp
 ROBOT_WAVES,3,Shock rings a stomp sends out
-ROBOT_WAVE_GAP,64,Frames between two rings
+ROBOT_WAVE_GAP,128,Frames between two rings
 ROBOT_WAVE_SPEED,0.065,Tiles per frame a ring grows
 ROBOT_WAVE_REACH,11,Tiles from its middle a ring dies out
 ROBOT_WAVE_DAMAGE,35,To a tank on the ground a ring passes under

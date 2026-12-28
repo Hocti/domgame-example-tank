@@ -6,8 +6,9 @@ import { ROBOT_HALF, TUNE } from '../src/game/constants';
 import { campaignStages, stageKind } from '../src/game/stages';
 import { campaignConfig } from '../src/game/matchSetup';
 import { WEAPONS, Weapon } from '../src/game/items';
-import { MARK, inOpening, waveAt } from '../src/game/robot';
-import { hurtTank } from '../src/game/rules';
+import { MARK, inOpening, waveAt, whirlDuration } from '../src/game/robot';
+import { handPosition } from '../src/game/robotHands';
+import { hitRobotHands, hurtTank } from '../src/game/rules';
 import { DIR_X, DIR_Y, wrapDir } from '../src/game/tables';
 import { TanksGame } from '../src/game/TanksGame';
 import { IDLE_INPUT, Tile, type PlayerSetup } from '../src/game/types';
@@ -186,13 +187,68 @@ describe('its moves', () => {
 		run(game, TUNE.ROBOT_WHIRL_WINDUP);
 		expect([me.hp, it.body]).toEqual([me.maxHp, RIGHT]);
 		run(game, Math.ceil(TUNE.ROBOT_WHIRL_FRAMES / TUNE.ROBOT_WHIRL_TURNS));
-		expect(me.hp).toBe(me.maxHp - TUNE.ROBOT_WHIRL_DAMAGE);
+		expect(me.hp).toBeLessThanOrEqual(me.maxHp - TUNE.ROBOT_WHIRL_DAMAGE);
 		expect(s.tile[wall]).toBe(Tile.floor);
-		run(game, TUNE.ROBOT_WHIRL_FRAMES - Math.ceil(TUNE.ROBOT_WHIRL_FRAMES / TUNE.ROBOT_WHIRL_TURNS));
+		run(game, whirlDuration() - Math.ceil(TUNE.ROBOT_WHIRL_FRAMES / TUNE.ROBOT_WHIRL_TURNS));
 		expect(it.body).toBe(RIGHT);
 		expect(health(ally)).toBe(FULL);
 		run(game, TUNE.ROBOT_RECOVER + 2);
 		expect(b.move).toBe(BossMove.idle);
+	});
+
+	it('launches twelve homing missiles on the same frame', () => {
+		const { game, s } = fight();
+		begin(game, BossMove.robotMissiles);
+		run(game, TUNE.ROBOT_RAIN_WINDUP);
+		expect(s.bullets).toHaveLength(0);
+		run(game, 1);
+		expect(s.bullets.filter((b) => b.owner === 1 && b.weapon === Weapon.missile)).toHaveLength(12);
+	});
+
+	it('each finger fires a beam, and a destroyed hand cannot fire or launch', () => {
+		const { game, s, c, it, b } = fight();
+		expect(b.handHp).toEqual([2000, 2000]);
+		begin(game, BossMove.fingerLasers);
+		run(game, TUNE.ROBOT_HAND_LASER_WINDUP + 1);
+		expect(b.handRays).toHaveLength(10);
+		const [x, y] = handPosition(it, b, -1);
+		const bodyHp = it.hp;
+		expect(hitRobotHands(s, c, 0, x, y, 0.2, 2000)).toBe(true);
+		expect(b.handHp).toEqual([0, 2000]);
+		expect(it.hp).toBe(bodyHp);
+		run(game, 1);
+		expect(b.handRays).toHaveLength(5);
+		begin(game, BossMove.fistLasers);
+		run(game, TUNE.ROBOT_PUNCH_WINDUP + 1);
+		expect(b.fists.map(({ side }) => side)).toEqual([1]);
+	});
+
+	it('both launched fists fire in different directions while the body fires shells', () => {
+		const { game, b, me, s } = fight();
+		place(me, MID[0] + 10, MID[1]);
+		sturdy(me);
+		begin(game, BossMove.fistLasers);
+		run(game, TUNE.ROBOT_PUNCH_WINDUP + 20);
+		expect(b.fists).toHaveLength(2);
+		expect(new Set(b.handRays.map(({ dir }) => dir)).size).toBe(2);
+		expect(s.bullets.some((bullet) => bullet.owner === 1 && bullet.weapon === Weapon.gatling)).toBe(true);
+	});
+
+	it('whirls through three layers with a pause between layers and moves below half HP', () => {
+		const { game, b, it, me } = fight();
+		place(me, MID[0] + 7.5, MID[1]);
+		it.hp = it.maxHp / 2 - 1;
+		begin(game, BossMove.whirl);
+		run(game, TUNE.ROBOT_WHIRL_WINDUP);
+		const start = it.x;
+		const turn = TUNE.ROBOT_WHIRL_FRAMES / TUNE.ROBOT_WHIRL_TURNS;
+		run(game, turn);
+		expect(it.x).toBeGreaterThan(start);
+		expect(b.handRays).toHaveLength(1);
+		run(game, turn);
+		expect(b.handRays).toHaveLength(0);
+		run(game, 1);
+		expect(b.handRays).toHaveLength(1);
 	});
 
 	it('sweep: the eye beam does ROBOT_SWEEP_DAMAGE a frame', () => {

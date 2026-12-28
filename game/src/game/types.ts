@@ -300,6 +300,8 @@ export type TankState = {
 	/** Points in a score match: one a kill, more for a crown picked up. */
 	score: number;
 	weapons: number;
+	/** Weapons picked up or equipped at any point in the match. */
+	seenWeapons: number;
 	weapon: number;
 	/** The special weapon in the slot, or −1 for an empty one. */
 	special: number;
@@ -330,6 +332,7 @@ export type TankState = {
 	/** Frames of charge stored by the equipped upgraded cannon. */
 	charge: number;
 	tires: number;
+	seenTires: number;
 	tire: number;
 	/** The tyre to go back to once off the water the hover skirt was put on for, or −1. */
 	tireBack: number;
@@ -435,6 +438,7 @@ export type EvKind =
 	| 'clink'
 	| 'break'
 	| 'pickup'
+	| 'upgrade'
 	/** Tank `x2` was paid `n` coins: picked up, or a wreck's reward. */
 	| 'earn'
 	/** Tank `x2` paid `n` coins: a stall, a cart fare. */
@@ -525,6 +529,11 @@ export type BossState = {
 	core: boolean;
 	/** The robot: shells left in its eyes' gatling burst. */
 	salvo: number;
+	/** Left and right hand health; zero means that hand is gone. */
+	handHp: [number, number];
+	handReach: number;
+	/** Sustained hand beams for this frame, with world origins. */
+	handRays: { x: number; y: number; dir: number; len: number }[];
 };
 
 /** A fist the robot has launched: out along `dir` until `ROBOT_FIST_RANGE`, then home to its shoulder. */

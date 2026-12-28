@@ -108,7 +108,7 @@ Rules a change here must keep — they are what lets this match run online throu
 |---|---|---|
 | Armour / HP / energy | **Armour** (`BASE_ARMOR`, 30 on top of 70 HP) takes every hit first and grows back once the tank has gone `ARMOR_REGEN_WAIT` frames unhurt; HP does not. A tank dies when its HP is gone. Shots cost energy, which regenerates. Each firing frame of the beam, flamethrower or drill spends at least 0.1 energy after recovery. There is no special supply (owner, 2026-12-12) | `spend`, `hurtTank`, `stepTank` |
 | Tyres | The stick says which way to go, whatever the tyre. Every tank starts on **wheels**, which go that way at once; so do spring legs and the hover skirt. Racing tyres and spiked treads are tank-steered: the hull turns by itself toward the stick at `TireDef.turn` headings a frame, turning on the spot when it faces far off (`DRIVE_PIVOT`) and driving once it nearly faces that way. **Racing tyres drift**: their momentum swings round toward the hull only `TireDef.grip` headings a frame (`tires.csv`), so at speed a hard turn slides sideways and throws up smoke, and they keep driving through the turn instead of pivoting. `gear` cycles the tyres owned, `tirePick` (a tapped icon) chooses one. There are no plain treads (owner, 2026-12-13: too like the racing tyres) |  `wanted`, `drift`, `TIRES` |
-| Gear picked up | A weapon or tyre picked up is put on at once — unless the player turned **Settings › Controls › Put on new gear** off (`TankInput.keep` → `TankState.keepGear`): then it is owned, and what is in hand and on the hull stays until a swap. A special weapon loads its slot either way. CPUs always put gear on | `collect` |
+| Gear picked up | A first pickup can equip the weapon or tyre unless **Settings › Controls › Put on new gear** is off. Repeat pickups never switch the current selection, including after respawn. A special weapon already loaded can refill, and an empty special or bomb slot can be filled. Field upgrades float their localized name above the tank | `collect` |
 | Turret | Points where the seat aims (`TankInput.aim`); with nothing aiming it faces the way the hull does. Aiming never fires | `stepTank` |
 | Waves | A solo match (`MatchConfig.solo`: a campaign stage or a drawn level) opens with a few weak enemies (`PlayerSetup.hp`) on the level's enemy starts (`E`, `TanksConst.foeSpawns`; `Foe.spawn` names one), the players on starts `1`–`4` in order. A reinforcement (`PlayerSetup.after`) waits as `TankState.reserve` until that many of its side are destroyed for good, then rolls out shielded at the enemy start farthest from every tank. The match is not won while one waits | `deploy`, `checkWinner` |
 | Enemy sight | An enemy of a stage with `Foe.sight` (`line`: a lane `SIGHT_LINE_n` long out of its hull, stopped by what stops a shell; `circle`: `SIGHT_CIRCLE_n` round it, through anything — n its grade) **roams and never fires until a player is in it** (or hits it). Then it hunts with its sight `SIGHT_GROW` (1.2×) longer, a line sight turning to follow, until nobody has been in it for `SIGHT_LOSE_FRAMES`. Roaming goals drift a little toward the nearest player and keep off turrets. Drawn: a faint lane or ring while roaming, a red mark while hunting. Bosses and versus CPUs always know (owner, 2026-12-14) | `ai.ts`'s `spots`, `watch`, `roamGoal`; `render.ts`'s `drawSights` |
@@ -140,7 +140,7 @@ Rules a change here must keep — they are what lets this match run online throu
 | Boosts | Overdrive: double damage; turbo: half as fast again; barrier: nothing hurts; twin and triple shot (above) — each for a few seconds (`TankState.boost` / `haste` / `shield` / `twin` / `triple`). They, repair kits and upgrades are what a broken block may hide | `collect`, `mapgen.ts`'s `powerUp` |
 | Difficulty | Settings › Difficulty (`settings.difficulty` → `MatchConfig.difficulty`), for a campaign stage and a drawn level. Normal is the balance files as written; Easy gives every enemy — bosses included — `EASY_POWER` of its damage, HP and armour, Hard `HARD_POWER` (`enemyStrength`, applied in `PlayerSetup`). How well CPUs play: Hard as their level allows; Normal adds `NORMAL_AIM_SLOP` headings of aim error and a `NORMAL_BLUNDER` chance in each `BLUNDER_FRAMES` stretch of wandering off without firing; Easy the `EASY_*` numbers. Versus has none of it | `matchSetup.ts`, `ai.ts`'s `slack`, `blunder` |
 | Upgrades | Hull, energy tank, generator, attack (+`amount` share of damage per level), armour plating (+max armour). Each stacks up to its `max` in `items.csv`; past it the pick-up is worth `DUPLICATE_REFUND` coins and a stall's door stays shut. **Picked up on the field, hull, energy tank, generator and armour last that stage only**; the shop's permanent ones (`hpPerm` …, The shop between stages) stay | `collect`, `upgrade`, `permUpgrade`, `owns`, `upgradeLevel`, `damageShare` |
-| Cannon upgrade | One item is the whole upgrade (owner, 2026-12-13; `TankState.charger`, `max` 1 in `items.csv`): the equipped cannon charges automatically; a press fires a standard shell when no charged shot is ready, and release fires the strongest charged shell ready — after `cannon+1`'s `charge` frames a stronger shell, after `cannon+2`'s a giant shell that keeps going through each thing it breaks, three at most (`Bullet.pierce`). A second upgrade found is only its refund | `chargeCannon`, `CHARGED_SHOTS` |
+| Cannon upgrade | One item is the whole upgrade (owner, 2026-12-13; `TankState.charger`, `max` 1 in `items.csv`): the equipped cannon charges automatically; a press fires a standard shell when no charged shot is ready, release fires the strongest charged shell ready, and holding fires every full charge — after `cannon+1`'s `charge` frames a stronger shell, after `cannon+2`'s a giant shell that keeps going through each thing it breaks, three at most (`Bullet.pierce`). A second upgrade found is only its refund | `chargeCannon`, `CHARGED_SHOTS` |
 | Laser sword | Owning the axe, hammer and drill axe forges them into it (`SWORD_PARTS`); the parts found later are coins. One swing clears any block | `forgeSword` |
 | Drill axe | Held, like the beam: wears down what is in front every frame the trigger is down | `drill` |
 | Edge wall | A black line between two cells (`TanksState.walls`). Stops tanks, shells, beams and blows; only a boss's hull breaks it | `world.ts` walls, `boss.ts`'s `crush` |
@@ -231,7 +231,7 @@ first (`render.ts`'s `drawRobotSign`):
 | Sweep | The eyes glow; the arc (`ROBOT_SWEEP_ARC` either side of the target) is fixed and the eye beam crosses it end to end, the way drawn from the seed, `ROBOT_SWEEP_DAMAGE` a frame. Chest open | the arc, its starting edge |
 | Stomp | Three rings of shock spread out, `ROBOT_WAVE_GAP` apart at `ROBOT_WAVE_SPEED`, each with three openings (`ROBOT_WAVE_OPENING`): a tank in an opening, or in the air, is passed by. Chest open | the next ring's openings, pale wedges |
 | Rain | Marks appear one by one — the first on the target, the rest round it — and a missile lands on each `ROBOT_RAIN_DELAY` later. It keeps walking | each mark filling |
-| Whirl | Only for a tank within `ROBOT_WHIRL_REACH`, on any side: both arms stretch out sideways, then the body turns `ROBOT_WHIRL_TURNS` (3) whole turns in `ROBOT_WHIRL_FRAMES`, the way drawn from the seed. Each arm, shoulder to fist, hurts a tank once a turn and smashes the blocks under its fist | a ring at the fists' reach |
+| Whirl | Only for a tank within `ROBOT_WHIRL_REACH`, on any side: both arms stretch out sideways, then the body fires while turning `ROBOT_WHIRL_TURNS` (3) whole turns, with a pause one turn long between layers. It advances toward a target below half HP. Each surviving arm hurts a tank once a turn and smashes the blocks under its fist | a ring at the fists' reach |
 
 Its state is its `BossState`: `fists` in flight, the rain's `marks`, the stomp's and the whirl's `hits`
 (the stomp's openings, and the whirl's starting heading, in `aims`), the open chest `core`, the eyes'
@@ -596,10 +596,18 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
   Replacing a local controller keeps the simulation seat and peer ownership intact.
 - **Tank's desktop shell uses WebRTC.** Pong's Steam lobby adapter is the reference for Tank's
   future native Steam transport.
-- Bump `ONLINE_GAME_ID` (v17 now) when the wire changes (`TankInput`, `MatchConfig`, `RoomSetup`, the
+- Bump `ONLINE_GAME_ID` (v18 now) when the wire changes (`TankInput`, `MatchConfig`, `RoomSetup`, the
   simulation's rules): two builds that would desync then stop seeing each other's rooms. The balance files
   need no bump: rooms are listed under `ONLINE_GAME_ID.<tuningFingerprint()>`, and F5 does
   nothing while this machine is online.
+
+### Stage 10 robot hands
+
+The robot tracks 2,000 HP per hand. Hits use the hand's simulated position, including in flight.
+Each lost hand stops its matching punch, finger laser, detached beam and whirl contact. The robot can
+still fire from its body. The new patterns launch twelve homing missiles, fan five lasers per attached
+hand, and launch both hands to fire different beams while the body fires. A three-layer whirl pauses
+between turns and pursues the target below half HP. See `robot.ts` and `robotHands.ts`.
 
 ## Verifying a change
 

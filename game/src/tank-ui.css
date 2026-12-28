@@ -171,6 +171,34 @@
 	inset: 2px 2px 0;
 }
 
+.tank-ui .tank-tab-row {
+	position: relative;
+	z-index: 1;
+	margin-bottom: calc(-.5rem - 2px);
+}
+
+.tank-ui .tank-tab-row .tank-tab[aria-selected='true'] {
+	--tab-fill: var(--tank-tab-content-fill);
+}
+
+.tank-ui {
+	--tank-tab-content-fill: #203a34;
+}
+
+.tank-ui .tank-tab-content {
+	border: 2px solid var(--tank-edge);
+	background: var(--tank-tab-content-fill);
+	padding: .55rem;
+}
+
+.tank-github-mark {
+	display: inline-block;
+	width: 1em;
+	height: 1em;
+	margin-inline-end: .35em;
+	vertical-align: -.12em;
+}
+
 .tank-ui .tank-choice {
 	--cut-edge: #639b8c;
 	--cut-fill: #172e2a;

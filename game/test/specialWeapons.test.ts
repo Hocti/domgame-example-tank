@@ -229,6 +229,16 @@ describe('upgraded cannon', () => {
 		}
 	);
 
+	it('fires repeatedly without releasing an upgraded cannon trigger', () => {
+		const { game } = upgraded(['1.........', '..........', '.........4']);
+		let charged = 0;
+		for (let f = 0; f < 2 * CHARGED_SHOTS[1]!.frames + 10; f++) {
+			run(game, 1, fire);
+			charged += game.fullState.events.filter((event) => event.k === 'charged').length;
+		}
+		expect(charged).toBe(2);
+	});
+
 	it('the giant shell breaks through three things, then is spent', () => {
 		const { game } = upgraded(['1.RTBTT.', '........', '3......4']);
 		run(game, 1 + CHARGED_SHOTS[1]!.frames, fire);

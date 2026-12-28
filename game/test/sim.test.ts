@@ -101,6 +101,33 @@ describe('pickups and the shop', () => {
 		expect(t.maxHp).toBe(TUNE.BASE_HP);
 	});
 
+	it('keeps the selected special weapon when a previously picked up weapon is found again', () => {
+		const game = startGame(['1......2', '........', '3......4'], [human(0), human(1)]);
+		const s = game.fullState;
+		const t = s.tanks[0]!;
+		for (const weapon of [Weapon.rail, Weapon.aurora, Weapon.rail]) {
+			s.item[1] = weaponItem(weapon);
+			place(t, 1.5, 0.5);
+			run(game, 1);
+		}
+		expect(t.special).toBe(Weapon.aurora);
+	});
+
+	it('announces an actual temporary boost or permanent upgrade by its item id', () => {
+		const game = startGame(['1......2', '........', '3......4'], [human(0), human(1)]);
+		const s = game.fullState;
+		const t = s.tanks[0]!;
+		place(t, 1.5, 0.5);
+		for (const item of [Item.power, Item.cannonUp]) {
+			s.item[1] = item;
+			run(game, 1);
+			expect(s.events).toContainEqual(expect.objectContaining({ k: 'upgrade', n: item }));
+		}
+		s.item[1] = Item.cannonUp;
+		run(game, 1);
+		expect(s.events.some((event) => event.k === 'upgrade')).toBe(false);
+	});
+
 	it('hides loot inside blocks until they break', () => {
 		const game = startGame(['1T..', '....', '3..4'], [human(0), human(1)]);
 		game.fullState.item[1] = Item.gem;

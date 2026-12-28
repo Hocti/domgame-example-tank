@@ -199,7 +199,7 @@ export class ShopScreen extends AnimScreen {
 					><app-list class="block text-[1rem]">
 						${
 							this.seats.length > 1
-								? html`<app-hori class="block text-[1.1rem]" role="tablist">
+								? html`<app-hori class="tank-tab-row block text-[1.1rem]" role="tablist">
 										${this.seats.map(
 											(_, k) =>
 												html`<app-btn
@@ -214,29 +214,32 @@ export class ShopScreen extends AnimScreen {
 								: ''
 						}
 
-						<app-btn
-							name="repair"
-							?lock=${fix.hp <= 0}
-							lockhelp=${seat.hp >= maxHpOf(seat.ups) ? t2('HP is full.') : t2('Not enough coins.')}
-							help=${t2('Repair the hull: HP back for coins, as much as you can pay for.')}
-							@callback=${() => this.deal(repair(seat))}
-						>
-							<span class="flex w-[40rem] items-center gap-4">
-								<span class="text-[1.4rem]">${icon('i-heart')}</span>
-								<span class="flex-1 text-left">${t('Repair')} +${fix.hp} ${t('HP')}</span>
-								<span>${icon('i-coin')}${fix.price}</span>
-							</span>
-						</app-btn>
-						${items.length ? html`<div class="px-2 pt-1 text-left text-[0.95rem] text-white/60">${t('For sale')}</div>` : ''}
-						${items.map((item, k) => this.renderItem(item, `item-${k}`))}
-						<div class="px-2 pt-1 text-left text-[0.95rem] text-white/60">${t('Upgrades — for good')}</div>
-						${SHOP_UPGRADES.map(([item, up]) => this.renderItem(item, `up-${up}`, up))}
-						${
+						<div class=${this.seats.length > 1 ? 'tank-tab-content' : ''}>
+							<app-btn
+								name="repair"
+								?lock=${fix.hp <= 0}
+								lockhelp=${seat.hp >= maxHpOf(seat.ups) ? t2('HP is full.') : t2('Not enough coins.')}
+								help=${t2('Repair the hull: HP back for coins, as much as you can pay for.')}
+								@callback=${() => this.deal(repair(seat))}
+							>
+								<span class="flex w-[40rem] items-center gap-4">
+									<span class="text-[1.4rem]">${icon('i-heart')}</span>
+									<span class="flex-1 text-left">${t('Repair')} +${fix.hp} ${t('HP')}</span>
+									<span>${icon('i-coin')}${fix.price}</span>
+								</span>
+							</app-btn>
+							${items.length ? html`<div class="px-2 pt-1 text-left text-[0.95rem] text-white/60">${t('For sale')}</div>` : ''}
+							${items.map((item, k) => this.renderItem(item, `item-${k}`))}
+							<div class="px-2 pt-1 text-left text-[0.95rem] text-white/60">
+								${t('Upgrades — for good')}
+							</div>
+							${SHOP_UPGRADES.map(([item, up]) => this.renderItem(item, `up-${up}`, up))}
+							${
 							SELL_SLOTS.some((slot) => slotItem(seat, slot) !== Item.none)
 								? html`<div class="px-2 pt-1 text-left text-[0.95rem] text-white/60">${t('Sell')}</div>`
 								: ''
 						}
-						${SELL_SLOTS.filter((slot) => slotItem(seat, slot) !== Item.none).map((slot) => {
+							${SELL_SLOTS.filter((slot) => slotItem(seat, slot) !== Item.none).map((slot) => {
 							const def = ITEMS[slotItem(seat, slot)]!;
 							return html`<app-btn
 								name=${`sell-${slot}`}
@@ -250,6 +253,7 @@ export class ShopScreen extends AnimScreen {
 								</span>
 							</app-btn>`;
 						})}
+						</div>
 						<app-btn name="start" class="mt-2" @callback=${this.start}
 							>${t('Start stage {{n}}', { n: stage + 1 })}</app-btn
 						>

@@ -239,7 +239,7 @@ export class HowToPanel extends AnimPanel {
 		return html`<div class="w-[62rem] text-[0.95rem] leading-snug">
 			<h2 class="mb-2 text-center text-[1.6rem] font-black">${t('How to play')}</h2>
 			<app-list class="block">
-				<app-hori class="block" role="tablist">
+				<app-hori class="tank-tab-row block" role="tablist">
 					${PAGES.map(
 						(name, k) =>
 							html`<app-btn
@@ -251,7 +251,9 @@ export class HowToPanel extends AnimPanel {
 							>`
 					)}
 				</app-hori>
-				<div class="h-[26rem] px-1 pt-2"><app-scroll>${this.renderPage()}</app-scroll></div>
+				<div class="tank-tab-content h-[26rem]" role="tabpanel">
+					<app-scroll>${this.renderPage()}</app-scroll>
+				</div>
 				<div class="flex justify-center">
 					<app-btn name="ok" class="block w-[14rem] text-[1.2rem]" @callback=${this.done}>${t('OK')}</app-btn>
 				</div>

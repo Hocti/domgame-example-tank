@@ -481,7 +481,7 @@ const BASIC_LOOKS: readonly ItemLook[] = [
 	{
 		name: t2('Cannon upgrade'),
 		help: t2(
-			'The equipped cannon charges automatically. Release the trigger to fire a charged shell. A full charge pierces up to three obstacles.'
+			'The equipped cannon charges automatically. Release to fire the stored charge, or hold to fire each full charge. A full charge pierces up to three obstacles.'
 		),
 	},
 	{ name: t2('Overdrive'), help: t2('Double damage for 10 seconds.') },

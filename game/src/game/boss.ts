@@ -63,6 +63,9 @@ export const BossMove = {
 	whirl: 12,
 	/** Rocket pods on the far left and far right of the hull fire straight ahead: the lane between them is safe. */
 	pods: 13,
+	robotMissiles: 14,
+	fingerLasers: 15,
+	fistLasers: 16,
 } as const;
 
 const LASERS = 3;
@@ -131,8 +134,13 @@ export function windupOf(move: number): number {
 			return TUNE.BOSS_JUMP_WINDUP;
 		case BossMove.charge:
 			return TUNE.BOSS_CHARGE_WINDUP;
+		case BossMove.fingerLasers:
+			return TUNE.ROBOT_HAND_LASER_WINDUP;
+		case BossMove.fistLasers:
 		case BossMove.punch:
 			return TUNE.ROBOT_PUNCH_WINDUP;
+		case BossMove.robotMissiles:
+			return TUNE.ROBOT_RAIN_WINDUP;
 		case BossMove.sweep:
 			return TUNE.ROBOT_SWEEP_WINDUP;
 		case BossMove.stomp:
@@ -186,6 +194,9 @@ export function buildBosses(c: TanksConst): BossState[] {
 				spin: 0,
 				cool: 0,
 				fists: [],
+				handHp: p.robot ? [TUNE.ROBOT_HAND_HP, TUNE.ROBOT_HAND_HP] : [0, 0],
+				handReach: 0,
+				handRays: [],
 				marks: [],
 				hits: [],
 				core: false,
@@ -297,6 +308,7 @@ export function begin(s: TanksState, b: BossState, t: TankState, move: number): 
 	b.move = move;
 	b.t = 0;
 	b.aims = [];
+	b.handReach = 0;
 	b.rammed = false;
 	b.spin = 0;
 	b.marks = [];

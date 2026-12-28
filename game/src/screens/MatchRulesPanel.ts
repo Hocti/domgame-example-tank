@@ -346,7 +346,7 @@ export class MatchRulesPanel extends AnimPanel {
 				<app-list class="block w-[38rem] text-[1.1rem]">
 					${
 						online
-							? html`<app-hori name="tabs" class="block" role="tablist">
+							? html`<app-hori name="tabs" class="tank-tab-row block" role="tablist">
 									${TABS.map(
 										(name, k) =>
 											html`<app-btn
@@ -360,7 +360,13 @@ export class MatchRulesPanel extends AnimPanel {
 								</app-hori>`
 							: ''
 					}
-					${game ? this.renderGame(rules) : this.renderConnection()}
+					${
+						online
+							? html`<div class="tank-tab-content" role="tabpanel">
+									${game ? this.renderGame(rules) : this.renderConnection()}
+								</div>`
+							: this.renderGame(rules)
+					}
 					<app-hori class="mt-3 block" stretch>
 						<app-btn name="start" @callback=${this.go}>${t('Start')}</app-btn>
 						${

@@ -2,7 +2,19 @@
 import { FRAGILE_R, MAX_SHELL_SPEED, SHELL_R, TANK_HIT_R, TUNE } from './constants';
 import { CHARGED_SHOTS, ITEMS, Item, WEAPONS, Weapon, isTool, type WeaponDef } from './items';
 import { frameDraw } from './random';
-import { blast, bulk, enemyNear, ev, hitTile, hurtTank, isBoss, shootDown, spend, teamOf } from './rules';
+import {
+	blast,
+	bulk,
+	enemyNear,
+	ev,
+	hitRobotHands,
+	hitTile,
+	hurtTank,
+	isBoss,
+	shootDown,
+	spend,
+	teamOf,
+} from './rules';
 import { DIRS, DIR_X, DIR_Y, dirDelta, dirOf, wrapDir } from './tables';
 import { BulletKind, Dev, Tile, Wall, type Bullet, type TankState, type TanksConst, type TanksState } from './types';
 import {
@@ -167,8 +179,8 @@ function kick(t: TankState, dir: number, tiles: number): void {
 
 /**
  * The equipped cannon charges automatically. A press fires an ordinary shell if no charged
- * shot is ready, and a release fires the strongest charge available. Tools still take priority
- * on the press.
+ * shot is ready. A release fires the strongest ready charge; a held trigger keeps firing
+ * each time the charge fills. Tools take priority while held.
  */
 function chargeCannon(s: TanksState, c: TanksConst, i: number, fire: boolean, recovered: number): void {
 	const t = s.tanks[i]!;
@@ -176,8 +188,11 @@ function chargeCannon(s: TanksState, c: TanksConst, i: number, fire: boolean, re
 	CHARGED_SHOTS.forEach((shot, k) => {
 		if (t.charge >= shot.frames) stage = k;
 	});
-	if (fire || !t.prevFire || stage < 0) {
-		const tool = fire && toolFor(s, c, i) >= 0;
+	const full = CHARGED_SHOTS.length - 1;
+	const tool = fire && toolFor(s, c, i) >= 0;
+	const release = !fire && t.prevFire && stage >= 0;
+	const repeat = fire && t.prevFire && stage === full && t.cooldown === 0;
+	if (tool || (!release && !repeat)) {
 		const cooldown = t.cooldown;
 		if (tool || (fire && !t.prevFire && stage < 0)) trigger(s, c, i, recovered);
 		if (!tool && t.cooldown > cooldown) t.charge = 0;
@@ -186,7 +201,7 @@ function chargeCannon(s: TanksState, c: TanksConst, i: number, fire: boolean, re
 	}
 	const shot = CHARGED_SHOTS[stage]!;
 	if (!spend(s, i, shot.cost)) {
-		ev(s, 'deny', t.x, t.y);
+		if (release) ev(s, 'deny', t.x, t.y);
 		return;
 	}
 	t.charge = 0;
@@ -502,7 +517,8 @@ function ray(
 	range: number,
 	hit: (cell: number, tank: number, d: number) => boolean,
 	dir = s.tanks[i]!.dir,
-	pops = false
+	pops = false,
+	handDamage = 0
 ): number {
 	const t = s.tanks[i]!;
 	const ux = DIR_X[dir]!;
@@ -517,6 +533,7 @@ function ray(
 		px = x;
 		py = y;
 		if (pops) shootDown(s, i, x, y);
+		if (handDamage && hitRobotHands(s, c, i, x, y, 0.08, handDamage)) return d;
 		const tank = stopsShots(s.tile[cell]!) ? -1 : enemyNear(s, c, teamOf(c, i), x, y, TANK_HIT_R);
 		if ((stopsShots(s.tile[cell]!) || tank >= 0) && hit(cell, tank, d)) return d;
 	}
@@ -598,7 +615,8 @@ function fireBeam(s: TanksState, c: TanksConst, i: number, def: WeaponDef): void
 				return true;
 			},
 			dir,
-			true
+			true,
+			def.damage
 		);
 		t.rays.push({ kind: 'beam', dir, len });
 	}
@@ -769,6 +787,7 @@ function drill(s: TanksState, c: TanksConst, i: number, w: number): void {
 	const py = t.y + DIR_Y[t.dir]! * TUNE.MELEE_REACH;
 	if (s.tick % 8 === 0) ev(s, 'chip', px, py, Tile.rock);
 	if (crossesWall(s, c, t.x, t.y, px, py)) return;
+	hitRobotHands(s, c, i, px, py, TUNE.MELEE_RADIUS, def.damage);
 	const cell = cellAt(c, px, py);
 	if (cell >= 0 && stopsShots(s.tile[cell]!)) hitTile(s, c, cell, def.tileDmg, def.damage, i, true);
 	for (let j = 0; j < s.tanks.length; j++) {
@@ -833,7 +852,8 @@ function flameRay(s: TanksState, c: TanksConst, i: number, def: WeaponDef, dir: 
 			return true;
 		},
 		dir,
-		true
+		true,
+		def.damage
 	);
 }
 
@@ -858,7 +878,8 @@ export function railShot(s: TanksState, c: TanksConst, i: number, dir: number, d
 			return tile !== Tile.tree && tile !== Tile.brick;
 		},
 		dir,
-		true
+		true,
+		def.damage
 	);
 	ev(s, 'rail', t.x, t.y, dir, t.x + DIR_X[dir]! * len, t.y + DIR_Y[dir]! * len);
 }
@@ -883,6 +904,7 @@ function strike(s: TanksState, c: TanksConst, i: number, def: WeaponDef): void {
 	const cell = cellAt(c, px, py);
 	if (cell >= 0 && stopsShots(s.tile[cell]!)) hitTile(s, c, cell, def.tileDmg, def.damage, i);
 	shootDown(s, i, px, py, TUNE.MELEE_RADIUS);
+	hitRobotHands(s, c, i, px, py, Math.max(TUNE.MELEE_RADIUS, def.splash), def.damage, true);
 	for (let j = 0; j < s.tanks.length; j++) {
 		const o = s.tanks[j]!;
 		if (!o.alive || o.air > 0 || teamOf(c, j) === teamOf(c, i)) continue;
@@ -966,6 +988,11 @@ export function stepBullet(s: TanksState, c: TanksConst, b: Bullet): boolean {
 	// overlapping the gun starts out already past its middle.
 	const reach = TANK_HIT_R + (b.kind === BulletKind.giant ? GIANT_R : SHELL_R);
 	const before = enemyNear(s, c, b.team, px, py, reach);
+	const handDamage = b.kind === BulletKind.shell && flight.splash ? 0 : b.damage;
+	if (hitRobotHands(s, c, b.owner, b.x, b.y, SHELL_R, handDamage)) {
+		impact(s, c, b, b.x, b.y);
+		return false;
+	}
 	const hit = before >= 0 && before !== b.owner ? before : enemyNear(s, c, b.team, b.x, b.y, reach);
 	if (hit >= 0 && hit !== b.owner) {
 		const def = WEAPONS[b.weapon]!;

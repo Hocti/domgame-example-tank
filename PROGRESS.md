@@ -5,6 +5,18 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## Tank! 0.22.10 — robot hands and system language
+
+- The stage 10 robot adds a twelve-missile salvo and attached and detached hand lasers. Each
+  hand has independent HP and attacks. The eye sweep turns 30% slower at double damage.
+  The three-layer whirl has longer gaps and moves below half HP. See [AGENTS.md](AGENTS.md).
+- Spiked treads wind up twice as fast. An upgraded cannon repeats on a held trigger. Acquired
+  gear does not auto-equip a second time, and field upgrades show their name above the tank.
+  Tabs join their content panels, and the GitHub link has the GitHub mark.
+- Domgame now follows the first system locale and offers English, Traditional Chinese,
+  Simplified Chinese, Japanese, and Korean. Tank rooms use v18. Typecheck, 791 tests
+  including the rollback lab, and the web build passed.
+
 ## Tank! 0.22.9 live — versus balance and campaign tuning
 
 - Integrated the pending versus balance and automatic cannon charge into main. Directional

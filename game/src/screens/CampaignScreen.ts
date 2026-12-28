@@ -95,7 +95,7 @@ export class CampaignScreen extends AnimScreen {
 				help=${
 					kind.robot
 						? t2(
-								'The giant robot has 7,000 HP. Its chest takes triple damage when exposed during the eye sweep or stomp.'
+								'The giant robot has 7,000 HP. Destroy its hands to disable their attacks. Its exposed chest takes triple damage during the eye sweep and stomp.'
 							)
 						: kind.bosses > 1
 							? t2(
@@ -165,7 +165,7 @@ export class CampaignScreen extends AnimScreen {
 		>
 			<h2 class="${compact ? 'text-[2rem]' : 'text-[2.4rem]'} font-black">${t('Stage select')}</h2>
 			<app-list class="block w-[44rem] ${compact ? 'text-[1rem]' : 'text-[1.3rem]'}">
-				<app-hori class="block" role="tablist">
+				<app-hori class="tank-tab-row block" role="tablist">
 					${TABS.map(
 						(name, k) =>
 							html`<app-btn
@@ -177,19 +177,21 @@ export class CampaignScreen extends AnimScreen {
 							>`
 					)}
 				</app-hori>
-				${
-						this.tab === 0 && !isMobileDevice()
-							? html`<app-btn
-									name="coop"
-									class="block flex-1"
-									help=${t2('Play the stages alone, or together at this machine: up to four players, each on their own controller.')}
-									@callback=${this.toggleCoop}
-									>${icon('o-tank')}
-									${this.coop() ? t('Players: together') : t('Players: alone')}</app-btn
-								>`
-							: ''
-					}
-				${this.tab === 0 ? this.renderStages() : this.renderLevels()}
+				<div class="tank-tab-content" role="tabpanel">
+					${
+					this.tab === 0 && !isMobileDevice()
+						? html`<app-btn
+								name="coop"
+								class="block flex-1"
+								help=${t2('Play the stages alone, or together at this machine: up to four players, each on their own controller.')}
+								@callback=${this.toggleCoop}
+								>${icon('o-tank')}
+								${this.coop() ? t('Players: together') : t('Players: alone')}</app-btn
+							>`
+						: ''
+				}
+					${this.tab === 0 ? this.renderStages() : this.renderLevels()}
+				</div>
 				<app-btn name="back" @callback=${() => nav.toMenu()}>${t('Back')}</app-btn>
 			</app-list>
 		</div>`;

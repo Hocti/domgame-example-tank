@@ -76,5 +76,5 @@
 		{"level":3,"hp":0,"after":0,"robot":true}
 	],
 	"rules": {"win":"all","timeLimitSec":0,"shop":[]},
-	"meta": {"format":1,"game":"tanks","note":"The giant robot has 7,000 HP. Its chest takes triple damage when exposed during the eye sweep or stomp.","author":"generated 2026-12-14, edit freely"}
+	"meta": {"format":1,"game":"tanks","note":"The giant robot has 7,000 HP. Destroy its hands to disable their attacks. Its exposed chest takes triple damage during the eye sweep and stomp.","author":"generated 2026-12-14, edit freely"}
 }

@@ -1,6 +1,18 @@
 // What picking something up does, and who may pick what up.
 import { TUNE } from './constants';
-import { ITEMS, Item, SHOP_ONLY, SWORD_PARTS, TIRES, WEAPONS, Weapon, isBomb, isHeld, isSpecial } from './items';
+import {
+	ITEMS,
+	Item,
+	SHOP_ONLY,
+	SWORD_PARTS,
+	TIRES,
+	WEAPONS,
+	Weapon,
+	gearKind,
+	isBomb,
+	isHeld,
+	isSpecial,
+} from './items';
 import { ev, takeCrown } from './rules';
 import { Tile, type TankState, type TanksConst, type TanksState } from './types';
 import { cellAt, owns } from './world';
@@ -20,29 +32,42 @@ export function takes(c: TanksConst, i: number, item: number): boolean {
 	return !def.money;
 }
 
-export function collect(s: TanksState, c: TanksConst, t: TankState, item: number): void {
+export function collect(s: TanksState, c: TanksConst, t: TankState, item: number, purchase = false): void {
 	const def = ITEMS[item]!;
 	if (owns(t, item)) {
 		// A score match has no money: there, gear already owned is simply used up.
 		if (!c.config.score) earn(s, t, TUNE.DUPLICATE_REFUND);
 		return;
 	}
+	if (gearKind(item) === 'upgrade' || (def.frames > 0 && item !== Item.crown)) ev(s, 'upgrade', t.x, t.y, item);
 	if (item === Item.crown) takeCrown(s, t);
 	else if (def.money) earn(s, t, def.money);
-	else if (def.weapon !== undefined && isSpecial(def.weapon)) loadSpecial(t, def.weapon);
-	else if (def.weapon !== undefined && isBomb(def.weapon)) loadBomb(t, def.weapon);
-	else if (def.weapon !== undefined) {
-		t.weapons |= 1 << def.weapon;
-		if (isHeld(def.weapon) && !t.keepGear) t.weapon = def.weapon;
+	else if (def.weapon !== undefined && isSpecial(def.weapon)) {
+		const w = def.weapon;
+		if (purchase || t.special < 0 || t.special === w || !(t.seenWeapons & (1 << w))) loadSpecial(t, w);
+		else if (!c.config.score) earn(s, t, TUNE.DUPLICATE_REFUND);
+	} else if (def.weapon !== undefined && isBomb(def.weapon)) {
+		const w = def.weapon;
+		if (purchase || t.bomb < 0 || !(t.seenWeapons & (1 << w))) loadBomb(t, w);
+		else if (!c.config.score) earn(s, t, TUNE.DUPLICATE_REFUND);
+	} else if (def.weapon !== undefined) {
+		const bit = 1 << def.weapon;
+		const first = !(t.seenWeapons & bit);
+		t.seenWeapons |= bit;
+		t.weapons |= bit;
+		if ((first || purchase) && isHeld(def.weapon) && !t.keepGear) t.weapon = def.weapon;
 		forgeSword(s, t);
 	} else if (item === Item.cannonUp) {
 		t.charger = true;
 		t.charge = 0;
 	} else if (def.tire !== undefined) {
-		t.tires |= 1 << def.tire;
+		const bit = 1 << def.tire;
+		const first = !(t.seenTires & bit);
+		t.seenTires |= bit;
+		t.tires |= bit;
 		// Never swap onto a tyre that would sink where the tank stands.
 		const onWater = s.tile[cellAt(c, t.x, t.y)] === Tile.water;
-		if (!t.keepGear && (!onWater || TIRES[def.tire]!.water)) {
+		if ((first || purchase) && !t.keepGear && (!onWater || TIRES[def.tire]!.water)) {
 			t.tire = def.tire;
 			t.dashT = 0;
 		}
@@ -64,12 +89,14 @@ export function loadSpecial(t: TankState, weapon: number): void {
 	const load = WEAPONS[weapon]!.ammo;
 	t.rounds = t.special === weapon ? Math.min(load * 2, t.rounds + load) : load;
 	t.special = weapon;
+	t.seenWeapons |= 1 << weapon;
 	t.specialCd = 0;
 }
 
 /** A bomb-slot weapon goes in the one bomb slot, replacing whatever was there (owner, 2026-12-14). */
 export function loadBomb(t: TankState, weapon: number): void {
 	t.bomb = weapon;
+	t.seenWeapons |= 1 << weapon;
 	t.bombCd = 0;
 }
 

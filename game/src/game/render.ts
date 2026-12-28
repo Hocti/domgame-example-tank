@@ -1,3 +1,5 @@
+import { t as translate } from '../i18n';
+import { HAND_SIDES, handIndex, handPosition } from './robotHands';
 // Pixi renderer for a match. It reads `TanksState` and writes nothing back; the art is the icons
 // of `assets/icons/` and flat shapes, drawn in tile units scaled by PX.
 //
@@ -36,6 +38,7 @@ import {
 	waveAt,
 	waveRadius,
 	whirlStretch,
+	whirlDuration,
 } from './robot';
 import { bossResource, iconTexture } from './iconTextures';
 import { CHARGED_SHOTS, ITEMS, Item, TIRES, Tire, WEAPONS, Weapon, gearKind, type GearKind } from './items';
@@ -306,7 +309,7 @@ type Particle = {
 	color: number;
 	size: number;
 };
-type Popup = { sprite: Sprite; life: number };
+type Popup = { sprite: Sprite | Text; life: number };
 type Ring = { x: number; y: number; r: number; life: number; max: number; color: number; width: number };
 
 /** A cell's size on screen at zoom 1, in CSS pixels of the host. **tuning** */
@@ -934,7 +937,8 @@ export class TanksRenderer {
 		const drawn = b.move === BossMove.punch && b.t <= windupOf(BossMove.punch) ? Math.min(1, b.t / 12) : 0;
 		const stretch = whirlStretch(b);
 		const racks = b.move === BossMove.rain ? Math.min(1, b.t / Math.max(1, TUNE.ROBOT_RAIN_WINDUP)) : 0;
-		for (const side of [-1, 1]) {
+		for (const side of HAND_SIDES) {
+			if (!b.handHp[handIndex(side)]) continue;
 			const sy = side * SHOULDER * PX;
 			const back = side === b.spin ? drawn : 0;
 			const fx = (0.95 - back * 1.2) * PX;
@@ -1103,10 +1107,48 @@ export class TanksRenderer {
 		const wind = windupOf(b.move);
 		const p = wind > 0 ? Math.min(1, b.t / wind) : 0;
 		const blink = 0.5 + 0.5 * Math.sin(state.tick * (0.25 + p * 0.5));
+		for (const { x: sx, y: sy, dir, len } of b.handRays) {
+			const ex = sx + DIR_X[dir]! * len;
+			const ey = sy + DIR_Y[dir]! * len;
+			g.moveTo(sx * PX, sy * PX)
+				.lineTo(ex * PX, ey * PX)
+				.stroke({ color: 0xff4739, width: 13, alpha: 0.45 });
+			g.moveTo(sx * PX, sy * PX)
+				.lineTo(ex * PX, ey * PX)
+				.stroke({ color: 0xffefbe, width: 4 });
+		}
+		for (const side of HAND_SIDES) {
+			const hp = b.handHp[handIndex(side)];
+			if (!hp) continue;
+			const [sx, sy] = handPosition(t, b, side);
+			const width = 0.95 * PX;
+			g.rect(sx * PX - width / 2 - 2, (sy - 0.82) * PX, width + 4, 10).fill({ color: 0x15191a });
+			g.rect(sx * PX - width / 2, (sy - 0.82) * PX + 2, (width * hp) / TUNE.ROBOT_HAND_HP, 6).fill({
+				color: 0xff9e70,
+			});
+		}
+		if ((b.move === BossMove.robotMissiles || b.move === BossMove.fistLasers) && b.t <= wind) {
+			const r = (1 + p * 1.5) * PX;
+			g.circle(x, y, r).stroke({ color: 0xffa34d, width: 3 + 3 * blink, alpha: 0.55 });
+		}
+		if (b.move === BossMove.fingerLasers && b.t <= wind && b.aims.length) {
+			for (const side of HAND_SIDES) {
+				if (!b.handHp[handIndex(side)]) continue;
+				const [sx, sy] = handPosition(t, b, side);
+				for (let n = -2; n <= 2; n++) {
+					const angle = (b.aims[0]! + side * 13 + n * 4 + DIRS) % DIRS;
+					const len = 15 * PX;
+					g.moveTo(sx * PX, sy * PX)
+						.lineTo(sx * PX + DIR_X[angle]! * len, sy * PX + DIR_Y[angle]! * len)
+						.stroke({ color: 0xff4739, width: 2, alpha: 0.2 + 0.3 * p * blink });
+				}
+			}
+		}
 		if (b.move === BossMove.punch) {
 			const lanes = b.aims.map((dir, k) => ({ dir, side: k === 0 ? b.spin : -b.spin }));
 			lanes.forEach(({ dir, side }, k) => {
 				const gone =
+					!b.handHp[handIndex(side)] ||
 					b.fists.some((f) => f.side === side) ||
 					(k === 0 && b.t > wind) ||
 					(k === 1 && b.t > wind + TUNE.ROBOT_FIST_GAP);
@@ -1187,7 +1229,7 @@ export class TanksRenderer {
 					.lineTo(mx, my + 12)
 					.stroke({ color: 0xffffff, width: 2 });
 			}
-		} else if (b.move === BossMove.whirl && b.t <= wind + TUNE.ROBOT_WHIRL_FRAMES) {
+		} else if (b.move === BossMove.whirl && b.t <= wind + whirlDuration()) {
 			const r = (TUNE.ROBOT_WHIRL_REACH + FIST_R) * PX;
 			const whirling = b.t > wind;
 			g.circle(x, y, r).fill({ color: 0xff2d2d, alpha: whirling ? 0.12 : 0.06 + 0.2 * p * blink });
@@ -1629,6 +1671,21 @@ export class TanksRenderer {
 				this.popup('fx-boom', e.x, e.y, 2);
 				if (bosses.has(e.n))
 					this.bossWreck(e.x, e.y, this.cnst.config.players[e.n]!.robot ? ROBOT_HALF : BOSS_HALF);
+			} else if (e.k === 'upgrade') {
+				const label = new Text({
+					text: translate(ITEMS[e.n]!.name),
+					style: {
+						fontFamily: 'system-ui,sans-serif',
+						fontSize: 28,
+						fontWeight: '800',
+						fill: 0xffdeb2,
+						stroke: { color: 0x10141c, width: 5 },
+					},
+				});
+				label.anchor.set(0.5, 1);
+				label.position.set(e.x * PX, (e.y - 0.85) * PX);
+				this.popupLayer.addChild(label);
+				this.popups.push({ sprite: label, life: 80 });
 			} else if (e.k === 'pickup' || e.k === 'buy') this.popup(ITEMS[e.n]!.icon, e.x, e.y - 0.4, 0.5);
 			else if (e.k === 'deny') this.popup('fx-deny', e.x, e.y - 0.4, 0.5);
 			else if (e.k === 'gear') this.popup(TIRES[e.n]!.icon, e.x, e.y - 0.4, 0.55);
