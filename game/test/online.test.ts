@@ -318,6 +318,25 @@ describe('starting a match from a room', () => {
 		expect(takeStart()).toBeNull();
 	});
 
+	it('blocks unconfirmed seats and carries human colors and CPU settings into the match', async () => {
+		const lobby = await hostARoom({ ...SETUP, cpuSeats: [{ color: 0, level: 3 }] });
+		await seat(lobby, [
+			{ c: 0, n: 'John', ready: true, color: 2 },
+			{ c: 1, ready: false },
+		]);
+		await announceStart();
+		expect(takeStart()).toBeNull();
+		await seat(lobby, [
+			{ c: 0, n: 'John', ready: true, color: 2 },
+			{ c: 1, ready: true },
+		]);
+		await announceStart();
+		const match = takeStart()!;
+		expect(match.config.players[0]).toMatchObject({ name: 'ann-John', color: 2 });
+		expect(match.config.players[2]).toMatchObject({ cpu: 3, color: 0 });
+		match.session.dispose();
+	});
+
 	it('does not start again when the match ends, and does for the next announcement', async () => {
 		const lobby = await hostARoom(SETUP);
 		await seat(lobby, [{ c: 0 }]);

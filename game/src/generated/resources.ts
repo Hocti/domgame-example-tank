@@ -855,7 +855,23 @@ export const resources: Resources = {
 		"Sorry": "Sorry",
 		"Thanks": "Thanks",
 		"Wait a moment": "Wait a moment",
-		"Well played": "Well played"
+		"Well played": "Well played",
+		"Control profile · {{name}}": "Control profile · {{name}}",
+		"Load profile": "Load profile",
+		"Save profile": "Save profile",
+		"Save as new profile": "Save as new profile",
+		"Rename profile": "Rename profile",
+		"That profile name is already in use.": "That profile name is already in use.",
+		"Profile": "Profile",
+		"Waiting for players to confirm.": "Waiting for players to confirm.",
+		"Start now": "Start now",
+		"Configure CPU {{n}}": "Configure CPU {{n}}",
+		"Change color": "Change color",
+		"Change difficulty": "Change difficulty",
+		"Choosing color…": "Choosing color…",
+		"Color": "Color",
+		"%dpad_left% %dpad_right% Color · %fire% Confirm": "%dpad_left% %dpad_right% Color · %fire% Confirm",
+		"Close the room?": "Close the room?"
 	},
 	"tc": {
 		"{{n}} frames": "{{n}} 影格",
@@ -1627,6 +1643,22 @@ export const resources: Resources = {
 		"Sorry": "抱歉",
 		"Thanks": "謝謝",
 		"Wait a moment": "等一下",
-		"Well played": "打得好"
+		"Well played": "打得好",
+		"Control profile · {{name}}": "控制設定檔 · {{name}}",
+		"Load profile": "載入設定檔",
+		"Save profile": "儲存設定檔",
+		"Save as new profile": "另存為新設定檔",
+		"Rename profile": "重新命名設定檔",
+		"That profile name is already in use.": "這個設定檔名稱已被使用。",
+		"Profile": "設定檔",
+		"Waiting for players to confirm.": "等待玩家確認。",
+		"Start now": "即時開始",
+		"Configure CPU {{n}}": "設定電腦玩家 {{n}}",
+		"Change color": "更換顏色",
+		"Change difficulty": "更改難度",
+		"Choosing color…": "正在選色…",
+		"Color": "顏色",
+		"%dpad_left% %dpad_right% Color · %fire% Confirm": "%dpad_left% %dpad_right% 選色 · %fire% 確認",
+		"Close the room?": "要關閉房間嗎？"
 	}
 };

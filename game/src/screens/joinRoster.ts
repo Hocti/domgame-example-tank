@@ -1,6 +1,4 @@
-// Who is in a versus match, by the order they asked to be: the first controller to press fire is
-// P1, the next P2. No controller is a player until it has pressed, and one that has pressed is all
-// a match needs: there is nothing per player to choose, so there is no "ready".
+// Join order decides P1, P2, and the remaining corners. The join screen owns choices and readiness.
 
 export class JoinRoster {
 	/** Controller indices, in the order they joined: `joined[0]` is P1. */

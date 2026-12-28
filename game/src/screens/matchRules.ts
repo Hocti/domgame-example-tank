@@ -4,7 +4,7 @@
 import type { LevelDef } from '../game/levels';
 import { RECIPES } from '../game/maps';
 import { MAX_TANKS, SCORE_HPS, SCORE_TARGETS, type VersusRules } from '../game/matchSetup';
-import { hostLevel, isHostHere, lobby, readSetup, setHostLevel, writeSetup } from '../net/online';
+import { hostLevel, isHostHere, lobby, readSetup, setHostLevel, writeSetup, type CpuSeat } from '../net/online';
 import { myLevels } from '../store/levels';
 import { settings } from '../store/settings';
 import { CPU_NAMES } from './labels';
@@ -16,6 +16,7 @@ export type MatchRules = VersusRules & {
 	lives: number;
 	cpus: number;
 	cpuLevel: number;
+	cpuSeats?: CpuSeat[];
 };
 
 export const TIME_LIMITS: readonly number[] = [0, 120, 180, 300];
@@ -49,6 +50,7 @@ export const couchRules: RulesStore = {
 			scoreHp: SCORE_HPS.includes(v.scoreHp) ? v.scoreHp : 50,
 			cpus: Math.max(0, Math.min(MAX_TANKS - 1, Math.round(v.cpus) || 0)),
 			cpuLevel: CPU_NAMES[v.cpuLevel - 1] ? v.cpuLevel : 2,
+			cpuSeats: v.cpuSeats,
 		};
 	},
 	level: () => myLevels().find((l) => l.id === couchLevelId),

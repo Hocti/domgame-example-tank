@@ -18,13 +18,14 @@
 //
 // Cancel steps back one view (detail → picker → closed) by Escape, Backspace, the pad's cancel
 // button, or a right-click; start closes the panel outright from either view.
-import { register, html, renderKeyText, glyphCtxForPlayer, UIMaster } from 'domgameui';
+import { register, html, renderKeyText, glyphCtxForPlayer, onHintsChanged, UIMaster } from 'domgameui';
 import { ControlWrap, ControllerId, GamepadMaster, GAMEPAD_INDEX_OFFSET, NO, PAUSE, type Input } from 'controlwrap';
 import { AnimPanel } from './transitions';
-import { forgetMapping } from '../input';
+import { resetMapping } from '../input';
 import { actionLabel } from './actionLabels';
 import { seatName } from './labels';
 import { t, t2 } from '../i18n';
+import { localName, profileButton } from './controlProfileMenu';
 import '../components';
 
 /**
@@ -48,6 +49,7 @@ export class GamepadPanel extends AnimPanel {
 	private editing = -1;
 	/** True while a press on any pad would choose it. */
 	private picking = false;
+	private offHints?: () => void;
 	/** Opened on one named pad (see {@link open}) — there is no picker to step back to. */
 	private pinned = false;
 	/**
@@ -84,6 +86,7 @@ export class GamepadPanel extends AnimPanel {
 		const pads = GamepadMaster.getInstance();
 		pads.addListener('add', this.onPadChange);
 		pads.addListener('remove', this.onPadChange);
+		this.offHints = onHintsChanged(this.onRebound);
 		super.connectedCallback();
 		this.autoPick();
 		this.listenForPick();
@@ -93,6 +96,7 @@ export class GamepadPanel extends AnimPanel {
 		const pads = GamepadMaster.getInstance();
 		pads.removeListener('add', this.onPadChange);
 		pads.removeListener('remove', this.onPadChange);
+		this.offHints?.();
 		if (this.picking) pads.cancelListen('panel closed');
 		this.picking = false;
 		super.disconnectedCallback();
@@ -150,7 +154,7 @@ export class GamepadPanel extends AnimPanel {
 
 	/** What the pad at `index` calls itself, when it reports a name. */
 	private padName(index: number): string {
-		return ControlWrap.getInstance().getName(index);
+		return localName(index);
 	}
 
 	private onPadChange = () => {
@@ -237,8 +241,7 @@ export class GamepadPanel extends AnimPanel {
 	//handlers=====================================================
 
 	private resetMapping = () => {
-		ControlWrap.getInstance().resetDefault(this.editing);
-		forgetMapping(this.editing); // …and stay reset on the next launch, not just this one
+		resetMapping(this.editing);
 		this.requestUpdate();
 	};
 
@@ -306,6 +309,7 @@ export class GamepadPanel extends AnimPanel {
 			</div>
 			<div style="flex:1 1 0;min-height:0">
 				<app-scroll>
+					${profileButton(this.editing, this.onRebound)}
 					${mappable.buttons.map(
 						(b) =>
 							html`<app-keybtn

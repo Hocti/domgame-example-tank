@@ -228,9 +228,16 @@ export class PausePanel extends AnimPanel {
 				@callback=${() => nav.openControls()}
 				>${t('Controls')}</app-btn
 			>
-			<app-btn name="howto" help=${t2('Controls, terrain, tools and items.')} @callback=${this.howTo}
-				>${t('How to play')}</app-btn
-			>
+			${
+				this.game.session
+					? ''
+					: html`<app-btn
+							name="howto"
+							help=${t2('Controls, terrain, tools and items.')}
+							@callback=${this.howTo}
+							>${t('How to play')}</app-btn
+						>`
+			}
 			${
 				this.game.session
 					? html`<app-btn

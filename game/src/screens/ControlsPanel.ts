@@ -3,7 +3,7 @@
 // A phone has one player, so it starts with the first gamepad alone; the keyboard and every
 // other gamepad are folded away until asked for.
 import { register, html } from 'domgameui';
-import { ControlWrap, ControllerId, NO, type Input } from 'controlwrap';
+import { ControlWrap, ControllerId, GamepadMaster, NO, type Input } from 'controlwrap';
 import { isMobileDevice, isTouchDevice } from 'platform_env';
 import { sfx } from '../audio/sfx';
 import { t, t2 } from '../i18n';
@@ -28,9 +28,27 @@ export class ControlsPanel extends AnimPanel {
 	/** On a phone: the keyboard and the gamepads after the first are shown. */
 	private moreControllers = false;
 
+	private pads(): number[] {
+		return ControlWrap.getInstance()
+			.getIndexs()
+			.filter((i) => ControllerId.isGamepad(i));
+	}
+
+	private onPads = () => this.requestUpdate();
+
 	connectedCallback(): void {
+		const pads = GamepadMaster.getInstance();
+		pads.addListener('add', this.onPads);
+		pads.addListener('remove', this.onPads);
 		this.style.cssText = SCROLL_PANEL_STYLE;
 		super.connectedCallback();
+	}
+
+	disconnectedCallback(): void {
+		const pads = GamepadMaster.getInstance();
+		pads.removeListener('add', this.onPads);
+		pads.removeListener('remove', this.onPads);
+		super.disconnectedCallback();
 	}
 
 	captureInput(ip: Input): boolean {
@@ -84,10 +102,8 @@ export class ControlsPanel extends AnimPanel {
 
 	/** Folded, the first gamepad's buttons straight away: there is no other to choose from. */
 	private openGamepad = () => {
-		const first = ControlWrap.getInstance()
-			.getIndexs()
-			.find((i) => ControllerId.isGamepad(i));
-		void GamepadPanel.open(this.folded() && first !== undefined ? first : -1);
+		const [first] = this.pads();
+		if (first !== undefined) void GamepadPanel.open(this.folded() ? first : -1);
 	};
 
 	private toggleMore = () => {
@@ -103,6 +119,7 @@ export class ControlsPanel extends AnimPanel {
 	render() {
 		const touch = settings.get().touch;
 		const pct = (list: number[]) => list.map((n) => `${n}%`).join(',');
+		const count = this.pads().length;
 		const showTouch = isTouchDevice() || touch.mode === 'on';
 		return html`<div class="flex h-full w-[38rem] max-w-[86vw] flex-col">
 			<h2 class="mb-2 text-center text-[1.7rem] font-black">${t('Controls')}</h2>
@@ -114,9 +131,10 @@ export class ControlsPanel extends AnimPanel {
 							isMobileDevice()
 								? html`<app-btn
 											name="gamepad"
+											?unselectable=${count === 0}
 											help=${this.folded() ? t2('The buttons of the gamepad.') : t2('The buttons of each gamepad: G1 to G4.')}
 											@callback=${this.openGamepad}
-											>${t('Gamepad')}</app-btn
+											>${t('Gamepad')} (${count})</app-btn
 										>
 										<app-btn
 											name="more-controllers"
@@ -141,9 +159,10 @@ export class ControlsPanel extends AnimPanel {
 								? ''
 								: html`<app-btn
 										name="gamepad"
+										?unselectable=${count === 0}
 										help=${t2('The buttons of each gamepad: G1 to G4.')}
 										@callback=${this.openGamepad}
-										>${t('Gamepad')}</app-btn
+										>${t('Gamepad')} (${count})</app-btn
 									>`
 						}
 						<app-select

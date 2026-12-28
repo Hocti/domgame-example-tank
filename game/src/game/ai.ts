@@ -487,6 +487,29 @@ function leaveFire(s: TanksState, c: TanksConst, i: number, inp: TankInput): voi
 	if (best >= 0) steer(inp, (best % c.w) + 0.5 - t.x, Math.floor(best / c.w) + 0.5 - t.y);
 }
 
+// **tuning** — headings out of 256. The initial error persists until a shot leaves the gun.
+function mediumAim(s: TanksState, c: TanksConst, i: number, t: TankState, inp: TankInput): number {
+	const ai = t.ai;
+	if (ai.aimTarget !== ai.target) {
+		ai.aimTarget = ai.target;
+		ai.aimSince = s.tick;
+		ai.aimShots = 0;
+	}
+	const moving = inp.mx !== 0 || inp.my !== 0 || Math.abs(t.vx) + Math.abs(t.vy) > 0.015;
+	const shots = ai.aimShots ?? 0;
+	const first = frameDraw(
+		c.seed,
+		ai.aimSince ?? s.tick,
+		`cpu:${i}`,
+		'first-shot',
+		(draw) => draw.int(10, 17) * (draw.chance() ? 1 : -1)
+	);
+	const minimum = moving ? 7 : 0;
+	const correction = Math.max(minimum, Math.abs(first) - shots * 7);
+	const wobble = moving ? Math.trunc(ai.err / 2) : 0;
+	return Math.sign(first) * correction + wobble;
+}
+
 export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 	const t = s.tanks[i]!;
 	const ai = t.ai;
@@ -582,6 +605,10 @@ export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 	} else if (ahead >= 0 && doomed(s, c, ahead)) {
 		inp.mx = 0;
 		inp.my = 0;
+	}
+	if (lv === LEVELS[2]) {
+		if (engaged && e && inp.aim >= 0) inp.aim = wrapDir(dirOf(e.x - t.x, e.y - t.y) + mediumAim(s, c, i, t, inp));
+		else ai.aimTarget = -1;
 	}
 	return inp;
 }

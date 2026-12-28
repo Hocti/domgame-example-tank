@@ -239,12 +239,13 @@ export class HowToPanel extends AnimPanel {
 		return html`<div class="w-[62rem] text-[0.95rem] leading-snug">
 			<h2 class="mb-2 text-center text-[1.6rem] font-black">${t('How to play')}</h2>
 			<app-list class="block">
-				<app-hori class="block">
+				<app-hori class="block border-b border-accent/60" role="tablist">
 					${PAGES.map(
 						(name, k) =>
 							html`<app-btn
 								name=${`page-${k}`}
-								class="block flex-1 text-[1rem] ${k === this.page ? 'underline decoration-accent decoration-4 underline-offset-8' : ''}"
+								aria-selected=${String(k === this.page)}
+								class="block flex-1 text-[1rem]"
 								@callback=${() => this.turn(k)}
 								>${t(name)}</app-btn
 							>`

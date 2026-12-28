@@ -38,7 +38,7 @@ games/tanks/                 ← .git lives here. Public: github.com/Hocti/domga
         ├── stages.ts        reads `assets/stages/` at start and on F5
         ├── levelFile.ts     Export JSON / Import JSON of a drawn level
         ├── store/levels.ts    the levels drawn on this machine
-        ├── input.ts         controlwrap setup: the control scheme, the keyboard seats, saved mappings
+        ├── input.ts         controlwrap setup: the control scheme, the keyboard seats, saved control profiles
         ├── mouseAim.ts      the mouse as keyboard 1's aim and two triggers
         ├── clock.ts         the frame loop (root AGENTS.md rule 17)
         ├── tuning.ts        reads the balance files at start and on F5
@@ -332,25 +332,17 @@ steel, no hazard, no shop, no item. Every seed is played from both corners at CP
 
 ## Controls
 
-**A controller is not a player.** Controllers are K1–K4 (people sharing the keyboard; two unless
-the keyboard panel says otherwise) and G1–G4 (gamepads) — `labels.ts`'s `seatName` is the one
-place that names them. Each has its own mapping, changed in Settings › Controls › Keyboard /
-Gamepad (`KeyboardPanel.ts`, `GamepadPanel.ts`, ported from `games/multiplay-template` without
-its named profiles) and kept in `settings.controls.mappings` (`input.ts`'s `saveMapping`).
+**Control profiles name local players.** Choose, save, or rename a profile at the top of its
+keyboard seat or gamepad settings. The profile holds the key mapping and the live draft is stored
+per assignment. `input.ts` owns migration and persistence.
 
-**Versus seats whoever presses first, and there is no "ready"** (owner, 2026-12-18; root AGENTS.md
-31–32). Main menu › Versus, and an online room, open straight on `JoinScreen`, which reads every
-controller for itself (`UIInputMode.multi`): `fire` or a pad's confirm sits down — the first is P1,
-the next P2 (`joinRoster.ts`) — and `swap` or cancel stands up. `gear` (F, pad Y) starts a
-three-second countdown, so a late player can still sit down. On the empty corners `special` (E, RB)
-adds a CPU, and `bomb` (X, LB) takes one away; the count lives with the rules (`cpus`), not in
-the rules panel. Escape or a pad's Start opens a menu (`ChoicePanel`) with every action, so a pad
-reaches them all. Whoever may change the rules (anyone on the couch, a room's host) opens them over
-the screen at any moment: `MatchRulesPanel` — map, mode (a score match by default), time, points or
-lives, CPU level; online also a Connection tab. Start there offers Start, Close and Cancel. Both
-kinds of match read and write the rules through one `RulesStore` (`matchRules.ts`: the couch's in
-the settings, a room's in its data). Who sat down is remembered, so a rematch asks nobody again.
-The screen holds no `domgameui` controls; a mouse or a finger presses everything on it.
+**Versus join order decides P1, P2, and the remaining corners.** Fire or confirm joins a seat.
+Left/right changes its colour until the player confirms. Cancel returns a ready seat to editing,
+or stands up from an unready seat. During the countdown any seated player can become unready and
+stop it. The host can start immediately. CPU colour and difficulty are set per corner. Start
+opens `ChoicePanel`, which also gives a gamepad a route to CPU settings. Match rules open over
+the join screen and use `RulesStore` to write couch settings or room data. See `JoinScreen.ts`,
+`joinRoster.ts`, and `matchRules.ts`.
 
 **The scheme** (`input.ts`):
 
@@ -537,15 +529,13 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
   public one a password. A private room is in no list; its link stands in the room. The server
   checks the password, and gives out no address before the right one.
 - **A code is pasted, never typed**: a read-only box and a paste button; a wrong format shows only a warning.
-- **Tab is reserved** for the player panel (`reservedKeys` in `src/input.ts`): no control can be put on it.
+- **Tab is reserved** for the player panel. Tap toggles it and a hold shows it until release.
 - **Every person at a machine plays** (root AGENTS.md 26). A room is `JoinScreen`, the same screen
-  as couch versus, from the moment it is entered: each controller presses fire to sit down, and that
-  is all (no ready, no room phase). Seats are member data (`seats`: `[{c, n}]`, `c` the controller
-  on its own machine); P1 is whoever the host saw sit down first (room data `order`).
-  A machine may seat up to the corners left. A phone offers one seat, `SOLO_CONTROLLER`. CPUs fill the corners left over.
-- **The host starts by hand** (owner, 2026-12-15): once at least one player has joined and nobody
-  who joined is out of contact. A machine where nobody joined **watches**: it runs the match in step, has no tank,
-  and its menu pauses nobody.
+  as couch versus. Seats travel in member data with their controller, profile name, colour and
+  ready state. The host records the order of first joins in room data. A phone offers one seat,
+  `SOLO_CONTROLLER`. CPUs fill the remaining corners.
+- **The host starts by hand** after at least one player joins and everyone seated confirms.
+  A machine with nobody seated watches the match if spectators are allowed.
 - **A room outlives its matches** (owner, 2026-12-15). Pause › Back to the waiting room takes a guest
   back alone; from the host it ends the match for everyone. Nobody leaves the room either way. A room
   can be joined during a match: the newcomer waits in the room for the next one.
@@ -561,14 +551,12 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
 - **How the match travels is the host's** (root AGENTS.md 27): Rollback (on), UDP (on) and Input
   delay (Auto, or a number of frames) are room settings (`RoomSetup.rollback/udp/delay`), applied
   in `takeStart` (`NET_DEFAULTS`, `DELAYS`). Input also goes reliably whatever they say.
-- **Names online are `<machine>-<player>`** (`onlineName`): the online name, then the name
-  of the controller seat they play on (root AGENTS.md 28): Keyboard1… / Gamepad1… unless renamed in
-  Settings › Player names (`settings.seatNames`, `labels.ts` `localName`). It travels in the seat
-  data (`n`), then in `start` and `PlayerSetup.name`, which the HUD and result read (`seatLabel`).
-  On the couch a chosen name replaces "Player n".
-- **A match starts from one room write** (`start`: a counter and, per corner, which machine and
-  which of its controllers). Every machine builds its session from that; a guest's own config
-  only says which corners are its and which controller drives each.
+- **Names online are `<machine>-<profile>`** (`onlineName`). The local join card also shows a
+  pad's model. The profile name travels in seat data (`n`) and the match announcement supplies
+  `PlayerSetup.name` for the HUD and results. Couch versus uses the profile name directly.
+- **A match starts from one room write** (`match`). It records the participating machines,
+  ordered seats and colours, and CPU choices. Each peer maps its own local controllers to those
+  corners and receives the authoritative match config from the host.
 - **`GameScreen` has one frame loop for every match**: `MatchRunner`. Alone it samples and steps;
   with a session it waits for the other machines' inputs. Sound, the hit flash and the result come
   from confirmed frames (`present`); the picture is the newest frame.
@@ -603,7 +591,7 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
   Replacing a local controller keeps the simulation seat and peer ownership intact.
 - **Tank's desktop shell uses WebRTC.** Pong's Steam lobby adapter is the reference for Tank's
   future native Steam transport.
-- Bump `ONLINE_GAME_ID` (v12 now) when the wire changes (`TankInput`, `MatchConfig`, `RoomSetup`, the
+- Bump `ONLINE_GAME_ID` (v13 now) when the wire changes (`TankInput`, `MatchConfig`, `RoomSetup`, the
   simulation's rules): two builds that would desync then stop seeing each other's rooms. The balance files
   need no bump: rooms are listed under `ONLINE_GAME_ID.<tuningFingerprint()>`, and F5 does
   nothing while this machine is online.

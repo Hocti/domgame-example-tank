@@ -345,12 +345,13 @@ export class MatchRulesPanel extends AnimPanel {
 				<app-list class="block w-[38rem] text-[1.1rem]">
 					${
 						online
-							? html`<app-hori name="tabs" class="block">
+							? html`<app-hori name="tabs" class="block border-b border-accent/60" role="tablist">
 									${TABS.map(
 										(name, k) =>
 											html`<app-btn
 												name=${`tab-${k}`}
-												class="block flex-1 ${k === this.tab ? 'underline decoration-accent decoration-4 underline-offset-8' : ''}"
+												aria-selected=${String(k === this.tab)}
+												class="block flex-1"
 												@callback=${() => this.turn(k)}
 												>${t(name)}</app-btn
 											>`

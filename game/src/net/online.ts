@@ -1,3 +1,4 @@
+import { SEAT_COLORS } from '../game/palette';
 // Playing with people on other machines: one lobby at a time, the room's settings as room data,
 // and the moment a room becomes a match.
 //
@@ -80,6 +81,7 @@ export type RoomSetup = VersusRules & {
 	lives: number;
 	cpus: number;
 	cpuLevel: number;
+	cpuSeats?: CpuSeat[];
 	/** Frames the other machines' input is predicted for; 0 waits for it, {@link AUTO_ROLLBACK} adjusts itself. */
 	rollback: number;
 	/** Send input as datagrams too, where the connection can. Input always goes reliably as well. */
@@ -121,10 +123,10 @@ export const ROLLBACK_START = 6;
 /**
  * One player seated on one machine, as it travels in that machine's member data. `c` is the
  * controller on its own machine (meaningless anywhere else); `n` is what that machine calls them —
- * their own name, or P1, P2… by its join order. There is no "ready": nothing is chosen per player,
- * so sitting down is all there is to say.
+ * their control profile name. Ready and color travel with the seat.
  */
-export type SeatData = { c: number; n: string };
+export type CpuSeat = { level: number; color?: number };
+export type SeatData = { c: number; n: string; color?: number; ready?: boolean };
 
 /** The longest player name the room passes on; a longer one is cut. */
 const MAX_SEAT_NAME = 16;
@@ -143,6 +145,8 @@ export type RoomSeat = {
 	/** {@link onlineName}: what every machine calls this player. */
 	name: string;
 	controllerIndex: number;
+	color?: number;
+	ready: boolean;
 	/** On this machine: its controller is one of ours. */
 	local: boolean;
 	/** Its position among its own machine's seats; 0 is that machine's first player. */
@@ -154,7 +158,12 @@ export type RoomSeat = {
  * room. `machines` are those taking part, the ones that only watch included; `seats` is who has
  * which corner — machine, controller, name.
  */
-export type RoomMatch = { id: string; machines: string[]; seats: { m: string; c: number; name: string }[] };
+export type RoomMatch = {
+	id: string;
+	machines: string[];
+	seats: { m: string; c: number; name: string; color?: number }[];
+	cpuSeats?: CpuSeat[];
+};
 
 /** Which of the online screens a machine is on. Only those on `join` when a match starts are in it. */
 export type Whereabouts = 'join' | 'match';
@@ -320,6 +329,20 @@ export function setHostLevel(next: LevelDef | undefined): void {
 
 //the room's settings===========================================================
 
+function readColor(value: unknown): number | undefined {
+	return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < SEAT_COLORS.length
+		? value
+		: undefined;
+}
+
+function readCpuSeats(value: unknown): CpuSeat[] | undefined {
+	if (!Array.isArray(value)) return undefined;
+	return value.slice(0, MAX_TANKS - 1).map((seat) => ({
+		level: [1, 2, 3].includes(seat?.level) ? seat.level : 2,
+		color: readColor(seat?.color),
+	}));
+}
+
 export function encodeSetup(setup: RoomSetup): Record<string, string> {
 	return { setup: JSON.stringify(setup) };
 }
@@ -347,6 +370,7 @@ export function readSetup(room: { data: Readonly<Record<string, string>> } | Roo
 			!WAITS.includes(v.wait!)
 		)
 			return null;
+		if (v.cpuSeats !== undefined) v.cpuSeats = readCpuSeats(v.cpuSeats);
 		if (v.departure && !departures(v.mode).includes(v.departure)) v.departure = 'idle';
 		return v as RoomSetup;
 	} catch {
@@ -402,7 +426,15 @@ function parseSeats(raw: string | undefined): SeatData[] {
 		for (const s of v as Partial<SeatData>[]) {
 			if (!Number.isInteger(s?.c) || out.some((o) => o.c === s.c)) continue;
 			const n = typeof s.n === 'string' && s.n.trim() ? s.n.trim().slice(0, MAX_SEAT_NAME) : `P${out.length + 1}`;
-			if (out.push({ c: s.c!, n }) >= MAX_TANKS) break;
+			if (
+				out.push({
+					c: s.c!,
+					n,
+					...(s.color === undefined ? {} : { color: readColor(s.color) }),
+					...(s.ready === undefined ? {} : { ready: s.ready === true }),
+				}) >= MAX_TANKS
+			)
+				break;
 		}
 		return out;
 	} catch {
@@ -438,6 +470,8 @@ export function roomSeats(): RoomSeat[] {
 			memberName: m.name,
 			name: onlineName(m.name, s.n),
 			controllerIndex: s.c,
+			color: s.color,
+			ready: s.ready !== false,
 			local: m.id === live!.self?.id,
 			index,
 		}))
@@ -493,6 +527,7 @@ export function joinProblem(setup: RoomSetup): string {
 	if (!seats.length) return t('Nobody has joined yet.');
 	const late = seats.find((s) => isAway(s.memberId));
 	if (late) return t('Waiting for {{who}}…', { who: late.name });
+	if (seats.some((s) => !s.ready)) return t('Waiting for players to confirm.');
 	const problem = startProblem(setup, seats.length);
 	return problem && t(problem);
 }
@@ -535,14 +570,16 @@ export function roomMatch(room: { data: Readonly<Record<string, string>> } | nul
 export async function announceStart(): Promise<void> {
 	const room = live?.room;
 	if (!room || !isHostHere()) return;
+	const setup = readSetup(room);
+	if (!setup || joinProblem(setup)) return;
 	const seats = roomSeats()
 		.slice(0, MAX_TANKS)
-		.map((s) => ({ m: s.memberId, c: s.controllerIndex, name: s.name }));
+		.map((s) => ({ m: s.memberId, c: s.controllerIndex, name: s.name, color: s.color }));
 	const machines = room.members
 		.filter((m) => whereabouts(m) === 'join' && (!room.data.noWatch || m.isHost || seats.some((s) => s.m === m.id)))
 		.map((m) => m.id);
 	grants.clear();
-	const match: RoomMatch = { id: crypto.randomUUID().slice(0, 8), machines, seats };
+	const match: RoomMatch = { id: crypto.randomUUID().slice(0, 8), machines, seats, cpuSeats: setup.cpuSeats };
 	await live!.setRoomData({ match: JSON.stringify(match), go: null });
 }
 
@@ -609,11 +646,12 @@ export function takeStart(): OnlineMatch | null {
 		name: s.name,
 		cpu: 0,
 		team: i,
-		color: i,
+		color: readColor(s.color) ?? i,
 	}));
 	for (let k = 0; k < cpus; k++) {
 		const i = players.length;
-		players.push({ controllerIndex: -1, cpu: setup.cpuLevel, team: i, color: i });
+		const cpu = readCpuSeats(start.cpuSeats)?.[k];
+		players.push({ controllerIndex: -1, cpu: cpu?.level ?? setup.cpuLevel, team: i, color: cpu?.color ?? i });
 	}
 	const config: MatchConfig = {
 		mapId: setup.mapId,

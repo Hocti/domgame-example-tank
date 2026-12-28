@@ -1,5 +1,6 @@
 export const languages = [
-	['zh-TW', '🇹🇼', '臺灣華語'],
+	['zh-TW', '🇹🇼', '國語'],
+	['nan-TW', '🇹🇼', '台語'],
 	['zh-CN', '🇨🇳', '普通话'],
 	['yue-HK', '🇭🇰', '廣東話'],
 	['en', '🇬🇧', 'English'],
@@ -26,7 +27,7 @@ export const languages = [
 ] as const;
 
 export function voiceLanguageNames(codes: readonly string[]): string {
-	return languages.filter(([code]) => codes.includes(code)).map(([, , name]) => name).join(' · ');
+	return codes.flatMap((code) => languages.find((entry) => entry[0] === code)?.[2] ?? []).join(' · ');
 }
 
 export function voiceLanguages(codes: readonly string[]): string {

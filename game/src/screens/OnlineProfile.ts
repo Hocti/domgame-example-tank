@@ -1,4 +1,4 @@
-import { register, html, UIMaster } from 'domgameui';
+import { register, html, repeat, UIMaster } from 'domgameui';
 import { NO, type Input } from 'controlwrap';
 import { TextPrompt } from '../components/TextPrompt';
 import { t } from '../i18n';
@@ -100,27 +100,37 @@ export class SpokenLanguagesPanel extends AnimPanel {
 	}
 	render() {
 		const { languages: codes } = settings.get().online;
-		return html`<div class="flex h-full w-[43rem] max-w-full flex-col gap-3">
-			<h2 class="text-center text-[2rem] font-black">${t('Spoken languages')}</h2>
-			<p class="text-center">${t('Select up to five languages.')} · ${codes.length}/5</p>
-			<div class="min-h-0 flex-1">
-				<app-scroll class="text-[1.15rem]">
-					<app-grid each-row="3" .loopCursor=${false}>
-						${languages.map(
+		const ordered = [...languages].sort(
+			([a], [b]) =>
+				(codes.includes(a) ? codes.indexOf(a) : Infinity) - (codes.includes(b) ? codes.indexOf(b) : Infinity)
+		);
+		return html`<app-list class="block h-full"
+			><div class="flex h-full w-[43rem] max-w-full flex-col gap-3">
+				<h2 class="text-center text-[2rem] font-black">${t('Spoken languages')}</h2>
+				<p class="text-center">${t('Select up to five languages.')} · ${codes.length}/5</p>
+				<div class="min-h-0 flex-1">
+					<app-scroll class="text-[1.15rem]">
+						<app-grid each-row="3" .loopCursor=${false}>
+							${repeat(
+							ordered,
+							([code]) => code,
 							([code, flag, name]) =>
 								html`<app-btn
 									name=${code}
+									aria-pressed=${String(codes.includes(code))}
+									class=${codes.includes(code) ? 'rounded-xl border-4 border-accent bg-accent/20' : 'rounded-xl border-4 border-transparent'}
 									?lock=${codes.length >= 5 && !codes.includes(code)}
 									lockhelp=${t('Select up to five languages.')}
 									@callback=${() => this.toggle(code)}
 									>${codes.includes(code) ? '✓ ' : ''}${flag} ${name}</app-btn
 								>`
 						)}
-					</app-grid>
-					<app-btn name="back" @callback=${() => void this.close()}>${t('Back')}</app-btn>
-				</app-scroll>
-			</div>
-		</div>`;
+						</app-grid>
+					</app-scroll>
+				</div>
+				<app-btn name="back" @callback=${() => void this.close()}>${t('Back')}</app-btn>
+			</div></app-list
+		>`;
 	}
 }
 register(SpokenLanguagesPanel);

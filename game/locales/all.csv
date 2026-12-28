@@ -850,3 +850,19 @@ Sorry,Sorry,抱歉
 Thanks,Thanks,謝謝
 Wait a moment,Wait a moment,等一下
 Well played,Well played,打得好
+Control profile · {{name}},Control profile · {{name}},控制設定檔 · {{name}}
+Load profile,Load profile,載入設定檔
+Save profile,Save profile,儲存設定檔
+Save as new profile,Save as new profile,另存為新設定檔
+Rename profile,Rename profile,重新命名設定檔
+That profile name is already in use.,That profile name is already in use.,這個設定檔名稱已被使用。
+Profile,Profile,設定檔
+Waiting for players to confirm.,Waiting for players to confirm.,等待玩家確認。
+Start now,Start now,即時開始
+Configure CPU {{n}},Configure CPU {{n}},設定電腦玩家 {{n}}
+Change color,Change color,更換顏色
+Change difficulty,Change difficulty,更改難度
+Choosing color…,Choosing color…,正在選色…
+Color,Color,顏色
+%dpad_left% %dpad_right% Color · %fire% Confirm,%dpad_left% %dpad_right% Color · %fire% Confirm,%dpad_left% %dpad_right% 選色 · %fire% 確認
+Close the room?,Close the room?,要關閉房間嗎？

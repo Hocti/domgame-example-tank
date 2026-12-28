@@ -8,12 +8,13 @@
 import { ControlWrap, ControllerId, NO, type Input } from 'controlwrap';
 import { register, html, UIMaster } from 'domgameui';
 import { AnimPanel } from './transitions';
-import { AIM_BUTTONS, BACK_BUTTONS, forgetMapping, setKeyboardPlayers } from '../input';
+import { AIM_BUTTONS, BACK_BUTTONS, resetMapping, setKeyboardPlayers } from '../input';
 import { settings, MAX_KEYBOARD_PLAYERS } from '../store/settings';
 import { actionLabel, shortActionLabel } from './actionLabels';
 import { renderKeyboardMap, type KeyUsage } from './keyboardMap';
 import { seatName } from './labels';
 import { t, t2 } from '../i18n';
+import { profileButton } from './controlProfileMenu';
 import '../components';
 
 /** 1..MAX, as the select's option list. */
@@ -70,8 +71,7 @@ export class KeyboardPanel extends AnimPanel {
 	};
 
 	private resetMapping = (index: number) => () => {
-		ControlWrap.getInstance().resetDefault(index);
-		forgetMapping(index); // …and stay reset on the next launch, not just this one
+		resetMapping(index);
 		this.requestUpdate();
 	};
 
@@ -162,6 +162,8 @@ export class KeyboardPanel extends AnimPanel {
 								(index) =>
 									html`<div class="px-1 pb-1 text-center font-semibold">${seatName(index)}</div>`
 							)}
+							<div class="flex items-center px-1 text-sm opacity-85">${t('Profile')}</div>
+							${seats.map((index) => profileButton(index, this.onRebound))}
 							${buttons.map(
 								(b) => html`
 									<div class="flex items-center px-1 text-sm opacity-85">${actionLabel(b)}</div>

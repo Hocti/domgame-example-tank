@@ -1,9 +1,8 @@
-import { ControlWrap, ControllerId, localSeatOf } from 'controlwrap';
+import { ControlWrap, ControllerId } from 'controlwrap';
 import type { LeaveReason } from '@domgame-netkit/netlobby';
 import { t, t2 } from '../i18n';
 import { seatCss } from '../game/palette';
 import { SOLO_CONTROLLER, type MatchConfig, type PlayerSetup, type TanksState } from '../game/types';
-import { settings } from '../store/settings';
 
 /** The CPU levels by name, level 1 first. Untranslated. */
 export const CPU_NAMES: readonly string[] = [t2('CPU · Easy'), t2('CPU · Normal'), t2('CPU · Hard')];
@@ -22,37 +21,6 @@ export function seatLabel(config: MatchConfig, i: number): string {
 	if (p.cpu) return t('CPU {{n}}', { n: i + 1 });
 	if (p.name) return p.name;
 	return config.solo ? t('You') : t('Player {{n}}', { n: i + 1 });
-}
-
-/** The longest name a player may give themselves. */
-export const MAX_PLAYER_NAME = 12;
-
-/**
- * Where a controller's name is stored in `settings.seatNames`: its seat's slot (K1–K4 = 0–3,
- * G1–G4 = 4–7, controlwrap `localSeatOf`). A phone has one seat, every controller at once; it
- * keeps its name in slot 0.
- */
-function nameSlot(controllerIndex: number): number | undefined {
-	if (controllerIndex === SOLO_CONTROLLER) return 0;
-	return localSeatOf(controllerIndex)?.slot;
-}
-
-/** The name the player on this controller gave their seat, or ''. */
-export function ownName(controllerIndex: number): string {
-	const slot = nameSlot(controllerIndex);
-	if (slot === undefined) return '';
-	return (settings.get().seatNames[slot] ?? '').trim().slice(0, MAX_PLAYER_NAME);
-}
-
-/**
- * What the player on this controller is called, here and on every other machine: their own name,
- * else Keyboard1… / Gamepad1…. A phone's one player is P1: "You" would be wrong on anyone else's screen.
- */
-export function localName(controllerIndex: number): string {
-	const own = ownName(controllerIndex);
-	if (own) return own;
-	if (controllerIndex === SOLO_CONTROLLER) return 'P1';
-	return localSeatOf(controllerIndex)?.defaultName ?? seatName(controllerIndex);
 }
 
 /** How hard a CPU is, in a word: a stage enemy's grade, or a versus CPU's level. '' for a player, and for the boss: its name says it. */

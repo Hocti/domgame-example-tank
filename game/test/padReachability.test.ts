@@ -70,7 +70,12 @@ async function lobbyAlone(listed: Awaited<ReturnType<Rendezvous['list']>> | null
 
 /** A room of three machines, seen from 'A'. */
 function roomOfThree(hostId: string): void {
-	const members = ['A', 'B', 'C'].map((id) => ({ id, name: id, isHost: id === hostId, data: { at: 'room', playerId: PLAYER_ID } }));
+	const members = ['A', 'B', 'C'].map((id) => ({
+		id,
+		name: id,
+		isHost: id === hostId,
+		data: { at: 'room', playerId: PLAYER_ID },
+	}));
 	const idle = async (): Promise<void> => {};
 	useLobby({
 		self: { id: 'A', name: 'A' },
@@ -138,7 +143,7 @@ describe('every control is reachable on a pad', () => {
 		const lobby = await lobbyAlone();
 		await expectNoIslands(await show('main', 'app-online'), 8);
 		await expectNoIslands(await show('panel', 'app-online-profile'), 4);
-		await expectNoIslands(await show('panel', 'app-spoken-languages'), 25);
+		await expectNoIslands(await show('panel', 'app-spoken-languages'), 26);
 		await UIMaster.instance.closeAllPanel();
 		await lobby.createRoom({
 			name: 'den',
@@ -146,8 +151,8 @@ describe('every control is reachable on a pad', () => {
 			data: encodeSetup(SETUP),
 		});
 		const join = await show('main', 'app-join', { kind: 'online' });
-		// Start, the rules, players, management, the invite, leave — and cancel.
-		await expectNoIslands(await menuOf(join), 7);
+		// Start, rules, two CPUs, management, players, invite, close room, and cancel.
+		await expectNoIslands(await menuOf(join), 9);
 		await UIMaster.instance.closeAllPanel();
 		// Two tabs; map, mode, time, lives, CPU level; start, invite, close.
 		const rules = await show('panel', 'app-match-rules', { store: roomRules });
@@ -322,7 +327,7 @@ describe('every control is reachable on a pad', () => {
 
 	it('couch versus: the join screen’s menu and the rules over it', async () => {
 		// Start, the rules, back — and cancel.
-		await expectNoIslands(await menuOf(await show('main', 'app-join', { kind: 'couch' })), 4);
+		await expectNoIslands(await menuOf(await show('main', 'app-join', { kind: 'couch' })), 7);
 		await UIMaster.instance.closeAllPanel();
 		// Map, mode, time, points to win, HP; CPU level; start, close. A score match by default.
 		await expectNoIslands(await show('panel', 'app-match-rules', { store: couchRules }), 8);
@@ -334,18 +339,11 @@ describe('every control is reachable on a pad', () => {
 	});
 
 	it('settings', async () => {
-		await expectNoIslands(await show('panel', 'app-settings'), 7);
-	});
-
-	it('player names: one row per keyboard seat in use and per pad, reset and back', async () => {
-		const panel = await show('panel', 'app-player-names');
-		const rows = [...panel.querySelectorAll('app-btn[name^=seat-]')].map((b) => b.textContent?.replace(/\s+/g, ''));
-		expect(rows).toEqual(['▶K1Keyboard1', '▶K2Keyboard2']); // two keyboard seats by default, no pad
-		await expectNoIslands(panel, 4);
+		await expectNoIslands(await show('panel', 'app-settings'), 6);
 	});
 
 	it('controls', async () => {
-		await expectNoIslands(await show('panel', 'app-controls'), 7);
+		await expectNoIslands(await show('panel', 'app-controls'), 6);
 	});
 
 	it('controls on a phone: the keyboard folded away until asked for', async () => {
@@ -353,11 +351,11 @@ describe('every control is reachable on a pad', () => {
 		try {
 			const panel = await show('panel', 'app-controls');
 			expect(panel.querySelector('app-btn[name=keyboard]')).toBeNull();
-			await expectNoIslands(panel, 7);
+			await expectNoIslands(panel, 6);
 			(panel.querySelector('app-btn[name=more-controllers]') as HTMLElement).click();
 			await settle();
 			expect(panel.querySelector('app-btn[name=keyboard]')).not.toBeNull();
-			await expectNoIslands(panel, 8);
+			await expectNoIslands(panel, 7);
 		} finally {
 			ua.mockRestore();
 		}
@@ -370,7 +368,7 @@ describe('every control is reachable on a pad', () => {
 	it('keyboard mapping: the seat count, every key of every seat, and a reset per seat', async () => {
 		const seats = settings.get().controls.keyboardPlayers;
 		const rows = PLAY_BUTTONS.length + 4 + BACK_BUTTONS.length + AIM_BUTTONS.length;
-		await expectNoIslands(await show('panel', 'app-keyboard-config'), 1 + seats * (rows + 1));
+		await expectNoIslands(await show('panel', 'app-keyboard-config'), 1 + seats * (rows + 2));
 	});
 
 	it('how to play', async () => {
@@ -381,7 +379,7 @@ describe('every control is reachable on a pad', () => {
 		await expectNoIslands(await show('panel', 'app-pause', { game: {} }), 5);
 		await UIMaster.instance.closeAllPanel();
 		const online = { session: {}, pauseInfo: { by: 'bob', mayResume: false } };
-		await expectNoIslands(await show('panel', 'app-pause', { game: online }), 5);
+		await expectNoIslands(await show('panel', 'app-pause', { game: online }), 4);
 	});
 
 	it('result, after a campaign win and after a versus match', async () => {

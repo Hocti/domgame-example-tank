@@ -698,9 +698,16 @@ function stepTank(s: TanksState, c: TanksConst, i: number, inp: TankInput): void
 	const wanted = inp.aim >= 0 ? wrapDir(inp.aim) : inp.auto ? autoAim(s, c, i) : t.body;
 	// While the super aurora cannon pours out, the turret turns `AURORA_TURN` a frame at most (owner, 2026-12-14).
 	t.dir = auroraPouring(t) ? toward(t.dir, wanted, turns(s.tick, TUNE.AURORA_TURN)) : wanted;
+	const { cooldown, mp, burstTimer, rounds } = t;
 	fireWeapon(s, c, i, inp.fire);
 	t.prevFire = inp.fire;
 	fireSpecial(s, c, i, inp.special);
+	if (
+		t.ai.aimTarget !== undefined &&
+		t.ai.aimTarget >= 0 &&
+		(t.cooldown > cooldown || t.mp < mp || t.burstTimer > burstTimer || t.rounds < rounds)
+	)
+		t.ai.aimShots = Math.min(3, (t.ai.aimShots ?? 0) + 1);
 	fireBomb(s, c, i, inp.bomb);
 	if (!t.alive || t.riding || t.air > 0) return;
 	// A sandbag would sit on the coins its own wreck left in its corner.

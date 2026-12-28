@@ -58,6 +58,7 @@ const isPlaying = (r: RoomBrief) => r.data.playing === '1' || !!roomMatch(r);
 
 export class OnlineScreen extends AnimScreen {
 	static readonly tag = 'app-online';
+	static readonly viewport = true;
 	static suspendOnExit = false;
 
 	/** The invite this page was opened with: answered instead of reading the list. */
@@ -419,7 +420,7 @@ export class OnlineScreen extends AnimScreen {
 		const devices = t('{{used}}/{{max}} devices', { used: room.memberCount, max: room.maxMembers });
 		const people = n === undefined ? '' : t('{{used}}/{{max}} players', { used: n, max: MAX_TANKS }) + ' · ';
 		const blocked = canEnter(room) ? '' : ' · ' + (room.data.closed === '1' ? t('Closed') : t('Full'));
-		const line = html`<span class="block max-w-[34rem] truncate">${room.name} · ${map}${state}</span
+		const line = html`<span class="block break-words">${room.name} · ${map}${state}</span
 			><span class="text-[1rem] opacity-80">${people}${devices}${blocked}</span>`;
 		return room.locked ? html`${icon('ui-lock')} ${line}` : line;
 	}
@@ -434,7 +435,7 @@ export class OnlineScreen extends AnimScreen {
 	}
 
 	private renderActions(ready: boolean) {
-		return html`<div class="h-[30rem] min-w-0">
+		return html`<div class="h-full min-h-0 min-w-0">
 			<app-scroll class="text-[1.15rem]">
 				${ready && previousRoomId() ? html`<app-btn name="previous" @callback=${() => void this.returnToRoom()}>${t('Return to room')}</app-btn>` : ''}
 				<app-btn
@@ -472,7 +473,7 @@ export class OnlineScreen extends AnimScreen {
 	}
 
 	private renderRooms(ready: boolean) {
-		const box = 'flex h-[22rem] min-w-0 flex-col rounded-xl border border-white/10 bg-black/40';
+		const box = 'flex min-h-0 flex-1 min-w-0 flex-col rounded-xl border border-white/10 bg-black/40';
 		if (this.status === 'failed')
 			return html`<div class="${box} items-center justify-center">
 				<app-btn name="retry" class="text-[1.3rem]" @callback=${() => void this.open()}
@@ -530,17 +531,17 @@ export class OnlineScreen extends AnimScreen {
 	render() {
 		if (this.status === 'unsupported') return null;
 		const ready = this.status === 'ready';
-		return html`<div class="absolute inset-0 flex flex-col items-center justify-center gap-4 pb-20">
+		return html`<div class="absolute inset-x-[2%] top-[2%] bottom-[5%] flex flex-col items-center gap-3">
 			<h2 class="text-[2.4rem] font-black">${t('Online')}</h2>
 			<p class="min-h-[1.6rem] text-[1.1rem] text-white/75">${this.statusLine()}</p>
 			<app-hori
-				style="height:30rem"
-				class="block w-[64rem] max-w-[94%]"
+				stretch
+				class="block min-h-0 w-full flex-1"
 				.loopCursor=${false}
-				.template=${'20rem minmax(0,1fr)'}
+				.template=${'minmax(12rem, min(24%, 22rem)) minmax(0,1fr)'}
 			>
 				${this.renderActions(ready)}
-				<app-list class="block h-[30rem] min-w-0 text-[1.15rem]" .loopCursor=${false}>
+				<app-list class="block h-full min-h-0 min-w-0 text-[1.15rem]" stretch .loopCursor=${false}>
 					<app-btn name="find" ?lock=${this.busy} @callback=${() => void this.find()}
 						>${t('Find rooms')}</app-btn
 					>

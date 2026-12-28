@@ -10,7 +10,6 @@ import './PausePanel';
 import './ResultPanel';
 import './HowToPanel';
 import './SettingsPanel';
-import './PlayerNamesPanel';
 import './ControlsPanel';
 import './KeyboardPanel';
 import './GamepadPanel';

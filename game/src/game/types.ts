@@ -224,6 +224,10 @@ export type AiState = {
 	target: number;
 	strafe: number;
 	err: number;
+	/** Medium CPU aim correction for consecutive shots at one target. */
+	aimTarget?: number;
+	aimSince?: number;
+	aimShots?: number;
 	/** The cell being opened up, or −1. */
 	dig: number;
 	/**

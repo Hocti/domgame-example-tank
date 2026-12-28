@@ -199,12 +199,13 @@ export class ShopScreen extends AnimScreen {
 					><app-list class="block text-[1rem]">
 						${
 							this.seats.length > 1
-								? html`<app-hori class="block text-[1.1rem]">
+								? html`<app-hori class="block border-b border-accent/60 text-[1.1rem]" role="tablist">
 										${this.seats.map(
 											(_, k) =>
 												html`<app-btn
 													name=${`who-${k}`}
-													class="block flex-1 ${k === this.who ? 'underline decoration-accent decoration-4 underline-offset-8' : ''}"
+													aria-selected=${String(k === this.who)}
+													class="block flex-1"
 													@callback=${() => this.turn(k)}
 													>${this.whoName(k)}</app-btn
 												>`

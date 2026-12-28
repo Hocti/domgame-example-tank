@@ -177,9 +177,6 @@ export const nav = {
 	openControls(): void {
 		showPanel('app-controls');
 	},
-	openPlayerNames(): void {
-		showPanel('app-player-names');
-	},
 	/** `controllerIndex` picks whose keys the controls chart names. */
 	openHowTo(controllerIndex: number = ControlWrap.getInstance().mainControllerIndex): void {
 		showPanel('app-howto', { controllerIndex });

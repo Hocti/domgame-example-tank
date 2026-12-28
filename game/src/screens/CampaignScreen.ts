@@ -165,17 +165,19 @@ export class CampaignScreen extends AnimScreen {
 		>
 			<h2 class="${compact ? 'text-[2rem]' : 'text-[2.4rem]'} font-black">${t('Stage select')}</h2>
 			<app-list class="block w-[44rem] ${compact ? 'text-[1rem]' : 'text-[1.3rem]'}">
-				<app-hori class="block">
+				<app-hori class="block border-b border-accent/60" role="tablist">
 					${TABS.map(
 						(name, k) =>
 							html`<app-btn
 								name=${`tab-${k}`}
-								class="block flex-1 ${k === this.tab ? 'underline decoration-accent decoration-4 underline-offset-8' : ''}"
+								aria-selected=${String(k === this.tab)}
+								class="block flex-1"
 								@callback=${() => this.turn(k)}
 								>${t(name)}</app-btn
 							>`
 					)}
-					${
+				</app-hori>
+				${
 						this.tab === 0 && !isMobileDevice()
 							? html`<app-btn
 									name="coop"
@@ -187,7 +189,6 @@ export class CampaignScreen extends AnimScreen {
 								>`
 							: ''
 					}
-				</app-hori>
 				${this.tab === 0 ? this.renderStages() : this.renderLevels()}
 				<app-btn name="back" @callback=${() => nav.toMenu()}>${t('Back')}</app-btn>
 			</app-list>

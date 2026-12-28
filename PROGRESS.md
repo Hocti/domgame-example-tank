@@ -5,6 +5,18 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## Tank control profiles and multiplayer UI
+
+- Tank now derives local player names from device control profiles and migrates saved mappings
+  and seat names. See [the UI standard](AGENTS.md).
+- Added full-container online room browsing, selected tabs, ordered spoken languages,
+  temporary Tab hold, and colour, CPU and readiness controls. Medium CPUs correct their
+  deterministic aim after firing. Tank rooms now use protocol v13.
+- Tank's 764 tests and Pong's 514 regression tests passed, including rollback labs. All 316
+  shared input, UI and room panel tests passed. Web and Steam renderer builds passed. Chromium verified profile rename and reload,
+  simulated controller hotplug and sharing, portrait sizing, and two clients cancelling and
+  starting a match. Next: exercise physical gamepads and the installed Steam and PWA clients.
+
 ## Tank! 0.22.2 — room links and saved hosts
 
 - Web links track the current room. An owned invite opens the host form when reopened

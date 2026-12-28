@@ -42,8 +42,11 @@ export type SavedKit = {
  */
 export type SavedSeat = { money: number; kit: SavedKit; hp: number; ups: Ups; shopped?: (keyof Ups)[] };
 
-/** One controller's mapping as the player left it, keyed by `input.ts`'s `mappingKey`. */
+/** Legacy controller mapping, migrated into a profile when its controller is available. */
 export type SavedMapping = { key: string; mapping: mappingGroup };
+
+export type ControlProfile = { id: string; name: string; kind: 'keyboard' | 'gamepad'; mapping?: mappingGroup };
+export type ProfileAssignment = { key: string; id: string; draft?: mappingGroup };
 
 export type GameSettings = {
 	version: 1;
@@ -66,6 +69,7 @@ export type GameSettings = {
 		lives: number;
 		cpus: number;
 		cpuLevel: number;
+		cpuSeats: { level: number; color?: number }[];
 		mode: 'last' | 'score';
 		scoreTarget: number;
 		scoreHp: number;
@@ -73,8 +77,10 @@ export type GameSettings = {
 	controls: {
 		/** How many players share the keyboard, 1..`MAX_KEYBOARD_PLAYERS`. */
 		keyboardPlayers: number;
-		/** A list, not a map: the store deep-merges, and a reset has to be able to drop an entry. */
+		/** Legacy mappings from before control profiles. */
 		mappings: SavedMapping[];
+		profiles: ControlProfile[];
+		assignments: ProfileAssignment[];
 		/** Firing with nothing aiming turns the turret to the weakest enemy in a clear line (`TankInput.auto`). */
 		autoAim: boolean;
 		/** A weapon or tyre picked up is put on at once. Off: it is owned, and what is in use stays (`TankInput.keep`). */
@@ -91,7 +97,7 @@ export type GameSettings = {
 	};
 	/** Camera zoom, percent of the default cell size. */
 	view: { zoom: number };
-	/** Each controller seat's own name, at its slot (K1–K4 = 0–3, G1–G4 = 4–7). '' or absent = "Keyboard1"…. */
+	/** Legacy names, migrated into their controller profiles. K1–K4 use slots 0–3 and G1–G4 use 4–7. */
 	seatNames: string[];
 	online: {
 		mic: boolean;
@@ -123,11 +129,12 @@ export const DEFAULT_SETTINGS: GameSettings = {
 		lives: 1,
 		cpus: 3,
 		cpuLevel: 2,
+		cpuSeats: [],
 		mode: 'score',
 		scoreTarget: 10,
 		scoreHp: 50,
 	},
-	controls: { keyboardPlayers: 2, mappings: [], autoAim: false, autoEquip: true },
+	controls: { keyboardPlayers: 2, mappings: [], profiles: [], assignments: [], autoAim: false, autoEquip: true },
 	touch: { mode: 'auto', size: 100, opacity: 70, layout: DEFAULT_TOUCH_LAYOUT },
 	view: { zoom: 100 },
 	seatNames: [],
