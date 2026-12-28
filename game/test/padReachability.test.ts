@@ -151,17 +151,17 @@ describe('every control is reachable on a pad', () => {
 			data: encodeSetup(SETUP),
 		});
 		const join = await show('main', 'app-join', { kind: 'online' });
-		// Start, rules, two CPUs, management, players, invite, close room, and cancel.
-		await expectNoIslands(await menuOf(join), 9);
+		// Start, rules, add CPU, two CPUs, management, players, invite, close room, and cancel.
+		await expectNoIslands(await menuOf(join), 10);
 		await UIMaster.instance.closeAllPanel();
 		// Two tabs; map, mode, time, lives, CPU level; start, invite, close.
 		const rules = await show('panel', 'app-match-rules', { store: roomRules });
-		await expectNoIslands(rules, 10);
+		await expectNoIslands(rules, 11);
 		// A score match has two settings of its own where the other mode has its lives.
 		await lobby.setRoomData(encodeSetup({ ...SETUP, mode: 'score' }));
 		(rules as unknown as { requestUpdate(): void }).requestUpdate();
 		await settle();
-		await expectNoIslands(rules, 11);
+		await expectNoIslands(rules, 12);
 		// How the match travels: rollback, UDP, delay, the wait for a lost player.
 		(rules as unknown as { tab: number }).tab = 1;
 		(rules as unknown as { requestUpdate(): void }).requestUpdate();
@@ -330,11 +330,11 @@ describe('every control is reachable on a pad', () => {
 		await expectNoIslands(await menuOf(await show('main', 'app-join', { kind: 'couch' })), 7);
 		await UIMaster.instance.closeAllPanel();
 		// Map, mode, time, points to win, HP; CPU level; start, close. A score match by default.
-		await expectNoIslands(await show('panel', 'app-match-rules', { store: couchRules }), 8);
+		await expectNoIslands(await show('panel', 'app-match-rules', { store: couchRules }), 9);
 		await UIMaster.instance.closeAllPanel();
 		newLevel();
 		settings.set({ versus: { mode: 'last' } });
-		await expectNoIslands(await show('panel', 'app-match-rules', { store: couchRules }), 7);
+		await expectNoIslands(await show('panel', 'app-match-rules', { store: couchRules }), 8);
 		settings.set({ versus: { mode: 'score' } });
 	});
 
@@ -401,7 +401,7 @@ describe('every control is reachable on a pad', () => {
 		await UIMaster.instance.closeAllPanel();
 		await expectNoIslands(
 			await show('panel', 'app-result', { config: versus, state: new TanksGame(versus).fullState, online: true }),
-			2
+			1
 		);
 	});
 });

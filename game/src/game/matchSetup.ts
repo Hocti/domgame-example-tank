@@ -175,11 +175,23 @@ export function levelConfig(
 /** How a versus match is decided, as its setup screens hold it: the last tank standing, or points. */
 export type VersusRules = {
 	mode: 'last' | 'score';
+	/** 2 assigns tanks to two teams; 0 or missing gives each tank its own team. */
+	teams?: 0 | 2;
 	/** Points that win a score match. */
 	scoreTarget: number;
 	/** Percent of the usual HP and armour in a score match. */
 	scoreHp: number;
 };
+
+export function versusTeam(rules: VersusRules, corner: number, choice?: number): number {
+	return rules.teams === 2 ? (choice === 0 || choice === 1 ? choice : corner % 2) : corner;
+}
+
+export function versusTeamProblem(rules: VersusRules, choices: readonly (number | undefined)[]): string {
+	return rules.teams === 2 && new Set(choices.map((team, corner) => versusTeam(rules, corner, team))).size < 2
+		? t2('Both teams need a tank.')
+		: '';
+}
 
 export const SCORE_TARGETS: readonly number[] = [5, 10, 15, 20];
 export const SCORE_HPS: readonly number[] = [25, 50, 75, 100];

@@ -29,7 +29,7 @@ import { hiddenNow } from '../clock';
 import { t } from '../i18n';
 import { icon } from '../icons';
 import { nav } from '../app';
-import { MAX_TANKS, campaignConfig, scoreRules, versusConfig, versusProblem, versusSeats } from '../game/matchSetup';
+import { MAX_TANKS, campaignConfig, scoreRules, versusConfig, versusProblem, versusSeats, versusTeam, versusTeamProblem } from '../game/matchSetup';
 import { stageStarts } from '../store/campaign';
 import { settings } from '../store/settings';
 import { SEAT_COLORS, seatCss } from '../game/palette';
@@ -78,17 +78,17 @@ export type CoopSetup = { stage: number; asBoss: boolean };
 
 export type JoinKind = 'couch' | 'coop' | 'online';
 
-/** Seconds between Start and the match, so a late player can still press fire. **tuning** */
+/** Seconds between Start and the match, with time to cancel or start immediately. **tuning** */
 const START_SECONDS = 3;
 
 /** What one of the four corners shows. `controllerIndex` is −1 for a player on another machine. */
 type Slot =
 	| { kind: 'empty' }
-	| { kind: 'cpu'; level: number; color?: number; ordinal: number }
-	| { kind: 'player'; controllerIndex: number; name: string; away?: boolean; color?: number; ready?: boolean };
+	| { kind: 'cpu'; level: number; color?: number; team?: number; ordinal: number }
+	| { kind: 'player'; controllerIndex: number; name: string; away?: boolean; color?: number; team?: number; ready?: boolean };
 
 /** Who sat down last time, so a rematch does not ask everybody again. Keyed by couch, coop, or the room. */
-let remembered: { key: string; joined: number[]; colors: Map<number, number> } | null = null;
+let remembered: { key: string; joined: number[]; colors: Map<number, number>; teams: Map<number, number> } | null = null;
 
 /** Keep local join order after a controller is replaced during play. */
 export function reassignRemembered(from: number, to: number): void {
@@ -98,6 +98,8 @@ export function reassignRemembered(from: number, to: number): void {
 		remembered.joined[i] = to;
 		const color = remembered.colors.get(from);
 		if (color !== undefined) remembered.colors.set(to, color);
+		const team = remembered.teams.get(from);
+		if (team !== undefined) remembered.teams.set(to, team);
 	}
 }
 
@@ -127,6 +129,11 @@ export class JoinScreen extends AnimScreen {
 	private roster = new JoinRoster(MAX_TANKS);
 	private ready = new Set<number>();
 	private colors = new Map<number, number>();
+	private teams = new Map<number, number>();
+	private pickingTeam = new Set<number>();
+	private corners = new Map<number, number>();
+	private teamMode = false;
+	private handledUi?: Input;
 	private pendingCountdownStop = false;
 	/** When the match starts, in `performance.now()` time; 0 while nobody has said Start. */
 	private startAt = 0;
@@ -137,7 +144,7 @@ export class JoinScreen extends AnimScreen {
 	private overlaid = false;
 	private offs: (() => void)[] = [];
 	private onPads = () => {
-		for (const index of [...this.roster.joined]) if (!this.controllers().includes(index)) this.roster.leave(index);
+		for (const index of [...this.roster.joined]) if (!this.controllers().includes(index)) this.dropSeat(index);
 		this.changed();
 	};
 
@@ -232,11 +239,14 @@ export class JoinScreen extends AnimScreen {
 	}
 
 	private restore(): void {
+		this.teamMode = this.rules()?.teams === 2;
 		if (remembered?.key !== this.rosterKey()) return;
 		for (const c of remembered.joined) {
 			if (!this.controllers().includes(c)) continue;
 			this.roster.press(c);
-			this.ready.add(c);
+			const team = remembered.teams.get(c);
+			if (team !== undefined) this.teams.set(c, team);
+			if (!this.teamMode || team !== undefined) this.ready.add(c);
 			const color = remembered.colors.get(c);
 			if (color !== undefined) this.colors.set(c, color);
 		}
@@ -265,41 +275,111 @@ export class JoinScreen extends AnimScreen {
 			this.tick();
 			return true;
 		}
-		for (const [key, ip] of Object.entries(ips.player)) {
-			const index = this.seatOf(Number(key));
-			if (struck(ip, 'fire') || YES(ip)) this.press(index);
-			else if (struck(ip, 'swap') || CANCEL(ip)) this.cancel(index);
-			else if (this.roster.joined.includes(index) && !this.ready.has(index) && LR(ip))
-				this.cycleColor(index, LR(ip));
+		this.handledUi = undefined;
+		const players = Object.entries(ips.player).map(([key, ip]) => ({
+			index: this.seatOf(Number(key)),
+			ip,
+		}));
+		if (this.counting()) {
+			const stop = players.find(({ index, ip }) => this.canStop(index) && (struck(ip, 'swap') || CANCEL(ip)));
+			if (stop) {
+				this.handledUi = ips.ui;
+				this.cancelCountdown(stop.index);
+				return true;
+			}
+		}
+		for (const { index, ip } of players) {
+			if (this.overlaid || UIMaster.instance.hasPanel) break;
+			if (struck(ip, 'fire') || YES(ip)) this.confirmAtCursor(index);
+			else if (struck(ip, 'swap') || CANCEL(ip)) {
+				this.handledUi = ips.ui;
+				this.cancel(index);
+			} else if (LR(ip)) this.move(index, LR(ip));
 			else if (struck(ip, 'gear')) this.start();
-			else if (struck(ip, 'special')) this.addCpu();
-			else if (struck(ip, 'bomb')) this.removeCpu();
-			else if (PAUSE(ip)) this.menu(index);
+			else if (PAUSE(ip)) {
+				this.handledUi = ips.ui;
+				this.menu(index);
+			}
 		}
 		this.tick();
 		return true;
 	}
 
-	/** Escape opens the menu; a right-click is nobody's controller in particular asking to go back. */
+	/** Includes the system keyboard and synthetic cancel from a right-click. */
 	captureInput(ip: Input): boolean {
-		if (!this.armed) return true;
+		if (!this.armed || ip === this.handledUi) return true;
 		if (PAUSE(ip)) this.menu();
 		else if (CANCEL(ip)) this.back();
 		return true;
 	}
 
+	private ownCorner(index: number, seats = this.seats()): number {
+		return seats.findIndex((seat) => seat.kind === 'player' && seat.controllerIndex === index);
+	}
+
+	private cursorCorner(index: number): number {
+		const seats = this.seats();
+		const own = this.ownCorner(index, seats);
+		const corner = this.corners.get(index);
+		if (corner === undefined || !this.ready.has(index) || !this.canEdit()) return own;
+		const slot = seats[corner];
+		return slot?.kind === 'cpu' || (!slot && this.canAddCpu()) ? corner : own;
+	}
+
+	private move(index: number, step: number): void {
+		if (this.counting() || !this.roster.joined.includes(index)) return;
+		if (!this.ready.has(index)) {
+			if (this.pickingTeam.has(index)) this.cycleTeam(index);
+			else this.cycleColor(index, step);
+			return;
+		}
+		if (!this.canEdit()) return;
+		const seats = this.seats();
+		const own = this.ownCorner(index, seats);
+		const stops = Array.from({ length: MAX_TANKS }, (_, k) => k).filter(
+			(k) => k === own || seats[k]?.kind === 'cpu' || (!seats[k] && this.canAddCpu())
+		);
+		const from = stops.indexOf(this.cursorCorner(index));
+		const next = stops[(from + step + stops.length) % stops.length];
+		if (next === undefined || next === stops[from]) return;
+		this.corners.set(index, next);
+		sfx('select');
+		this.requestUpdate();
+	}
+
+	private confirmAtCursor(index: number): void {
+		if (this.counting()) return;
+		const corner = this.cursorCorner(index);
+		if (corner >= 0 && corner !== this.ownCorner(index)) {
+			const slot = this.seats()[corner];
+			if (slot?.kind === 'cpu') void this.configureCpu(slot.ordinal);
+			else if (this.canAddCpu()) {
+				this.corners.set(index, this.seats().length);
+				this.addCpu();
+			}
+			return;
+		}
+		this.press(index);
+	}
+
 	private press(index: number): void {
-		if (this.left || this.announced || !this.controllers().includes(index)) return;
+		if (this.left || this.counting() || !this.controllers().includes(index)) return;
 		if (this.roster.joined.includes(index)) {
 			if (this.ready.has(index)) return;
+			if (this.teamMode && !this.pickingTeam.has(index)) {
+				this.pickingTeam.add(index);
+				sfx('select');
+				this.requestUpdate();
+				return;
+			}
+			if (this.teamMode) this.teams.set(index, this.defaultTeam(index));
+			this.pickingTeam.delete(index);
 			this.ready.add(index);
 		} else {
 			if ((this.online() && seatsLeft() <= 0) || !this.roster.press(index)) {
 				sfx('deny');
 				return;
 			}
-			this.ready.delete(index);
-			this.colors.delete(index);
 			if (this.coop) this.ready.add(index);
 		}
 		sfx('click');
@@ -307,7 +387,7 @@ export class JoinScreen extends AnimScreen {
 	}
 
 	private cycleColor(index: number, step: number): void {
-		if (this.left || this.announced || this.coop || this.ready.has(index) || !this.roster.joined.includes(index))
+		if (this.left || this.counting() || this.coop || this.pickingTeam.has(index) || this.ready.has(index) || !this.roster.joined.includes(index))
 			return;
 		const slot = this.seats().findIndex((seat) => seat.kind === 'player' && seat.controllerIndex === index);
 		const color = this.colors.get(index) ?? Math.max(0, slot);
@@ -316,10 +396,37 @@ export class JoinScreen extends AnimScreen {
 		this.changed();
 	}
 
+	private defaultTeam(index: number): number {
+		return this.teams.get(index) ?? Math.max(0, this.ownCorner(index)) % 2;
+	}
+
+	private cycleTeam(index: number): void {
+		if (this.left || this.counting() || !this.teamMode || !this.pickingTeam.has(index)) return;
+		this.teams.set(index, 1 - this.defaultTeam(index));
+		sfx('select');
+		this.changed();
+	}
+
+	private counting(): boolean {
+		return this.announced || (this.online() ? countdownRunning() : !!this.startAt);
+	}
+
+	private canEdit(): boolean {
+		return !this.left && !this.counting() && !!this.store()?.mayEdit();
+	}
+
+	private canStop(index?: number): boolean {
+		return this.inCharge() || (index === undefined ? this.ready.size > 0 : this.ready.has(index));
+	}
+
 	private cancelCountdown(index?: number): boolean {
-		if (this.left || this.announced || !(this.online() ? countdownRunning() : this.startAt)) return false;
+		if (this.left || this.announced || this.pendingCountdownStop || !this.counting() || !this.canStop(index)) return false;
 		const seat = index ?? this.roster.joined.find((c) => this.ready.has(c));
-		if (seat === undefined || !this.ready.delete(seat)) return false;
+		if (seat !== undefined && !this.coop) {
+			this.ready.delete(seat);
+			this.corners.delete(seat);
+			if (this.teamMode) this.pickingTeam.add(seat);
+		}
 		this.pendingCountdownStop = this.online();
 		if (this.online() && isHostHere()) setCountdown(false);
 		this.timeCountdown(false);
@@ -328,25 +435,52 @@ export class JoinScreen extends AnimScreen {
 		return true;
 	}
 
+	private dropSeat(index: number): void {
+		this.roster.leave(index);
+		this.ready.delete(index);
+		this.colors.delete(index);
+		this.teams.delete(index);
+		this.pickingTeam.delete(index);
+		this.corners.delete(index);
+	}
+
 	private cancel(index: number): void {
-		if (this.cancelCountdown(index)) return;
-		if (this.left || this.announced) return;
-		if (!this.coop && this.ready.delete(index)) {
-			this.changed();
+		if (this.counting()) {
+			this.cancelCountdown(index);
 			return;
 		}
-		if (!this.roster.leave(index)) {
+		if (this.left) return;
+		if (!this.roster.joined.includes(index)) {
 			this.back();
 			return;
 		}
-		this.ready.delete(index);
-		this.colors.delete(index);
+		if (this.cursorCorner(index) !== this.ownCorner(index)) {
+			this.corners.delete(index);
+			this.requestUpdate();
+			return;
+		}
+		if (this.editSeat(index)) return;
+		if (!this.pickingTeam.delete(index)) {
+			this.dropSeat(index);
+		}
 		sfx('back');
 		this.changed();
 	}
 
+	private editSeat(index: number): boolean {
+		if (this.left || this.counting() || this.coop || !this.ready.delete(index)) return false;
+		this.corners.delete(index);
+		if (this.teamMode) this.pickingTeam.add(index);
+		sfx('back');
+		this.changed();
+		return true;
+	}
+
 	private back = (): void => {
-		if (this.cancelCountdown()) return;
+		if (this.counting()) {
+			this.cancelCountdown();
+			return;
+		}
 		if (this.left) return;
 		if (this.online()) {
 			askToLeaveRoom();
@@ -391,9 +525,10 @@ export class JoinScreen extends AnimScreen {
 		syncOrder();
 		const late = seatsTooLate().filter((c) => this.roster.joined.includes(c));
 		if (late.length) {
-			for (const c of late) this.roster.leave(c);
+			for (const c of late) this.dropSeat(c);
 			this.changed();
 		}
+		this.syncTeamMode();
 		if (this.problem()) setCountdown(false);
 		if (!countdownRunning()) this.pendingCountdownStop = false;
 		this.timeCountdown(countdownRunning() && !this.pendingCountdownStop);
@@ -419,6 +554,7 @@ export class JoinScreen extends AnimScreen {
 					controllerIndex: seat.controllerIndex,
 					name: this.localLabel(seat.controllerIndex),
 					color: this.colors.get(seat.controllerIndex),
+					team: this.teams.get(seat.controllerIndex),
 					ready: this.ready.has(seat.controllerIndex),
 				};
 			});
@@ -429,6 +565,7 @@ export class JoinScreen extends AnimScreen {
 				controllerIndex: s.local ? s.controllerIndex : -1,
 				name: s.local ? `${s.memberName}-${this.localLabel(s.controllerIndex)}` : s.name,
 				color: s.local ? this.colors.get(s.controllerIndex) : s.color,
+				team: s.local ? this.teams.get(s.controllerIndex) : s.team,
 				ready: s.local ? this.ready.has(s.controllerIndex) : s.ready,
 				away: isAway(s.memberId),
 			}));
@@ -438,19 +575,24 @@ export class JoinScreen extends AnimScreen {
 
 	private cpuSlot(ordinal: number, rules: MatchRules): Slot {
 		const choice = rules.cpuSeats?.[ordinal];
-		return { kind: 'cpu', ordinal, level: choice?.level ?? rules.cpuLevel, color: choice?.color };
+		return { kind: 'cpu', ordinal, level: choice?.level ?? rules.cpuLevel, color: choice?.color, team: choice?.team };
 	}
 
-	private changeCpu(ordinal: number, corner: number, change: 'color' | 'level'): void {
+	private changeCpu(ordinal: number, corner: number, change: 'color' | 'level' | 'team'): void {
 		const store = this.store();
 		const rules = store?.rules();
-		if (this.left || this.announced || !store?.mayEdit() || !rules || ordinal >= this.cpuCount()) return;
+		if (!store || !this.canEdit() || !rules) return;
+		const slot = this.seats()[corner];
+		if (slot?.kind !== 'cpu' || slot.ordinal !== ordinal) return;
+		if (change === 'team' && rules.teams !== 2) return;
 		const cpuSeats = Array.from({ length: this.cpuCount() }, (_, i) => ({
 			level: rules.cpuSeats?.[i]?.level ?? rules.cpuLevel,
 			color: rules.cpuSeats?.[i]?.color,
+			team: rules.cpuSeats?.[i]?.team,
 		}));
 		const cpu = cpuSeats[ordinal]!;
 		if (change === 'color') cpu.color = ((cpu.color ?? corner) + 1) % SEAT_COLORS.length;
+		else if (change === 'team') cpu.team = 1 - versusTeam(rules, corner, cpu.team);
 		else cpu.level = (cpu.level % CPU_NAMES.length) + 1;
 		store.set({ cpuSeats });
 		this.requestUpdate();
@@ -460,18 +602,18 @@ export class JoinScreen extends AnimScreen {
 		return localName(c);
 	}
 
-	private players(): number {
-		return this.seats().filter((s) => s.kind === 'player').length;
-	}
-
 	private cpuCount(): number {
 		return this.seats().filter((s) => s.kind === 'cpu').length;
 	}
 
+	private canAddCpu(): boolean {
+		return this.canEdit() && this.cpuCount() < MAX_TANKS - 1 && this.seats().length < MAX_TANKS;
+	}
+
 	private addCpu = (): void => {
 		const store = this.store();
-		if (this.left || !store?.mayEdit()) return;
-		if (this.players() + this.cpuCount() >= MAX_TANKS) {
+		if (!store || !this.canEdit()) return;
+		if (!this.canAddCpu()) {
 			sfx('deny');
 			return;
 		}
@@ -482,9 +624,9 @@ export class JoinScreen extends AnimScreen {
 
 	private removeCpu = (ordinal = this.cpuCount() - 1): void => {
 		const store = this.store();
-		if (this.left || !store?.mayEdit()) return;
+		if (!store || !this.canEdit()) return;
 		const cpus = this.cpuCount();
-		if (!cpus) {
+		if (ordinal < 0 || ordinal >= cpus) {
 			sfx('deny');
 			return;
 		}
@@ -505,12 +647,31 @@ export class JoinScreen extends AnimScreen {
 		if (this.online()) return joinProblem(readSetup(lobby()!.room!)!);
 		if (!this.roster.joined.length) return t('Nobody has joined yet.');
 		if (this.roster.joined.some((c) => !this.ready.has(c))) return t('Waiting for players to confirm.');
-		const problem = versusProblem(versusSeats(this.roster.joined, rules.cpus, rules.cpuLevel));
+		const problem =
+			versusProblem(versusSeats(this.roster.joined, rules.cpus, rules.cpuLevel)) ||
+			versusTeamProblem(rules, this.seats().map((slot) => slot.kind === 'empty' ? undefined : slot.team));
 		return problem && t(problem);
 	}
 
+	private syncTeamMode(): void {
+		const teamMode = this.rules()?.teams === 2;
+		if (teamMode === this.teamMode) return;
+		this.teamMode = teamMode;
+		this.pickingTeam.clear();
+		if (teamMode) {
+			this.ready.clear();
+			this.corners.clear();
+		}
+		this.changed();
+	}
+
 	private changed(): void {
-		remembered = { key: this.rosterKey(), joined: [...this.roster.joined], colors: new Map(this.colors) };
+		remembered = {
+			key: this.rosterKey(),
+			joined: [...this.roster.joined],
+			colors: new Map(this.colors),
+			teams: new Map(this.teams),
+		};
 		if (this.online()) {
 			// The room hears about it, and its answer comes back through `roomChanged`.
 			writeMySeats(
@@ -519,6 +680,7 @@ export class JoinScreen extends AnimScreen {
 					n: profileName(c),
 					color: this.colors.get(c),
 					ready: this.ready.has(c),
+					team: this.teamMode ? this.teams.get(c) : undefined,
 				}))
 			);
 		} else if (this.startAt && this.problem()) this.timeCountdown(false);
@@ -527,7 +689,8 @@ export class JoinScreen extends AnimScreen {
 
 	/** Start: the couch's countdown at once; online, the host tells every machine it runs. */
 	private start = (): void => {
-		if (this.left || !this.inCharge()) return;
+		if (this.left || this.announced || !this.inCharge()) return;
+		this.syncTeamMode();
 		if (this.pendingCountdownStop || this.problem()) {
 			sfx('deny');
 			return;
@@ -583,6 +746,7 @@ export class JoinScreen extends AnimScreen {
 			const player = config.players[k];
 			if (!player || seat.kind === 'empty') return;
 			player.color = seat.color ?? k;
+			player.team = versusTeam(r, k, seat.team);
 			if (seat.kind === 'cpu') player.cpu = seat.level;
 			else player.name = profileName(seat.controllerIndex);
 		});
@@ -628,9 +792,12 @@ export class JoinScreen extends AnimScreen {
 
 	private openRules = (): void => {
 		const store = this.store();
-		if (this.left || !store?.mayEdit()) return;
+		if (!store || !this.canEdit()) return;
 		sfx('select');
-		void this.overlay(() => MatchRulesPanel.open(store, this.start)).then(() => this.requestUpdate());
+		void this.overlay(() => MatchRulesPanel.open(store, this.start)).then(() => {
+			this.syncTeamMode();
+			this.requestUpdate();
+		});
 	};
 
 	/** A pad's Start, or Escape: every action this screen has, as a menu a cursor walks. */
@@ -638,33 +805,45 @@ export class JoinScreen extends AnimScreen {
 		if (this.left || UIMaster.instance.hasPanel) return;
 		sfx('select');
 		const choices: Choice[] = [];
-		if (this.inCharge()) choices.push({ name: 'start', label: this.startAt ? t('Start now') : t('Start') });
-		if (this.startAt && this.ready.size) choices.push({ name: 'stop', label: t('Cancel countdown') });
-		if (this.store()?.mayEdit()) {
+		const counting = this.counting();
+		if (this.inCharge()) choices.push({ name: 'start', label: counting ? t('Start now') : t('Start') });
+		if (counting && this.canStop(controller)) choices.push({ name: 'stop', label: t('Cancel countdown') });
+		if (this.canEdit()) {
 			choices.push({ name: 'rules', label: t('Match rules') });
+			if (this.canAddCpu()) choices.push({ name: 'add-cpu', label: t('Add a CPU') });
 			for (const [corner, slot] of this.seats().entries()) {
 				if (slot.kind !== 'cpu') continue;
 				choices.push({ name: `cpu-${slot.ordinal}`, label: t('Configure CPU {{n}}', { n: corner + 1 }) });
 			}
 		}
-		if (this.online()) {
+		if (!counting && this.online()) {
 			if (isHostHere()) choices.push({ name: 'manage', label: t('Manage room') });
 			choices.push({ name: 'players', label: t('Players') });
 			if (isHostHere() && !roomFull())
 				choices.push({ name: 'invite', label: inviteLabel(), help: INVITE_HELP() });
 			choices.push({ name: 'leave', label: this.leaveLabel() });
-		} else choices.push({ name: 'back', label: t('Back') });
+		} else if (!counting) choices.push({ name: 'back', label: t('Back') });
+		if (!choices.length) return;
 		void this.overlay(() => ChoicePanel.ask(t('Menu'), choices)).then((choice) => {
 			if (choice === 'start') this.start();
-			else if (choice === 'stop') this.cancelCountdown(controller) || this.cancelCountdown();
+			else if (choice === 'stop') this.cancelCountdown(controller);
+			else if (choice === 'add-cpu') this.addCpu();
 			else if (choice?.startsWith('cpu-')) void this.configureCpu(Number(choice.slice(4)));
 			else if (choice === 'rules') this.openRules();
-			else if (choice === 'manage') void this.overlay(manageRoom);
+			else if (choice === 'manage') this.openManagement();
 			else if (choice === 'players') openRoomPanel();
-			else if (choice === 'invite') void invite();
-			else if (choice === 'leave') askToLeaveRoom();
+			else if (choice === 'invite') this.inviteToRoom();
+			else if (choice === 'leave') this.back();
 			else if (choice === 'back') this.back();
 		});
+	};
+
+	private openManagement = (): void => {
+		if (this.canEdit() && this.online()) void this.overlay(manageRoom);
+	};
+
+	private inviteToRoom = (): void => {
+		if (this.canEdit() && this.online()) void invite();
 	};
 
 	private leaveLabel(): string {
@@ -673,24 +852,25 @@ export class JoinScreen extends AnimScreen {
 
 	private async configureCpu(ordinal: number): Promise<void> {
 		const corner = this.seats().findIndex((slot) => slot.kind === 'cpu' && slot.ordinal === ordinal);
-		if (corner < 0) return;
+		if (!this.canEdit() || corner < 0) return;
 		const choice = await this.overlay(() =>
 			ChoicePanel.ask(t('Configure CPU {{n}}', { n: corner + 1 }), [
 				{ name: 'color', label: t('Change color') },
 				{ name: 'level', label: t('Change difficulty') },
+				...(this.teamMode ? [{ name: 'team', label: t('Change team') }] : []),
 				{ name: 'remove', label: t('Remove') },
 			])
 		);
-		if (choice === 'color' || choice === 'level') this.changeCpu(ordinal, corner, choice);
+		if (choice === 'color' || choice === 'level' || choice === 'team') this.changeCpu(ordinal, corner, choice);
 		else if (choice === 'remove') this.removeCpu(ordinal);
 	}
 
 	//drawing=======================================================================
 
-	/** The controller whose glyphs the screen's buttons show: P1, else whoever touched something last. */
+	/** Global actions show the last active controller's bindings. */
 	private glyphIndex(): number {
 		const last = hintPlayerIndex();
-		return this.roster.joined[0] ?? (this.controllers().includes(last) ? last : this.controllers()[0]!);
+		return this.controllers().includes(last) ? last : (this.roster.joined[0] ?? this.controllers()[0]!);
 	}
 
 	/** No key to press on the glass: touch alone, or the controller is the touch screen. */
@@ -704,27 +884,34 @@ export class JoinScreen extends AnimScreen {
 
 	private renderSlot(slot: Slot | undefined, k: number) {
 		const color = seatCss(slot && slot.kind !== 'empty' ? (slot.color ?? k) : k);
-		const edit = !this.coop && !!this.store()?.mayEdit();
-		const frame = (body: unknown, dim = false, click?: () => void, title = '') =>
+		const edit = this.canEdit();
+		const counting = this.counting();
+		const cursors = counting ? [] : this.roster.joined.filter((index) => this.cursorCorner(index) === k);
+		const frame = (body: unknown, dim = false) =>
 			html`<div
-				class="relative flex h-[13rem] w-[15rem] flex-col items-center justify-center gap-2 rounded-xl border-4 bg-black/50 text-center ${dim ? 'opacity-60' : ''} ${click ? 'cursor-pointer hover:bg-white/10' : ''}"
+				data-corner=${k}
+				class="relative flex h-[13rem] w-[15rem] flex-col items-center justify-center gap-2 rounded-xl border-4 bg-black/50 text-center ${cursors.length ? 'ring-2 ring-white ring-offset-2 ring-offset-black' : dim ? 'opacity-65' : ''}"
 				style="border-color:${color}"
-				title=${title}
-				@click=${click ?? (() => {})}
 				@contextmenu=${(e: MouseEvent) => {
-					if (slot?.kind !== 'cpu' || !edit) return;
+					if (slot?.kind !== 'cpu' || !edit || !this.canEdit()) return;
 					e.preventDefault();
 					e.stopPropagation();
 					this.removeCpu(slot.ordinal);
 				}}
 			>
+				${cursors.length && (slot?.kind !== 'player' || cursors.length > 1)
+					? html`<div class="absolute left-2 top-1 flex gap-1">
+							${cursors.map((index) => html`<span class="rounded bg-white px-1.5 font-bold text-black">${t('P{{n}}', { n: this.ownCorner(index) + 1 })}</span>`)}
+						</div>`
+					: ''}
 				${body}
 			</div>`;
 		const close = (title: string, act: () => void) =>
-			html`<button
+			counting ? '' : html`<button
 				type="button"
 				class="absolute right-1 top-1 flex h-[2.2rem] w-[2.2rem] cursor-pointer items-center justify-center rounded-full text-[1.4rem] font-black text-white/70 hover:bg-white/15"
 				title=${title}
+				aria-label=${title}
 				@click=${(e: Event) => {
 					e.stopPropagation();
 					act();
@@ -732,71 +919,73 @@ export class JoinScreen extends AnimScreen {
 			>
 				×
 			</button>`;
-		if (!slot || slot.kind === 'empty') {
-			if (!edit || this.coop)
-				return frame(html`<div class="text-[1.3rem] font-bold text-white/60">${t('Empty')}</div>`, true);
-			return frame(
-				html`<div class="text-[1.3rem] font-bold text-white/60">${t('Empty')}</div>
-					<div class="text-[1.1rem] font-bold text-white/80">
-						${this.keyLabel(t('%special% Add a CPU'))}
-					</div>`,
-				true,
-				this.addCpu,
-				t('Add a CPU')
-			);
-		}
-		if (slot.kind === 'cpu') {
+		if (!slot || slot.kind === 'empty')
+			return frame(html`<div class="text-[1.3rem] font-bold text-white/60">${t('Empty')}</div>
+				${this.canAddCpu() ? this.renderButton(this.keyLabel(t('%fire% Add a CPU'), cursors[0]), this.addCpu) : ''}`, true);
+
+		const team = this.teamMode
+			? t('Team {{n}}', { n: (slot.team ?? k % 2) + 1 })
+			: '';
+		if (slot.kind === 'cpu')
 			return frame(
 				html`<div class="text-[3rem] leading-none">${icon('ui-enemy')}</div>
 					<div class="text-[1.2rem] font-bold">${t(CPU_NAMES[slot.level - 1] ?? '')}</div>
-					${
-						edit
-							? html`<div class="flex gap-1">
-										${this.renderButton(t('Color'), () => this.changeCpu(slot.ordinal, k, 'color'), 'border-white/25 px-2')}
-										${this.renderButton(t('Difficulty'), () => this.changeCpu(slot.ordinal, k, 'level'), 'border-white/25 px-2')}
-									</div>
-									${close(t('Remove'), () => this.removeCpu(slot.ordinal))}`
-							: ''
-					}`,
+					${team ? html`<div>${team}</div>` : ''}
+					${edit ? html`
+						${this.renderButton(this.keyLabel(t('%fire% Configure'), cursors[0]), () => void this.configureCpu(slot.ordinal))}
+						${close(t('Remove'), () => this.removeCpu(slot.ordinal))}
+					` : ''}`,
 				true
 			);
-		}
+
 		const index = slot.controllerIndex;
 		const head = html`<div class="text-[3.2rem] font-black leading-none" style="color:${color}">
 				${t('P{{n}}', { n: k + 1 })}
 			</div>
 			<div class="max-w-[13rem] truncate text-[1.2rem] font-bold text-white/80">${slot.name}</div>`;
 		if (slot.away)
-			return frame(
-				html`${head}
-					<div class="animate-pulse text-[1.2rem] font-black text-amber-300">${t('Reconnecting…')}</div>`
-			);
-		if (index === -1)
-			return frame(
-				html`${head}
-					<div>${slot.ready ? t('Ready') : t('Choosing color…')}</div>`
-			);
-		if (!this.coop && !slot.ready)
-			return frame(
-				html`${head}
-					<div class="flex gap-1">
-						${this.renderButton(t('Color'), () => this.cycleColor(index, 1), 'border-white/25 px-2')}
-						${this.renderButton(t('Confirm'), () => this.press(index), 'border-accent px-2')}
-					</div>
-					${tapped(index) ? '' : html`<div class="text-sm">${renderKeyText(t('%dpad_left% %dpad_right% Color · %fire% Confirm'), glyphCtxForPlayer(index))}</div>`}
-					${close(t('Leave'), () => this.cancel(index))}`
-			);
-		return frame(
-			html`${head} ${this.coop ? '' : html`<div>${t('Ready')}</div>`}
-			${
-				tapped(index)
-					? ''
-					: html`<div class="text-[0.95rem] text-white/60">
-							${renderKeyText(t('%swap% Leave'), glyphCtxForPlayer(index))}
-						</div>`
-			}
-			${close(t('Leave'), () => this.cancel(index))}`
-		);
+			return frame(html`${head}<div class="animate-pulse text-[1.2rem] font-black text-amber-300">${t('Reconnecting…')}</div>`);
+
+		const leave = close(t('Leave'), () => {
+			if (this.left || this.counting() || !this.roster.joined.includes(index)) return;
+			this.dropSeat(index);
+			this.changed();
+		});
+		if (index === -1 || this.coop || slot.ready || counting)
+			return frame(html`${head}
+				${team ? html`<div>${team}</div>` : ''}
+				${this.coop ? '' : html`<div>${slot.ready ? t('Ready') : t('Choosing…')}</div>`}
+				${index !== -1 && !this.coop && !counting && slot.ready
+					? this.renderButton(this.keyLabel(t('%swap% Edit'), index), () => this.editSeat(index), 'border-white/25 px-2')
+					: ''}
+				${index === -1 ? '' : leave}`);
+
+		const choosingTeam = this.pickingTeam.has(index);
+		const label = choosingTeam ? team : t('Color');
+		const change = (step: number) => choosingTeam ? this.cycleTeam(index) : this.cycleColor(index, step);
+		const arrow = (left: boolean) => html`<button
+			type="button"
+			class="flex size-8 cursor-pointer items-center justify-center rounded border border-white/30 hover:bg-white/15"
+			aria-label=${left ? t('Previous choice') : t('Next choice')}
+			@click=${() => change(left ? -1 : 1)}
+		>
+			${this.noKeys(index) ? (left ? '‹' : '›') : this.keyLabel(left ? '%left%' : '%right%', index)}
+		</button>`;
+		return frame(html`${head}
+			<div class="flex items-center gap-2">
+				${arrow(true)}
+				<span class="flex min-w-20 items-center justify-center gap-2">
+					${choosingTeam ? '' : html`<span class="size-4 rounded-full border border-white/50" style="background:${color}"></span>`}
+					${label}
+				</span>
+				${arrow(false)}
+			</div>
+			${this.renderButton(
+				this.keyLabel(!choosingTeam && this.teamMode ? t('%fire% Next') : t('%fire% Confirm'), index),
+				() => this.press(index),
+				'border-accent px-2'
+			)}
+			${leave}`);
 	}
 
 	private renderButton(
@@ -827,7 +1016,8 @@ export class JoinScreen extends AnimScreen {
 			rules.mode === 'score' ? t('{{n}} points', { n: rules.scoreTarget }) : livesLabel(rules.lives),
 			t(CPU_NAMES[rules.cpuLevel - 1] ?? ''),
 		];
-		const edit = store.mayEdit();
+		if (rules.teams === 2) parts.push(t('Two teams'));
+		const edit = this.canEdit();
 		return html`<div
 			class="rounded-lg bg-black/40 px-4 py-1.5 text-[1.15rem] font-bold text-white/85 ${edit ? 'cursor-pointer hover:bg-white/10' : ''}"
 			@click=${edit ? this.openRules : () => {}}
@@ -838,12 +1028,20 @@ export class JoinScreen extends AnimScreen {
 
 	private renderButtons(ready: boolean) {
 		const charge = this.inCharge();
-		const counting = this.online() ? countdownRunning() : !!this.startAt;
 		const buttons = [];
-		if (counting && this.ready.size)
-			buttons.push(this.renderButton(t('Cancel countdown'), () => this.cancelCountdown(), undefined, 'stop'));
-		if (charge && counting) buttons.push(this.renderButton(t('Start now'), this.start, undefined, 'start'));
-		if (charge && !counting)
+		if (this.counting()) {
+			if (charge)
+				buttons.push(this.renderButton(this.keyLabel(t('%gear% Start now')), this.start, undefined, 'start'));
+			if (this.canStop()) {
+				const last = this.glyphIndex();
+				const index =
+					this.inCharge() || this.ready.has(last) ? last : (this.roster.joined.find((c) => this.ready.has(c)) ?? last);
+				const hint = ControllerId.isGamepad(index) ? t('%cancel% %swap% Cancel countdown') : t('%swap% Cancel countdown');
+				buttons.push(this.renderButton(this.keyLabel(hint, index), () => this.cancelCountdown(), undefined, 'stop'));
+			}
+			return html`<div class="flex flex-wrap items-center justify-center gap-3">${buttons}</div>`;
+		}
+		if (charge)
 			buttons.push(
 				this.renderButton(
 					this.keyLabel(t('%gear% Start')),
@@ -852,27 +1050,32 @@ export class JoinScreen extends AnimScreen {
 					'start'
 				)
 			);
-		if (this.store()?.mayEdit())
+		if (this.canEdit())
 			buttons.push(this.renderButton(t('Match rules'), this.openRules, undefined, 'rules'));
 		if (this.online()) {
 			if (isHostHere())
 				buttons.push(
-					this.renderButton(t('Manage room'), () => void this.overlay(manageRoom), undefined, 'manage')
+					this.renderButton(t('Manage room'), this.openManagement, undefined, 'manage')
 				);
 			buttons.push(this.renderButton(roomPanelLabel(this.glyphIndex()), openRoomPanel, undefined, 'players'));
 			if (isHostHere() && !roomFull())
-				buttons.push(this.renderButton(inviteLabel(), () => void invite(), undefined, 'invite'));
+				buttons.push(this.renderButton(inviteLabel(), this.inviteToRoom, undefined, 'invite'));
 		}
 		buttons.push(
 			this.renderButton(
 				this.online() ? this.leaveLabel() : t('Back'),
-				this.online() ? askToLeaveRoom : this.back,
+				this.back,
 				undefined,
 				'back'
 			)
 		);
 		return html`<div class="flex flex-wrap items-center justify-center gap-3">${buttons}</div>
-			${this.noKeys() ? '' : html`<div class="text-[1rem] text-white/60">${this.keyLabel(t('%escape% Menu'))}</div>`}`;
+			${this.noKeys() ? '' : html`<div class="text-[1rem] text-white/60">
+				${this.ready.size && this.canEdit() && !this.coop
+					? html`${this.keyLabel(t('%left% %right% Move between slots'))} · `
+					: ''}
+				${this.keyLabel(t('%escape% Menu'))}
+			</div>`}`;
 	}
 
 	private renderStatus(problem: string, second: number) {
@@ -893,7 +1096,7 @@ export class JoinScreen extends AnimScreen {
 	private renderRoomNotes() {
 		const l = lobby();
 		if (!this.online() || !l?.room) return '';
-		const unlisted = l.listed !== null && l.visibility === 'private' && isHostHere();
+		const unlisted = l.listed !== null && l.visibility === 'private' && this.canEdit();
 		return html`${l.room.data.announcement ? html`<div class="max-w-[60rem] break-words text-center text-[1.15rem] leading-tight text-amber-200">${t('Announcement')} · ${l.room.data.announcement.slice(0, 120)}</div>` : ''}${
 			unlisted
 				? html`<div
@@ -902,7 +1105,7 @@ export class JoinScreen extends AnimScreen {
 						<span class="shrink-0 text-white/60">${t('Private room')}</span>
 						<span
 							class="min-w-0 flex-1 cursor-pointer truncate text-center font-mono text-accent select-text"
-							@click=${() => void invite()}
+							@click=${this.inviteToRoom}
 							>${roomInvite()}</span
 						>
 					</div>`
@@ -919,6 +1122,7 @@ export class JoinScreen extends AnimScreen {
 
 	render() {
 		const seats = this.seats();
+		const counting = this.counting();
 		const waiting = this.controllers().filter((index) => !this.roster.joined.includes(index));
 		const full = this.online() ? seatsLeft() <= 0 : this.roster.joined.length >= MAX_TANKS;
 		const problem = this.problem();
@@ -930,13 +1134,13 @@ export class JoinScreen extends AnimScreen {
 			<h2 class="text-[2.2rem] font-black">${title}</h2>
 			${this.renderRules()} ${this.renderRoomNotes()}
 			<p class="text-[1.15rem] text-white/75">
-				${isMobileDevice() ? t('Tap to join.') : this.keyLabel(t('Press %fire% to join. The first to press is P1, the next is P2.'))}
+				${counting ? '' : isMobileDevice() ? t('Tap to join.') : this.keyLabel(t('Press %fire% to join. The first to press is P1, the next is P2.'))}
 				${room ? (room.data.noWatch ? t('Spectators are disabled.') : t('A machine nobody joins on watches the match.')) : ''}
 			</p>
 			<div class="flex gap-4">${[0, 1, 2, 3].map((k) => this.renderSlot(seats[k], k))}</div>
 			<div class="flex min-h-[3.4rem] flex-wrap items-center justify-center gap-3">
 				${
-					full
+					full || counting
 						? ''
 						: waiting.map(
 								(index) =>

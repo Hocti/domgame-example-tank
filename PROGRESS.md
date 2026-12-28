@@ -5,17 +5,15 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
-## Tank control profiles and multiplayer UI
+## Tank! 0.22.4 — pad-first versus setup
 
-- Tank now derives local player names from device control profiles and migrates saved mappings
-  and seat names. See [the UI standard](AGENTS.md).
-- Added full-container online room browsing, selected tabs, ordered spoken languages,
-  temporary Tab hold, and colour, CPU and readiness controls. Medium CPUs correct their
-  deterministic aim after firing. Tank rooms now use protocol v13.
-- Tank's 764 tests and Pong's 514 regression tests passed, including rollback labs. All 316
-  shared input, UI and room panel tests passed. Web and Steam renderer builds passed. Chromium verified profile rename and reload,
-  simulated controller hotplug and sharing, portrait sizing, and two clients cancelling and
-  starting a match. Next: exercise physical gamepads and the installed Steam and PWA clients.
+- Online results now follow their vertical layout. Tab and Select share the temporary player
+  panel gesture. The panel's microphone button handles push-to-talk.
+- Ready players can move into CPU and empty slots. Setup separates colour, team and confirmation.
+  Two-team score matches use team totals. Countdown exposes only start and cancel actions.
+- Chromium drove keyboard, mouse and virtual gamepad input across couch and two online
+  clients, including guest cancellation and team sync. Web and Steam renderer builds passed.
+  Rooms use protocol v14. Next: verify on physical pads and installed clients. See [AGENTS.md](AGENTS.md).
 
 ## Tank! 0.22.2 — room links and saved hosts
 

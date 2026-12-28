@@ -4,7 +4,7 @@
 import type { LevelDef } from '../game/levels';
 import { RECIPES } from '../game/maps';
 import { MAX_TANKS, SCORE_HPS, SCORE_TARGETS, type VersusRules } from '../game/matchSetup';
-import { hostLevel, isHostHere, lobby, readSetup, setHostLevel, writeSetup, type CpuSeat } from '../net/online';
+import { countdownRunning, roomMatch, hostLevel, isHostHere, lobby, readSetup, setHostLevel, writeSetup, type CpuSeat } from '../net/online';
 import { myLevels } from '../store/levels';
 import { settings } from '../store/settings';
 import { CPU_NAMES } from './labels';
@@ -51,6 +51,7 @@ export const couchRules: RulesStore = {
 			cpus: Math.max(0, Math.min(MAX_TANKS - 1, Math.round(v.cpus) || 0)),
 			cpuLevel: CPU_NAMES[v.cpuLevel - 1] ? v.cpuLevel : 2,
 			cpuSeats: v.cpuSeats,
+			teams: v.teams === 2 ? 2 : 0,
 		};
 	},
 	level: () => myLevels().find((l) => l.id === couchLevelId),
@@ -71,9 +72,10 @@ export const roomRules: RulesStore = {
 		return room ? readSetup(room) : null;
 	},
 	level: hostLevel,
-	mayEdit: isHostHere,
+	mayEdit: () => isHostHere() && !countdownRunning() && !roomMatch(lobby()?.room),
 	set: writeSetup,
 	setMap(level, mapId) {
+		if (!this.mayEdit()) return;
 		setHostLevel(level);
 		writeSetup(level ? { levelName: level.name } : { levelName: '', mapId: mapId ?? RECIPES[0]!.id });
 	},

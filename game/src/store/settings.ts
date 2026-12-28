@@ -69,7 +69,8 @@ export type GameSettings = {
 		lives: number;
 		cpus: number;
 		cpuLevel: number;
-		cpuSeats: { level: number; color?: number }[];
+		cpuSeats: { level: number; color?: number; team?: number }[];
+		teams: 0 | 2;
 		mode: 'last' | 'score';
 		scoreTarget: number;
 		scoreHp: number;
@@ -130,6 +131,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
 		cpus: 3,
 		cpuLevel: 2,
 		cpuSeats: [],
+		teams: 0,
 		mode: 'score',
 		scoreTarget: 10,
 		scoreHp: 50,

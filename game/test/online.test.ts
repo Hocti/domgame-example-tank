@@ -209,6 +209,23 @@ describe('who plays on each machine', () => {
 		expect(joinProblem({ ...SETUP, cpus: 0 })).not.toBe('');
 	});
 
+	it('requires team confirmation and carries human and CPU teams into the match', async () => {
+		const { room, seats } = threeMachines();
+		const setup: RoomSetup = { ...SETUP, teams: 2, cpus: 1, cpuSeats: [{ level: 2, team: 0 }] };
+		Object.assign(room.data, encodeSetup(setup));
+		seats(0, [{ c: 0, ready: true }]);
+		seats(1, [{ c: 1, ready: true, team: 0 }]);
+		expect(joinProblem(setup)).toBe('Waiting for players to confirm.');
+		seats(0, [{ c: 0, ready: true, team: 0 }]);
+		expect(joinProblem(setup)).toBe('Both teams need a tank.');
+		seats(1, [{ c: 1, ready: true, team: 1 }]);
+		expect(joinProblem(setup)).toBe('');
+		await announceStart();
+		const match = takeStart()!;
+		expect(match.config.players.map((p) => p.team)).toEqual([0, 1, 0]);
+		match.session.dispose();
+	});
+
 	it('does not start while somebody who joined is out of contact', () => {
 		const { seats, peerState } = threeMachines();
 		seats(1, [{ c: 0 }]);

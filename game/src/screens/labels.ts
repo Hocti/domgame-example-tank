@@ -66,6 +66,10 @@ export function seatTag(config: MatchConfig, i: number): string {
 /** `icon` names a picture of `assets/icons/`. */
 export type Outcome = { text: string; color: string; icon: string; good: boolean };
 
+export function hasAllies(config: MatchConfig): boolean {
+	return !config.solo && new Set(config.players.map((p) => p.team)).size < config.players.length;
+}
+
 /**
  * How a finished match reads on this machine. With one player here it is their victory or
  * defeat; with several, or none, it names the winner in their colour.
@@ -89,7 +93,9 @@ export function outcomeOf(config: MatchConfig, state: TanksState): Outcome {
 	}
 	const winner = config.players.findIndex((p) => p.team === state.winner);
 	return {
-		text: t('{{who}} wins!', { who: seatLabel(config, winner) }),
+		text: t('{{who}} wins!', {
+			who: hasAllies(config) ? t('Team {{n}}', { n: state.winner + 1 }) : seatLabel(config, winner),
+		}),
 		color: seatCss(config.players[winner]!.color),
 		icon: 'ui-trophy',
 		good: !config.players[winner]!.cpu,

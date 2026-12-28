@@ -22,7 +22,7 @@ import { ONLINE_GAME_ID, SIGNAL_SERVER } from '../identity';
 import type { LevelDef } from '../game/levels';
 import { tanksMatchGame, type TanksMatchSession } from '../game/matchGame';
 import { tuningFingerprint } from '../game/tuning';
-import { MAX_TANKS, scoreRules, type VersusRules } from '../game/matchSetup';
+import { MAX_TANKS, scoreRules, versusTeam, versusTeamProblem, type VersusRules } from '../game/matchSetup';
 
 import type { MatchConfig, PlayerSetup, TanksState } from '../game/types';
 import {
@@ -125,8 +125,8 @@ export const ROLLBACK_START = 6;
  * controller on its own machine (meaningless anywhere else); `n` is what that machine calls them —
  * their control profile name. Ready and color travel with the seat.
  */
-export type CpuSeat = { level: number; color?: number };
-export type SeatData = { c: number; n: string; color?: number; ready?: boolean };
+export type CpuSeat = { level: number; color?: number; team?: number };
+export type SeatData = { c: number; n: string; color?: number; ready?: boolean; team?: number };
 
 /** The longest player name the room passes on; a longer one is cut. */
 const MAX_SEAT_NAME = 16;
@@ -146,6 +146,7 @@ export type RoomSeat = {
 	name: string;
 	controllerIndex: number;
 	color?: number;
+	team?: number;
 	ready: boolean;
 	/** On this machine: its controller is one of ours. */
 	local: boolean;
@@ -161,7 +162,7 @@ export type RoomSeat = {
 export type RoomMatch = {
 	id: string;
 	machines: string[];
-	seats: { m: string; c: number; name: string; color?: number }[];
+	seats: { m: string; c: number; name: string; color?: number; team?: number }[];
 	cpuSeats?: CpuSeat[];
 };
 
@@ -335,11 +336,16 @@ function readColor(value: unknown): number | undefined {
 		: undefined;
 }
 
+function readTeam(value: unknown): number | undefined {
+	return value === 0 || value === 1 ? value : undefined;
+}
+
 function readCpuSeats(value: unknown): CpuSeat[] | undefined {
 	if (!Array.isArray(value)) return undefined;
 	return value.slice(0, MAX_TANKS - 1).map((seat) => ({
 		level: [1, 2, 3].includes(seat?.level) ? seat.level : 2,
 		color: readColor(seat?.color),
+		team: readTeam(seat?.team),
 	}));
 }
 
@@ -356,6 +362,7 @@ export function readSetup(room: { data: Readonly<Record<string, string>> } | Roo
 			!Number.isInteger(v.timeLimitSec) ||
 			!Number.isInteger(v.lives) ||
 			(v.mode !== 'last' && v.mode !== 'score') ||
+			(v.teams !== undefined && v.teams !== 0 && v.teams !== 2) ||
 			!Number.isInteger(v.scoreTarget) ||
 			!Number.isInteger(v.scoreHp) ||
 			!Number.isInteger(v.cpus) ||
@@ -381,7 +388,7 @@ export function readSetup(room: { data: Readonly<Record<string, string>> } | Roo
 /** Host: change some of the room's settings. Everyone, the host included, reads them back from the room. */
 export function writeSetup(patch: Partial<RoomSetup>): void {
 	const setup = live?.room && readSetup(live.room);
-	if (!setup || !isHostHere()) return;
+	if (!setup || !isHostHere() || countdownRunning() || roomMatch(live?.room)) return;
 	void live!.setRoomData(encodeSetup({ ...setup, ...patch })).catch(() => {});
 }
 
@@ -431,6 +438,7 @@ function parseSeats(raw: string | undefined): SeatData[] {
 					c: s.c!,
 					n,
 					...(s.color === undefined ? {} : { color: readColor(s.color) }),
+					...(readTeam(s.team) === undefined ? {} : { team: readTeam(s.team) }),
 					...(s.ready === undefined ? {} : { ready: s.ready === true }),
 				}) >= MAX_TANKS
 			)
@@ -471,6 +479,7 @@ export function roomSeats(): RoomSeat[] {
 			name: onlineName(m.name, s.n),
 			controllerIndex: s.c,
 			color: s.color,
+			team: s.team,
 			ready: s.ready !== false,
 			local: m.id === live!.self?.id,
 			index,
@@ -527,8 +536,13 @@ export function joinProblem(setup: RoomSetup): string {
 	if (!seats.length) return t('Nobody has joined yet.');
 	const late = seats.find((s) => isAway(s.memberId));
 	if (late) return t('Waiting for {{who}}…', { who: late.name });
-	if (seats.some((s) => !s.ready)) return t('Waiting for players to confirm.');
-	const problem = startProblem(setup, seats.length);
+	if (seats.some((s) => !s.ready || (setup.teams === 2 && s.team === undefined))) return t('Waiting for players to confirm.');
+	const problem =
+		startProblem(setup, seats.length) ||
+		versusTeamProblem(setup, [
+			...seats.map((s) => s.team),
+			...Array.from({ length: cpusThatFit(setup, seats.length) }, (_, i) => setup.cpuSeats?.[i]?.team),
+		]);
 	return problem && t(problem);
 }
 
@@ -574,7 +588,7 @@ export async function announceStart(): Promise<void> {
 	if (!setup || joinProblem(setup)) return;
 	const seats = roomSeats()
 		.slice(0, MAX_TANKS)
-		.map((s) => ({ m: s.memberId, c: s.controllerIndex, name: s.name, color: s.color }));
+		.map((s) => ({ m: s.memberId, c: s.controllerIndex, name: s.name, color: s.color, team: setup.teams === 2 ? s.team : undefined }));
 	const machines = room.members
 		.filter((m) => whereabouts(m) === 'join' && (!room.data.noWatch || m.isHost || seats.some((s) => s.m === m.id)))
 		.map((m) => m.id);
@@ -645,13 +659,13 @@ export function takeStart(): OnlineMatch | null {
 		controllerIndex: s.m === self.id ? s.c : -1,
 		name: s.name,
 		cpu: 0,
-		team: i,
+		team: versusTeam(setup, i, s.team),
 		color: readColor(s.color) ?? i,
 	}));
 	for (let k = 0; k < cpus; k++) {
 		const i = players.length;
 		const cpu = readCpuSeats(start.cpuSeats)?.[k];
-		players.push({ controllerIndex: -1, cpu: cpu?.level ?? setup.cpuLevel, team: i, color: cpu?.color ?? i });
+		players.push({ controllerIndex: -1, cpu: cpu?.level ?? setup.cpuLevel, team: versusTeam(setup, i, cpu?.team), color: cpu?.color ?? i });
 	}
 	const config: MatchConfig = {
 		mapId: setup.mapId,

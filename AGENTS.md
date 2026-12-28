@@ -529,11 +529,15 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
   public one a password. A private room is in no list; its link stands in the room. The server
   checks the password, and gives out no address before the right one.
 - **A code is pasted, never typed**: a read-only box and a paste button; a wrong format shows only a warning.
-- **Tab is reserved** for the player panel. Tap toggles it and a hold shows it until release.
+- **Tab is reserved** for the player panel. Gamepad Select uses the same roompanel gesture. A tap toggles it,
+  and a hold shows it until release. The microphone button in the panel handles push-to-talk.
 - **Every person at a machine plays** (root AGENTS.md 26). A room is `JoinScreen`, the same screen
   as couch versus. Seats travel in member data with their controller, profile name, colour and
-  ready state. The host records the order of first joins in room data. A phone offers one seat,
-  `SOLO_CONTROLLER`. CPUs fill the remaining corners.
+  ready state and team. The host records the order of first joins in room data. A phone offers one seat,
+  `SOLO_CONTROLLER`. CPUs fill the remaining corners. Ready players can move left or right from
+  their own seat to CPU and empty slots when their machine can edit them.
+- **Two teams** adds a team choice between colour and Ready. Defaults alternate by corner,
+  either team needs at least one tank, and score matches sum the tanks' points by team.
 - **The host starts by hand** after at least one player joins and everyone seated confirms.
   A machine with nobody seated watches the match if spectators are allowed.
 - **A room outlives its matches** (owner, 2026-12-15). Pause › Back to the waiting room takes a guest
@@ -586,12 +590,13 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
   browser profile. With Steam available, use the signed-in Steam ID. Keep the separate lobby
   identity token private.
 - **Room management**: hosts can lock admission, post an announcement and cancel a countdown.
-  Between matches, hosts can change visibility, password and invitation. A replacement code
+  A seated guest can cancel the countdown by becoming unready. Hide room management during
+  countdown and play. Between matches, hosts can change visibility, password and invitation. A replacement code
   revokes the current invitation. Guests can suggest Replay from results. Only the host starts it.
   Replacing a local controller keeps the simulation seat and peer ownership intact.
 - **Tank's desktop shell uses WebRTC.** Pong's Steam lobby adapter is the reference for Tank's
   future native Steam transport.
-- Bump `ONLINE_GAME_ID` (v13 now) when the wire changes (`TankInput`, `MatchConfig`, `RoomSetup`, the
+- Bump `ONLINE_GAME_ID` (v14 now) when the wire changes (`TankInput`, `MatchConfig`, `RoomSetup`, the
   simulation's rules): two builds that would desync then stop seeing each other's rooms. The balance files
   need no bump: rooms are listed under `ONLINE_GAME_ID.<tuningFingerprint()>`, and F5 does
   nothing while this machine is online.

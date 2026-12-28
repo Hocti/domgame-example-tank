@@ -374,6 +374,7 @@ export class OnlineScreen extends AnimScreen {
 					timeLimitSec: v.timeLimitSec,
 					lives: v.lives,
 					mode: v.mode,
+					teams: v.teams,
 					scoreTarget: v.scoreTarget,
 					scoreHp: v.scoreHp,
 					cpus: Math.min(v.cpus, MAX_TANKS - 1),

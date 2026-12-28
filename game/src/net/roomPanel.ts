@@ -24,6 +24,7 @@ import { nav } from '../app';
 import { seatCss } from '../game/palette';
 import { sfx } from '../audio/sfx';
 import {
+	countdownRunning,
 	AUTO_ROLLBACK,
 	ROLLBACK_START,
 	activeSession,
@@ -109,10 +110,10 @@ function members(): RoomMember[] {
 			reconnecting: isAway(m.id),
 		};
 		if (match && match.machines.includes(m.id) && at === 'match')
-			row.players = match.seats.flatMap((s, k) => (s.m === m.id ? [{ name: s.name, color: seatCss(k) }] : []));
+			row.players = match.seats.flatMap((s, k) => (s.m === m.id ? [{ name: s.name, color: seatCss(s.color ?? k), team: s.team ?? k }] : []));
 		else if (match) row.status = t('Waiting for the next match');
 		else if (at === 'join')
-			row.players = seats.flatMap((s, k) => (s.memberId === m.id ? [{ name: s.name, color: seatCss(k) }] : []));
+			row.players = seats.flatMap((s, k) => (s.memberId === m.id ? [{ name: s.name, color: seatCss(s.color ?? k) }] : []));
 		else row.status = t('On the way');
 		row.status = presence(m.data) ?? (row.progress !== undefined ? t('Loading…') : row.status);
 		return row;
@@ -160,13 +161,15 @@ const port: RoomPort = {
 	powers() {
 		const l = lobby();
 		const playing = !!roomMatch(l?.room);
+		const counting = countdownRunning();
 		return {
-			kick: !!l?.caps.kick,
-			transferHost: !!l?.caps.transferHost && !playing,
+			kick: !counting && !!l?.caps.kick,
+			transferHost: !!l?.caps.transferHost && !playing && !counting,
 			transferHostNote: playing ? t('To hand the room to somebody, end the match first.') : undefined,
 			// The room screen has the invite, with its link and QR code.
 			invite: false,
-			tuning: true,
+			tuning: !counting,
+			manage: !counting && !playing,
 			voice: true,
 		};
 	},
@@ -209,7 +212,7 @@ const port: RoomPort = {
 	},
 
 	setTuning(patch) {
-		if (!isHostHere()) return;
+		if (!isHostHere() || countdownRunning()) return;
 		const session = activeSession();
 		if (session) {
 			const { inputDelay, rollbackFrames, autoDelay: delay, autoRollback: rollback } = patch;
@@ -305,6 +308,7 @@ export function initGameRoomPanel(): void {
 		t,
 		noticeVolume: () => settings.get().audio.se / 100,
 		tabKey: () => true,
+		infoShowsPanel: true,
 	});
 }
 

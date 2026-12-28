@@ -171,6 +171,7 @@ export class MatchRulesPanel extends AnimPanel {
 
 	private onMode = (): void =>
 		this.set({ mode: MODES.find((m) => modeLabel(m) === this.valueOf('mode')) ?? 'score' });
+	private onTeams = (): void => this.set({ teams: this.valueOf('teams') === t('Two teams') ? 2 : 0 });
 	private onTime = (): void =>
 		this.set({ timeLimitSec: TIME_LIMITS.find((sec) => timeLabel(sec) === this.valueOf('time')) ?? 0 });
 	private onScoreTarget = (): void => this.set({ scoreTarget: Number(this.valueOf('score-target')) || 10 });
@@ -228,6 +229,13 @@ export class MatchRulesPanel extends AnimPanel {
 				help=${MODE_HELP}
 				@callback=${this.onMode}
 				>${t('Mode')}</app-select
+			>
+			<app-select
+				name="teams"
+				options=${[t('Free-for-all'), t('Two teams')].join(',')}
+				value=${rules.teams === 2 ? t('Two teams') : t('Free-for-all')}
+				@callback=${this.onTeams}
+				>${t('Teams')}</app-select
 			>
 			<app-select
 				name="time"

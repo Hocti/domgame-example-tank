@@ -197,6 +197,19 @@ describe('how a score match ends', () => {
 		expect([s.phase, s.winner]).toEqual([Phase.ended, 0]);
 	});
 
+	it('adds allied tanks’ points toward one win target', () => {
+		const game = startGame(OPEN, [human(0), human(0), human(1)], { score: { target: 5, hp: 50 } });
+		const s = game.fullState;
+		s.tanks[0]!.score = 2;
+		s.tanks[1]!.score = 2;
+		s.tanks[2]!.score = 4;
+		run(game, 1);
+		expect(s.phase).toBe(Phase.play);
+		kill(game, 2, 1);
+		run(game, 1);
+		expect([s.phase, s.winner]).toEqual([Phase.ended, 0]);
+	});
+
 	it('is won on time by whoever leads, with nothing collapsing', () => {
 		const { game, s, c } = match({}, { timeLimitSec: 2 });
 		expect(collapseTick(c, 0)).toBe(Infinity);

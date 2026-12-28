@@ -1,7 +1,7 @@
 import { keepFixedRoomKey } from '../net/playerIdentity';
 import { TextPrompt } from '../components/TextPrompt';
 import { t } from '../i18n';
-import { isHostHere, lobby, roomMatch } from '../net/online';
+import { countdownRunning, isHostHere, lobby, roomMatch } from '../net/online';
 import { roomNotice } from '../net/roomPanel';
 import { ChoicePanel, type Choice } from './ChoicePanel';
 import { MAX_PASSWORD } from './roomLink';
@@ -9,8 +9,10 @@ import { MAX_PASSWORD } from './roomLink';
 export async function manageRoom(): Promise<void> {
 	const l = lobby();
 	const room = l?.room;
-	if (!room || !l || !isHostHere()) return;
-	const valid = () => lobby() === l && l.room?.id === room.id && isHostHere();
+	if (!room || !l) return;
+	const valid = () =>
+		lobby() === l && l.room?.id === room.id && isHostHere() && !countdownRunning() && !roomMatch(l.room);
+	if (!valid()) return;
 	const listed = l.listed !== null;
 	const hidden = l.visibility === 'private';
 	const choices: Choice[] = [

@@ -10,10 +10,11 @@ import { playAsBoss } from '../cheats';
 import { campaignConfig } from '../game/matchSetup';
 import { TIRES, WEAPONS } from '../game/items';
 import { seatCss } from '../game/palette';
+import { teamScores } from '../game/score';
 import type { MatchConfig, TanksState } from '../game/types';
 import { settings } from '../store/settings';
 import { recordClear, recordLoss, stageStarts } from '../store/campaign';
-import { outcomeOf, seatLabel, strengthLabel } from './labels';
+import { hasAllies, outcomeOf, seatLabel, strengthLabel } from './labels';
 import { PANEL_STYLE } from './panelStyle';
 import { AnimPanel } from './transitions';
 import '../components';
@@ -48,7 +49,7 @@ export class ResultPanel extends AnimPanel {
 	private suggest = (event: CustomEvent<{ value: string }>) => {
 		const l = lobby(),
 			match = roomMatch(l?.room);
-		if (!this.online || !match || isHostHere()) return;
+		if (!this.online || !match || isHostHere() || event.detail.value === 'leave') return;
 		void l?.setSelfData({ suggestion: match.id + '-' + event.detail.value }).catch(() => {});
 	};
 	private decide = async (event: CustomEvent<string>) => {
@@ -128,6 +129,8 @@ export class ResultPanel extends AnimPanel {
 		const hasNext = stage !== undefined && this.won() && stage + 1 < campaignStages().length;
 		const allClear = stage !== undefined && this.won() && stage + 1 === campaignStages().length;
 		const o = outcomeOf(this.config, this.state);
+		const teams = hasAllies(this.config);
+		const totals = teams && this.config.score ? teamScores(this.state, this.config) : null;
 		const best = Math.max(...this.state.tanks.map((k) => k.kills));
 		return html`<div class="flex h-full w-[58rem] max-w-[92vw] flex-col text-center">
 			<h2
@@ -136,6 +139,9 @@ export class ResultPanel extends AnimPanel {
 			>
 				${icon(o.icon)} ${o.text}
 			</h2>
+			${totals ? html`<div class="flex justify-center gap-4 text-amber-300">
+				${[...totals].map(([team, points]) => html`<span>${t('Team {{n}}', { n: team + 1 })} · ${points}</span>`)}
+			</div>` : ''}
 			${allClear ? html`<p class="text-[1.1rem] text-accent">${t('You cleared the whole campaign!')}</p>` : ''}
 			<div class="mt-3 flex min-h-0 flex-1 gap-5">
 				<div class="min-h-0 flex-1">
@@ -157,6 +163,7 @@ export class ResultPanel extends AnimPanel {
 													: ''
 											}</span
 										>
+										${teams ? html`<span class="text-xs text-white/65">${t('Team {{n}}', { n: p.team + 1 })}</span>` : ''}
 										${this.gear(i)}
 									</span>
 									<span class="shrink-0"
@@ -182,11 +189,11 @@ export class ResultPanel extends AnimPanel {
 						? html`<app-list class="block w-[16rem] shrink-0 text-[1.3rem]">
 								<app-replay
 									name="suggest"
-									options="replay,room"
+									options=${isHostHere() ? 'replay,room' : 'replay,room,leave'}
 									@advisorycursor=${this.suggest}
 									@decide=${this.decide}
+									@leaveresults=${() => nav.toRoom()}
 								></app-replay>
-								${!isHostHere() ? html`<app-btn name="room" @callback=${() => nav.toRoom()}>${t('Leave results')}</app-btn>` : ''}
 							</app-list>`
 						: html`<app-list class="block w-[16rem] shrink-0 text-[1.3rem]">
 								${hasNext ? html`<app-btn name="next" @callback=${this.next}>${t('Next stage')}</app-btn>` : ''}

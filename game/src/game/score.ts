@@ -11,8 +11,8 @@ import { ITEMS, Item, Weapon, weaponItem } from './items';
 import { powerUp } from './mapgen';
 import { ITEM_CHARS, type MapDef } from './maps';
 import { frameDraw } from './random';
-import { crownTheLeader, ev, teamOf } from './rules';
-import { Phase, Tile, type CrownState, type TanksConst, type TanksState } from './types';
+import { crownTheLeader, ev } from './rules';
+import { Phase, Tile, type CrownState, type MatchConfig, type TanksConst, type TanksState } from './types';
 import { cellCenter, isGround, tankOverlapsCell } from './world';
 
 export function buildCrown(c: TanksConst): CrownState | null {
@@ -33,6 +33,16 @@ export function moneyless(map: MapDef): MapDef {
 	return { ...map, rows, stalls: [], ...(items ? { items } : {}) };
 }
 
+/** Every tank contributes its points to its team. */
+export function teamScores(s: TanksState, config: MatchConfig): Map<number, number> {
+	const totals = new Map<number, number>();
+	s.tanks.forEach((tank, i) => {
+		const team = config.players[i]!.team;
+		totals.set(team, (totals.get(team) ?? 0) + tank.score);
+	});
+	return totals;
+}
+
 /** One frame of what only a score match has: the crown on the ground running out, new power-ups, the end. */
 export function stepScore(s: TanksState, c: TanksConst): void {
 	const crown = s.crown;
@@ -45,15 +55,16 @@ export function stepScore(s: TanksState, c: TanksConst): void {
 	}
 	if (s.tick % Math.max(1, Math.round(TUNE.SCORE_RESTOCK_FRAMES)) === 0) restock(s, c);
 
-	const best = Math.max(...s.tanks.map((t) => t.score));
-	const leaders = s.tanks.flatMap((t, i) => (t.score === best ? [i] : []));
+	const totals = teamScores(s, c.config);
+	const best = Math.max(...totals.values());
+	const leaders = [...totals].filter(([, score]) => score === best);
 	// Level on points — or nobody on the board yet — and it is not over, whatever the clock says.
 	if (best === 0 || leaders.length !== 1) return;
 	const limit = c.config.timeLimitSec * FPS;
 	if (best < rules.target && !(limit > 0 && s.tick >= TUNE.READY_FRAMES + limit)) return;
 	s.phase = Phase.ended;
 	s.phaseTimer = TUNE.END_FRAMES;
-	s.winner = teamOf(c, leaders[0]!);
+	s.winner = leaders[0]![0];
 }
 
 /**

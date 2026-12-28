@@ -866,3 +866,25 @@ Choosing color…,Choosing color…,正在選色…
 Color,Color,顏色
 %dpad_left% %dpad_right% Color · %fire% Confirm,%dpad_left% %dpad_right% Color · %fire% Confirm,%dpad_left% %dpad_right% 選色 · %fire% 確認
 Close the room?,Close the room?,要關閉房間嗎？
+Hold the microphone button to speak.,Hold the microphone button to speak.,按住麥克風按鈕說話。
+Select the microphone to turn it on or off.,Select the microphone to turn it on or off.,選擇麥克風可開啟或關閉收音。
+%up% %down% Choose · %confirm% Confirm,%up% %down% Choose · %confirm% Confirm,%up% %down% 選擇 · %confirm% 確認
+%up% %down% Suggest · Host decides,%up% %down% Suggest · Host decides,%up% %down% 提議 · 由房主決定
+%fire% Add a CPU,%fire% Add a CPU,%fire% 新增電腦玩家
+%fire% Configure,%fire% Configure,%fire% 設定
+%fire% Confirm,%fire% Confirm,%fire% 確認
+%fire% Next,%fire% Next,%fire% 下一步
+%swap% Edit,%swap% Edit,%swap% 修改
+%gear% Start now,%gear% Start now,%gear% 立即開始
+%cancel% %swap% Cancel countdown,%cancel% %swap% Cancel countdown,%cancel% %swap% 取消倒數
+%swap% Cancel countdown,%swap% Cancel countdown,%swap% 取消倒數
+%left% %right% Move between slots,%left% %right% Move between slots,%left% %right% 在席位間移動
+Team {{n}},Team {{n}},第 {{n}} 隊
+Both teams need a tank.,Both teams need a tank.,兩隊都至少要有一輛坦克。
+Change team,Change team,換隊
+Teams,Teams,隊伍
+Two teams,Two teams,雙隊對戰
+Free-for-all,Free-for-all,各自為戰
+Choosing…,Choosing…,設定中…
+Previous choice,Previous choice,上一個選項
+Next choice,Next choice,下一個選項
