@@ -165,7 +165,7 @@ export class CampaignScreen extends AnimScreen {
 		>
 			<h2 class="${compact ? 'text-[2rem]' : 'text-[2.4rem]'} font-black">${t('Stage select')}</h2>
 			<app-list class="block w-[44rem] ${compact ? 'text-[1rem]' : 'text-[1.3rem]'}">
-				<app-hori class="block border-b border-accent/60" role="tablist">
+				<app-hori class="block" role="tablist">
 					${TABS.map(
 						(name, k) =>
 							html`<app-btn

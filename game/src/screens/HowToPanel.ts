@@ -138,7 +138,7 @@ export class HowToPanel extends AnimPanel {
 						${t('Armour takes every hit before HP does, and grows back once you stay out of fire for a moment. A tank is destroyed when its HP is gone.')}
 					</p>
 					<p class="mt-2 text-white/70">
-						${t('A destroyed tank leaves coins, every weapon, tyre and upgrade it had picked up, and sometimes a repair kit, where it stood: they belong to whoever gets there first.')}
+						${t('In versus, the leader drops all gear. Other tanks keep the weapon in hand, and tanks in last place also keep their tyres. Break obstacles to find repair kits and weapons.')}
 					</p>
 					<p class="mt-2 text-white/70">
 						${t('A frame marks gear that lasts: red a weapon, green a special weapon, orange a bomb, blue tyres, yellow an upgrade.')}
@@ -239,7 +239,7 @@ export class HowToPanel extends AnimPanel {
 		return html`<div class="w-[62rem] text-[0.95rem] leading-snug">
 			<h2 class="mb-2 text-center text-[1.6rem] font-black">${t('How to play')}</h2>
 			<app-list class="block">
-				<app-hori class="block border-b border-accent/60" role="tablist">
+				<app-hori class="block" role="tablist">
 					${PAGES.map(
 						(name, k) =>
 							html`<app-btn

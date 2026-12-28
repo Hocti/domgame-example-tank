@@ -1,5 +1,4 @@
 // Register every screen (side-effect).
-import './TitleScreen';
 import './MainMenu';
 import './CampaignScreen';
 import './LevelsScreen';

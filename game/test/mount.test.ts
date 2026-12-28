@@ -1,4 +1,4 @@
-// End-to-end boot check: mountGame() must put a visible title screen in the container, and the
+// End-to-end boot check: mountGame() must show the start prompt, and the
 // first press must reach the main menu. Anything that throws inside mountGame leaves an empty
 // div and no error anywhere the other tests look.
 import { describe, it, expect, vi } from 'vitest';
@@ -23,8 +23,21 @@ describe('mountGame', () => {
 		document.body.appendChild(container);
 		await expect(mountGame(container)).resolves.toBeUndefined();
 		await new Promise((r) => setTimeout(r, 0));
-		expect(container.querySelector('app-title')).not.toBeNull();
-		expect(container.textContent?.trim()).not.toBe('');
+		const menu = container.querySelector('app-mainmenu');
+		const logo = menu?.querySelector('h1');
+		const radar = menu?.querySelector('.tank-radar');
+		expect(logo).not.toBeNull();
+		expect(radar).not.toBeNull();
+		expect(menu?.querySelector('.tank-start-prompt')).not.toBeNull();
+		expect(menu?.querySelector('app-btn[name=campaign]')).toBeNull();
+		menu?.querySelector('.tank-main-menu')?.dispatchEvent(new PointerEvent('pointerdown'));
+		await vi.waitFor(() => expect(menu?.querySelector('app-btn[name=campaign].active')).not.toBeNull());
+		expect(menu?.querySelector('.tank-start-prompt')).toBeNull();
+		expect(menu?.querySelector('h1')).toBe(logo);
+		expect(menu?.querySelector('.tank-radar')).toBe(radar);
+		nav.toTitle();
+		await vi.waitFor(() => expect(menu?.querySelector('.tank-start-prompt')).not.toBeNull());
+		expect(menu?.querySelector('.tank-radar')).toBe(radar);
 
 		try {
 			changeLanguage('en');

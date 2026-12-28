@@ -81,19 +81,19 @@ export class ControlsPanel extends AnimPanel {
 		settings.set({
 			touch: {
 				mode: TOUCH_MODES.find((m) => this.touchLabel(m) === this.valueOf('touch-mode')) ?? 'auto',
-				size: Number(this.valueOf('touch-size').replace('%', '')),
-				opacity: Number(this.valueOf('touch-opacity').replace('%', '')),
 			},
 		});
 		this.requestUpdate();
 	};
 
-	private onAutoAim = () => {
-		settings.set({ controls: { autoAim: this.valueOf('auto-aim') === t('On') } });
+	private onAutoAim = (event: CustomEvent<boolean>) => {
+		settings.set({ controls: { autoAim: event.detail } });
+		this.requestUpdate();
 	};
 
-	private onAutoEquip = () => {
-		settings.set({ controls: { autoEquip: this.valueOf('auto-equip') === t('On') } });
+	private onAutoEquip = (event: CustomEvent<boolean>) => {
+		settings.set({ controls: { autoEquip: event.detail } });
+		this.requestUpdate();
 	};
 
 	private folded(): boolean {
@@ -111,6 +111,10 @@ export class ControlsPanel extends AnimPanel {
 		sfx('click');
 		this.requestUpdate();
 	};
+
+	private onTouchAdjust(key: 'size' | 'opacity'): void {
+		settings.set({ touch: { [key]: Number(this.valueOf(`touch-${key}`).replace('%', '')) } });
+	}
 
 	private onZoom = () => {
 		settings.set({ view: { zoom: Number(this.valueOf('zoom').replace('%', '')) } });
@@ -165,23 +169,21 @@ export class ControlsPanel extends AnimPanel {
 										>${t('Gamepad')} (${count})</app-btn
 									>`
 						}
-						<app-select
+						<app-toggle
 							dense
 							name="auto-aim"
-							options=${[t('Off'), t('On')].join(',')}
-							value=${settings.get().controls.autoAim ? t('On') : t('Off')}
+							?checked=${settings.get().controls.autoAim}
 							help=${t2('With nothing aiming, the turret turns to the enemy with the least HP in a clear straight line, and stays on it between shots.')}
 							@callback=${this.onAutoAim}
-							>${t('Auto-aim')}</app-select
+							>${t('Auto-aim')}</app-toggle
 						>
-						<app-select
+						<app-toggle
 							dense
 							name="auto-equip"
-							options=${[t('Off'), t('On')].join(',')}
-							value=${settings.get().controls.autoEquip ? t('On') : t('Off')}
+							?checked=${settings.get().controls.autoEquip}
 							help=${t2('On: a weapon or tyre you pick up is put on at once. Off: it is yours, but what you hold and drive on stays until you change it yourself.')}
 							@callback=${this.onAutoEquip}
-							>${t('Put on new gear')}</app-select
+							>${t('Put on new gear')}</app-toggle
 						>
 						<div class="mt-2 text-[0.85rem] font-bold text-white/60">${t('Touch controls')}</div>
 						<app-select
@@ -197,18 +199,20 @@ export class ControlsPanel extends AnimPanel {
 							showTouch
 								? html` <app-select
 											dense
+											adjust
 											name="touch-size"
 											options=${pct(SIZES)}
 											value=${`${touch.size}%`}
-											@callback=${this.onTouch}
+											@callback=${() => this.onTouchAdjust('size')}
 											>${t('Size')}</app-select
 										>
 										<app-select
 											dense
+											adjust
 											name="touch-opacity"
 											options=${pct(OPACITIES)}
 											value=${`${touch.opacity}%`}
-											@callback=${this.onTouch}
+											@callback=${() => this.onTouchAdjust('opacity')}
 											>${t('Opacity')}</app-select
 										>
 										<app-btn
@@ -222,6 +226,7 @@ export class ControlsPanel extends AnimPanel {
 						<div class="mt-2 text-[0.85rem] font-bold text-white/60">${t('Camera')}</div>
 						<app-select
 							dense
+							adjust
 							name="zoom"
 							options=${pct(ZOOMS)}
 							value=${`${ZOOMS.includes(settings.get().view.zoom) ? settings.get().view.zoom : 100}%`}

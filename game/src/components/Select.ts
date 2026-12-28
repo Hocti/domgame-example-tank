@@ -1,54 +1,64 @@
-// Owned component. Edit freely.
+import { YES, type Input } from 'controlwrap';
 import { DguSelector, register, html } from 'domgameui';
 import { sfx } from '../audio/sfx';
-import { t2 } from '../i18n';
+import { t, t2 } from '../i18n';
 
 export class Select extends DguSelector {
 	static readonly tag = 'app-select';
 	private _wasActive = false;
 
-	// `options` and `value` are both live — the base observes them (see DguSelector). Rows whose
-	// choices are discovered rather than declared depend on it: the monitors attached, the
-	// refresh rates this screen offers, the profiles saved so far.
+	/** An adjustment row only changes through its arrows. */
+	private get adjustment(): boolean {
+		return this.hasAttribute('adjust');
+	}
+
+	private get canChange(): boolean {
+		return !this.lock && !this.unselectable && this.optionArray.length > 1;
+	}
+
+	override add(delta: -1 | 1): void {
+		if (this.canChange) super.add(delta);
+	}
+
+	private step(delta: -1 | 1, event: Event): void {
+		event.stopPropagation();
+		this.add(delta);
+	}
+
 	render() {
-		const dim = this.lock ? 'opacity-40 grayscale pointer-events-none' : '';
+		const bordered = this.canChange && !this.adjustment;
+		const label = html`${this.label ?? ''}${this.content}`;
 		return html`<div
-			class="flex w-full items-center justify-between gap-4 rounded-xl border px-4 ${this.hasAttribute('dense') ? 'py-1' : 'py-2.5'} transition-all duration-150 ${dim}
-				${this.activeAny ? 'dgu-selected bg-accent/15 border-accent/70' : 'bg-white/5 border-white/10 hover:bg-white/[0.08]'}"
+			class="tank-select ${bordered ? 'tank-cut tank-choice' : 'tank-adjust'} flex w-full items-center justify-between gap-2 px-4 ${this.hasAttribute('dense') ? 'py-1' : 'py-1.5'}"
+			@click=${bordered ? () => this.add(1) : undefined}
 		>
-			<span class="flex items-center gap-3 ${this.activeAny ? 'text-white' : 'text-white/80'}">
-				<span
-					class="dgu-caret text-accent text-sm ${this.activeAny ? 'inline-block' : 'invisible'}"
-					aria-hidden="true"
-					>▶</span
-				>
-				${this.label ?? ''}${this.content}
+			<span class="flex min-w-0 items-center gap-2">
+				<span class="tank-marker" aria-hidden="true"></span>
+				<span class="min-w-0 break-words">${label}</span>
 			</span>
-			<span class="flex items-center gap-1">
-				<button
-					class="grid h-8 w-8 place-items-center rounded-md text-white/70 hover:bg-white/10 hover:text-white cursor-pointer"
-					@click=${() => this.add(-1)}
-				>
-					◀
-				</button>
-				<span
-					class="min-w-[8rem] rounded-md px-3 py-1 text-center font-semibold ${
-						this.activeAny ? 'bg-accent/20 text-accent' : 'bg-black/30 text-white'
-					}"
-					>${this.value}</span
-				>
-				<button
-					class="grid h-8 w-8 place-items-center rounded-md text-white/70 hover:bg-white/10 hover:text-white cursor-pointer"
-					@click=${() => this.add(1)}
-				>
-					▶
-				</button>
+			<span class="flex shrink-0 items-center">
+				<button type="button" class="tank-arrow" ?disabled=${!this.canChange}
+					aria-label=${t('Left')} @click=${(event: Event) => this.step(-1, event)}>‹</button>
+				${bordered
+					? html`<button type="button" class="tank-value" @click=${(event: Event) => this.step(1, event)}>${this.value}</button>`
+					: html`<span class="tank-value">${this.value}</span>`}
+				<button type="button" class="tank-arrow" ?disabled=${!this.canChange}
+					aria-label=${t('Right')} @click=${(event: Event) => this.step(1, event)}>›</button>
 			</span>
 		</div>`;
 	}
-	/** The base control's legend, relabelled here so the text is in this game's catalog. */
+
 	getHints() {
-		return super.getHints().map((hint) => ({ ...hint, label: t2('Change') }));
+		return super.getHints().map((hint) => ({
+			...hint,
+			label: t2('Change'),
+			show: this.canChange && (!this.adjustment || hint.action !== 'confirm'),
+		}));
+	}
+
+	captureInput(ip: Input): boolean {
+		if (this.adjustment && YES(ip)) return true;
+		return super.captureInput(ip);
 	}
 
 	protected updated() {

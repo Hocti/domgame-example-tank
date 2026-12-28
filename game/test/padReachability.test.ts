@@ -136,7 +136,7 @@ afterEach(async () => {
 
 describe('every control is reachable on a pad', () => {
 	it('main menu', async () => {
-		await expectNoIslands(await show('main', 'app-mainmenu'), 6);
+		await expectNoIslands(await show('main', 'app-mainmenu'), 7);
 	});
 
 	it('online: the room list with no rooms, and the room as its host', async () => {

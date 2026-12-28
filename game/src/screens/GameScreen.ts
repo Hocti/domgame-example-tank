@@ -390,7 +390,7 @@ export class GameScreen extends AnimScreen {
 			(d) => !this.config.players.some((p) => p.controllerIndex === d.controllerIndex)
 		);
 		return html`<div class="pointer-events-none absolute inset-x-0 bottom-8 text-center">
-			<span class="rounded-xl bg-black/85 px-5 py-3 text-[1.2rem] font-bold text-amber-200"
+			<span class="tank-hud-notice px-5 py-3 text-[1.2rem] font-bold"
 				>${t('{{name}} lost a controller. Reconnect or switch in Pause.', { name: seatLabel(this.config, seat) })}
 				${spare.map((d) => html`<span class="ml-3">${d.code} ${renderKeyText('%fire%', glyphCtxForPlayer(d.controllerIndex))}</span>`)}</span
 			>
@@ -701,7 +701,7 @@ export class GameScreen extends AnimScreen {
 		const left = ids.map((id) => this.session?.peerStats(id)).map((s) => (s ? s.timeoutMs - s.silentMs : 0));
 		const seconds = Math.max(0, Math.ceil(Math.max(...left) / 1000));
 		return html`<div
-			class="missing pointer-events-none absolute left-1/2 top-[30%] flex -translate-x-1/2 items-center gap-5 rounded-xl bg-black/80 px-7 py-3 text-amber-300"
+			class="missing pointer-events-none absolute left-1/2 top-[30%] flex -translate-x-1/2 items-center gap-5 tank-hud-notice px-7 py-3"
 		>
 			<div>
 				<div class="text-[1.4rem] font-black">
@@ -950,18 +950,18 @@ export class GameScreen extends AnimScreen {
 	private renderBossBar(i: number, several: boolean) {
 		const tank = this.match.fullState.tanks[i]!;
 		const hp = Math.max(0, tank.hp);
-		const fill = html`<div class="h-full bg-red-500" style="width:${(100 * hp) / tank.maxHp}%"></div>`;
+		const fill = html`<div class="h-full tank-meter-danger" style="width:${(100 * hp) / tank.maxHp}%"></div>`;
 		if (several)
 			return html`<div
-				class="flex w-[17rem] items-center gap-2 rounded-md border-2 bg-black/60 px-2 py-[0.15rem] text-[0.95rem] font-black leading-none ${tank.alive ? '' : 'opacity-40 grayscale'}"
-				style="border-color:${seatCss(this.config.players[i]!.color)}"
+				class="flex w-[17rem] items-center gap-2 tank-hud-card px-2 py-[0.15rem] text-[0.95rem] font-black leading-none ${tank.alive ? '' : 'opacity-40 grayscale'}"
+				style="--hud-seat:${seatCss(this.config.players[i]!.color)}"
 			>
 				<span class="shrink-0">${icon('ui-boss')}</span>
-				<div class="h-[0.75rem] min-w-0 flex-1 overflow-hidden rounded bg-white/15">${fill}</div>
+				<div class="h-[0.75rem] min-w-0 flex-1 overflow-hidden tank-meter">${fill}</div>
 				<span class="w-[2.6em] shrink-0 text-right tabular-nums">${Math.ceil(hp)}</span>
 			</div>`;
 		return html`<div
-			class="w-[20rem] rounded-lg border-2 border-red-400/70 bg-black/60 px-3 py-2 font-black leading-tight"
+			class="w-[20rem] tank-hud-card tank-hud-danger px-3 py-2 font-black leading-tight"
 		>
 			<div class="flex items-center justify-between text-[1.2rem]">
 				<span class="text-red-300"
@@ -969,7 +969,7 @@ export class GameScreen extends AnimScreen {
 				>
 				<span class="tabular-nums">${Math.ceil(hp)}</span>
 			</div>
-			<div class="mt-1 h-[1.1rem] overflow-hidden rounded bg-white/15">${fill}</div>
+			<div class="mt-1 h-[1.1rem] overflow-hidden tank-meter">${fill}</div>
 			<div class="mt-1 text-[0.85rem] font-bold text-amber-300">
 				${this.config.players[i]!.robot ? t('Weak point: its chest, open in the eye beam and the stomp') : t('Weak point: its back')}
 			</div>
@@ -983,13 +983,13 @@ export class GameScreen extends AnimScreen {
 	private renderTools(tank: TankState, tools: readonly number[], big: boolean) {
 		if (!tools.length) return '';
 		return html`<div
-			class="flex w-fit items-center gap-[0.3em] rounded-md border border-white/20 bg-black/60 px-2 py-[0.15em] leading-none ${big ? 'text-[1.5rem]' : 'text-[1rem]'}"
+			class="flex w-fit items-center gap-[0.3em] tank-hud-strip px-2 py-[0.15em] leading-none ${big ? 'text-[1.5rem]' : 'text-[1rem]'}"
 		>
 			<span class="text-[0.55em] font-bold text-white/75">${t('Melee')}</span>
 			${tools.map(
 				(w) =>
 					html`<span
-						class="rounded p-[0.1em] ${tank.swing > 0 && tank.swingWith === w ? 'bg-amber-300/40 ring-2 ring-amber-300' : ''}"
+						class="tank-hud-gear p-[0.1em] ${tank.swing > 0 && tank.swingWith === w ? 'bg-amber-300/40 ring-2 ring-amber-300' : ''}"
 						title=${t(WEAPONS[w]!.name)}
 						>${icon(WEAPONS[w]!.icon)}</span
 					>`
@@ -1002,7 +1002,7 @@ export class GameScreen extends AnimScreen {
 		const shown = Math.max(0, Math.ceil(value));
 		return html`<div class="flex items-center gap-[0.4em] leading-none">
 			<span class="w-[4.4em] shrink-0 whitespace-nowrap text-[0.82em] font-bold text-white/80">${label}</span>
-			<div class="h-[0.7em] min-w-0 flex-1 overflow-hidden rounded-sm bg-white/15">
+			<div class="h-[0.7em] min-w-0 flex-1 overflow-hidden tank-meter">
 				<div class="h-full ${cls}" style="width:${Math.max(0, Math.min(100, (100 * value) / max))}%"></div>
 			</div>
 			<span class="w-[2.2em] shrink-0 text-right text-[0.82em] font-black tabular-nums">${shown}</span>
@@ -1021,22 +1021,22 @@ export class GameScreen extends AnimScreen {
 		const color = seatCss(this.config.players[i]!.color);
 		const ready = (frames: number) => badge(frames > 0 ? String(Math.ceil(frames / FPS)) : '');
 		return html`<div
-			class="w-[36rem] rounded-lg border-2 bg-black/60 px-2 py-1 text-[1.1rem] ${tank.alive ? '' : 'opacity-40 grayscale'}"
-			style="border-color:${color}"
+			class="w-[36rem] tank-hud-card px-2 py-1 text-[1.1rem] ${tank.alive ? '' : 'opacity-40 grayscale'}"
+			style="--hud-seat:${color}"
 		>
 			<div class="flex items-center justify-between gap-2 font-bold leading-tight">
 				<span style="color:${color}">${icon('ui-boss')} ${seatLabel(this.config, i)}</span>
 				<span>${icon('ui-kills')}${tank.kills}</span>
 			</div>
 			<div class="mt-[0.3em] flex flex-col gap-[0.2em]">
-				${this.renderBar(t('HP'), tank.hp, tank.maxHp, 'bg-emerald-400')}
-				${tank.maxArmor > 0 ? this.renderBar(t('Armour'), tank.armor, tank.maxArmor, 'bg-slate-200') : ''}
+				${this.renderBar(t('HP'), tank.hp, tank.maxHp, 'tank-meter-hp')}
+				${tank.maxArmor > 0 ? this.renderBar(t('Armour'), tank.armor, tank.maxArmor, 'tank-meter-armour') : ''}
 			</div>
 			<div class="mt-[0.35em] flex items-center gap-[0.15em] whitespace-nowrap text-[1.9rem] leading-none">
 				${HERO_ARMS.map(
 					(arm, k) =>
 						html`<span
-							class="pointer-events-auto rounded p-[0.1em] ${k === boss.arm ? 'bg-accent/30 ring-2 ring-accent' : 'opacity-45'} ${arm.move === BossMove.jump && boss.cool > 0 ? 'grayscale' : ''}"
+							class="pointer-events-auto tank-hud-gear p-[0.1em] ${k === boss.arm ? 'bg-accent/30 ring-2 ring-accent' : 'opacity-45'} ${arm.move === BossMove.jump && boss.cool > 0 ? 'grayscale' : ''}"
 							@pointerdown=${() => this.touch?.pick(k)}
 							title=${t(arm.name)}
 							>${icon(arm.icon)}${arm.move === BossMove.jump ? ready(boss.cool) : ''}</span
@@ -1044,12 +1044,12 @@ export class GameScreen extends AnimScreen {
 				)}
 				<span class="mx-[0.1em] text-white/30">|</span>
 				<span
-					class="rounded p-[0.1em] ${tank.specialCd > 0 ? 'opacity-40 grayscale' : 'bg-fuchsia-400/30 ring-2 ring-fuchsia-400'}"
+					class="tank-hud-gear p-[0.1em] ${tank.specialCd > 0 ? 'opacity-40 grayscale' : 'bg-fuchsia-400/30 ring-2 ring-fuchsia-400'}"
 					>${icon('w-aurora')}${ready(tank.specialCd)}</span
 				>
 				<span class="mx-[0.1em] text-white/30">|</span>
 				<span
-					class="rounded p-[0.1em] ${tank.dashCd > 0 ? 'opacity-40 grayscale' : 'bg-sky-400/30 ring-2 ring-sky-400'}"
+					class="tank-hud-gear p-[0.1em] ${tank.dashCd > 0 ? 'opacity-40 grayscale' : 'bg-sky-400/30 ring-2 ring-sky-400'}"
 					>${icon('t-spiked')}${ready(tank.dashCd)}</span
 				>
 				<span class="ml-auto text-[0.5em] font-bold text-white/80">${t(HERO_ARMS[boss.arm]!.name)}</span>
@@ -1083,14 +1083,14 @@ export class GameScreen extends AnimScreen {
 			] as const
 		).filter(([, frames]) => frames > 0);
 		const bars = [
-			this.renderBar(t('HP'), tank.hp, tank.maxHp, 'bg-emerald-400'),
-			this.renderBar(t('Armour'), tank.armor, Math.max(1, tank.maxArmor), 'bg-slate-200'),
-			this.renderBar(t('Energy'), tank.mp, tank.maxMp, 'bg-sky-400'),
+			this.renderBar(t('HP'), tank.hp, tank.maxHp, 'tank-meter-hp'),
+			this.renderBar(t('Armour'), tank.armor, Math.max(1, tank.maxArmor), 'tank-meter-armour'),
+			this.renderBar(t('Energy'), tank.mp, tank.maxMp, 'tank-meter-energy'),
 		];
 		return html`<div class="flex flex-col items-start gap-1">
 			<div
-				class="relative overflow-hidden rounded-lg border-2 bg-black/60 px-2 py-1 ${big ? 'w-[36rem] text-[1.1rem]' : 'w-[15.5rem] text-[0.82rem]'} ${kit ? 'h-[7.6rem]' : ''} ${out ? 'opacity-40 grayscale' : ''}"
-				style="border-color:${color}"
+				class="relative overflow-hidden tank-hud-card px-2 py-1 ${big ? 'w-[36rem] text-[1.1rem]' : 'w-[15.5rem] text-[0.82rem]'} ${kit ? 'h-[7.6rem]' : ''} ${out ? 'opacity-40 grayscale' : ''}"
+				style="--hud-seat:${color}"
 			>
 				<div class="flex items-center justify-between gap-2 font-bold leading-tight">
 					<span class="truncate" style="color:${color}">${seatLabel(this.config, i)}</span>
@@ -1117,19 +1117,19 @@ export class GameScreen extends AnimScreen {
 								${held.map(
 									(w) =>
 										html`<span
-											class="rounded p-[0.1em] ${w === tank.weapon ? 'bg-accent/30 ring-2 ring-accent' : 'opacity-45'}"
+											class="tank-hud-gear p-[0.1em] ${w === tank.weapon ? 'bg-accent/30 ring-2 ring-accent' : 'opacity-45'}"
 											>${icon(WEAPONS[w]!.icon)}${badge(w === Weapon.cannon && tank.charger ? '★' : '')}</span
 										>`
 								)}
 								<span class="mx-[0.1em] text-white/30">|</span>
 								<span
-									class="rounded p-[0.1em] ${tank.special >= 0 ? 'bg-fuchsia-400/30 ring-2 ring-fuchsia-400' : 'opacity-30 grayscale'}"
+									class="tank-hud-gear p-[0.1em] ${tank.special >= 0 ? 'bg-fuchsia-400/30 ring-2 ring-fuchsia-400' : 'opacity-30 grayscale'}"
 									>${icon(tank.special >= 0 ? WEAPONS[tank.special]!.icon : NO_SPECIAL)}${badge(
 										tank.special >= 0 ? String(Math.ceil(tank.rounds)) : ''
 									)}</span
 								>
 								<span
-									class="rounded p-[0.1em] ${tank.bomb >= 0 ? 'bg-orange-400/30 ring-2 ring-orange-400' : 'opacity-30 grayscale'} ${tank.bombCd > 0 ? 'grayscale' : ''}"
+									class="tank-hud-gear p-[0.1em] ${tank.bomb >= 0 ? 'bg-orange-400/30 ring-2 ring-orange-400' : 'opacity-30 grayscale'} ${tank.bombCd > 0 ? 'grayscale' : ''}"
 									title=${tank.bomb >= 0 ? t(WEAPONS[tank.bomb]!.name) : t('Bomb slot')}
 									>${icon(tank.bomb >= 0 ? WEAPONS[tank.bomb]!.icon : NO_BOMB)}</span
 								>
@@ -1137,7 +1137,7 @@ export class GameScreen extends AnimScreen {
 								${tires.map(
 									(k) =>
 										html`<span
-											class="rounded p-[0.1em] ${k === tank.tire ? 'bg-sky-400/30 ring-2 ring-sky-400' : 'opacity-45'} ${k === tank.tire && tank.dashCd > 0 ? 'grayscale' : ''}"
+											class="tank-hud-gear p-[0.1em] ${k === tank.tire ? 'bg-sky-400/30 ring-2 ring-sky-400' : 'opacity-45'} ${k === tank.tire && tank.dashCd > 0 ? 'grayscale' : ''}"
 											>${icon(TIRES[k]!.icon)}</span
 										>`
 								)}
@@ -1170,8 +1170,8 @@ export class GameScreen extends AnimScreen {
 		// The result panel says it again, larger and with the scores: the banner makes way.
 		if (!this.bannerShown || this.finished) return '';
 		const o = outcomeOf(this.config, this.match.fullState);
-		return html`<div class="pointer-events-none absolute inset-0 grid place-items-center bg-black/35">
-			<div class="banner flex flex-col items-center">
+		return html`<div class="tank-match-shade pointer-events-none absolute inset-0 grid place-items-center">
+			<div class="banner tank-hud-banner flex flex-col items-center">
 				<span class="text-[6rem] leading-none">${icon(o.icon)}</span>
 				<span
 					class="text-[7.5rem] font-black uppercase leading-none tracking-[0.06em]"
@@ -1206,7 +1206,7 @@ export class GameScreen extends AnimScreen {
 				const percent = Math.max(0, Math.min(100, Number(m.data.load) || 0));
 				return html`<div class="flex w-[30rem] max-w-full items-center gap-3 text-[1.1rem]">
 					<span class="w-[10rem] truncate">${m.name}</span>
-					<progress class="flex-1 accent-emerald-400" max="100" value=${percent}></progress>
+					<progress class="flex-1 accent-accent" max="100" value=${percent}></progress>
 					<span class="w-[4rem] text-right tabular-nums">${percent}%</span>
 				</div>`;
 			})}
@@ -1231,13 +1231,15 @@ export class GameScreen extends AnimScreen {
 			: left >= 0
 				? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
 				: '';
-		return html`<div class="pointer-events-none absolute inset-x-2 top-2 flex items-start justify-between gap-2">
-			<div class="flex gap-2">${cards.left.map((i) => this.renderCard(i))}</div>
-			<div class="flex flex-col items-center gap-1">
+		return html`<div class="tank-match-hud pointer-events-none absolute inset-x-2 top-2">
+			<div class="tank-hud-side">${cards.left.map((i) => this.renderCard(i))}</div>
+			<div class="tank-hud-center flex min-w-0 flex-col items-center gap-1">
+				<div class="flex w-full items-center justify-center gap-1">
 				<button
 					type="button"
-					class="pointer-events-auto grid h-14 w-14 cursor-pointer place-items-center rounded-full border-2 border-white/30 bg-black/60 text-[1.6rem] hover:bg-white/15"
+					class="tank-cut tank-match-action pointer-events-auto grid size-10 shrink-0 place-items-center text-[1.4rem]"
 					title=${t('Pause')}
+					aria-label=${t('Pause')}
 					@click=${this.pauseClicked}
 				>
 					${icon('ui-pause')}
@@ -1246,30 +1248,31 @@ export class GameScreen extends AnimScreen {
 					this.session
 						? html`<button
 								type="button"
-								class="pointer-events-auto cursor-pointer rounded-lg border border-white/30 bg-black/60 px-3 py-0.5 text-[0.95rem] font-bold hover:bg-white/15"
+								class="tank-cut tank-match-action pointer-events-auto min-w-0 px-2 py-1 text-[0.88rem] font-bold"
 								@click=${openRoomPanel}
 							>
 								${roomPanelLabel()}
 							</button>`
 						: ''
 				}
-				${this.watching ? html`<span class="rounded bg-black/60 px-2 text-[1rem] font-bold text-amber-300">${t('Watching')}</span>` : ''}
-				<div class="flex max-w-[20rem] items-baseline gap-2 rounded bg-black/50 px-2 whitespace-nowrap">
+				</div>
+				${this.watching ? html`<span class="tank-hud-strip px-2 text-[1rem] font-bold">${t('Watching')}</span>` : ''}
+				<div class="tank-hud-clock flex w-full min-w-0 items-baseline justify-center gap-2 px-2 whitespace-nowrap">
 					<span
 						class="text-[1.7rem] font-black tabular-nums ${s.shrinking || overtime ? 'animate-pulse text-red-400' : 'text-white/85'}"
 						>${clock}</span
 					>
 					<span class="truncate text-[0.8rem] font-bold text-white/60">${heading}</span>
 				</div>
-				${totals ? html`<div class="flex gap-3 rounded bg-black/70 px-2 font-bold text-amber-300">
+				${totals ? html`<div class="tank-hud-strip flex flex-wrap justify-center gap-x-3 px-2 font-bold">
 					${[...totals].map(([team, points]) => html`<span>${t('Team {{n}}', { n: team + 1 })} · ${points}</span>`)}
 				</div>` : ''}
 			</div>
-			<div class="flex items-start gap-2">
+			<div class="tank-hud-side tank-hud-right">
 				${
 					cards.foes >= 0
 						? html`<div
-								class="rounded-lg border-2 border-white/25 bg-black/60 px-4 py-2 text-center font-black leading-tight"
+								class="tank-hud-card px-4 py-2 text-center font-black leading-tight"
 								title=${this.config.targets ? t('Targets left') : t('Enemies left')}
 							>
 								<div class="text-[0.9rem] font-bold text-white/75">
@@ -1297,7 +1300,7 @@ export class GameScreen extends AnimScreen {
 		${
 			this.note
 				? html`<div
-						class="pointer-events-none absolute left-1/2 top-[8.6rem] -translate-x-1/2 rounded-lg bg-black/70 px-4 py-1 text-[1.1rem] font-bold text-amber-300"
+						class="pointer-events-none absolute left-1/2 top-[8.6rem] -translate-x-1/2 tank-hud-notice px-4 py-1 text-[1.1rem] font-bold"
 					>
 						${this.note}
 					</div>`
@@ -1306,7 +1309,7 @@ export class GameScreen extends AnimScreen {
 		${
 			s.phase === Phase.ready
 				? html`<div class="pointer-events-none absolute inset-0 grid place-items-center">
-						<span class="text-[10rem] font-black text-white drop-shadow-[0_0_30px_rgba(0,0,0,0.9)]"
+						<span class="tank-match-countdown text-[10rem] font-black"
 							>${count}</span
 						>
 					</div>`
@@ -1319,7 +1322,7 @@ export class GameScreen extends AnimScreen {
 		const s = this.ready && this.game && (!this.session || this.runner.started) ? this.game.fullState : undefined;
 		// One template for the screen's whole life: the canvas inside `.canvas-host` is the
 		// renderer's, and a second template would replace the element it sits in.
-		return html`<div class="absolute inset-0 bg-[#10141c]"></div>
+		return html`<div class="tank-match-base absolute inset-0"></div>
 			<div
 				class="canvas-host absolute inset-x-0 bottom-0 touch-none ${touchControlsOn() ? 'top-0' : 'top-[8.3rem]'}"
 			></div>

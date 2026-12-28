@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { Assets } from 'pixi.js';
 import { assetUrl, loadAssets } from 'platform_env';
 import { campaignConfig } from '../src/game/matchSetup';
-import { bossResource, leaveMatch, loadTitle, preloadIcons, prepareMatch, TITLE_ICONS } from '../src/game/iconTextures';
+import { bossResource, leaveMatch, initIconCache, preloadIcons, prepareMatch } from '../src/game/iconTextures';
 
 vi.mock('pixi.js', () => ({
 	Assets: {
@@ -15,8 +15,7 @@ vi.mock('pixi.js', () => ({
 
 it('keeps the same boss through the shop, then releases its graphics and sound but keeps its data', async () => {
 	await loadAssets();
-	await loadTitle();
-	expect(Assets.load).toHaveBeenCalledTimes(TITLE_ICONS.length);
+	initIconCache();
 	await preloadIcons();
 	const report = vi.fn();
 	await prepareMatch(campaignConfig(0), report);

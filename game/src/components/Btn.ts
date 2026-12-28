@@ -1,4 +1,4 @@
-// Owned component (seeded from `domgameui add button`). Edit freely.
+// Owned component (seeded from domgameui's button).
 import { DguButton, register, html } from 'domgameui';
 import { sfx } from '../audio/sfx';
 
@@ -9,16 +9,15 @@ export class Btn extends DguButton {
 	private _wasActive = false;
 
 	render() {
-		const dim = this.lock ? 'opacity-40 grayscale' : this.unselectable ? 'opacity-25' : '';
 		const selectedTab = this.getAttribute('aria-selected');
+		const disabled = this.lock || this.unselectable;
 		if (selectedTab !== null) {
 			return html`<button
 				type="button"
 				role="tab"
 				aria-selected=${selectedTab}
-				class="relative -mb-px w-full cursor-pointer rounded-t-lg border border-b-0 px-4 py-2 font-semibold
-					${selectedTab === 'true' ? 'z-10 border-accent/60 bg-slate-800 text-accent' : 'border-transparent text-white/65 hover:bg-white/10'}
-					${this.activeAny ? 'dgu-selected outline-2 -outline-offset-2 outline-white' : ''}"
+				?disabled=${disabled}
+				class="tank-tab w-full px-4 py-2 font-semibold"
 			>
 				${this.content}
 			</button>`;
@@ -29,21 +28,10 @@ export class Btn extends DguButton {
 				: 'px-7 py-2.5';
 		return html`<button
 			type="button"
-			?disabled=${this.unselectable}
-			class="group relative w-full flex items-center justify-center gap-2 rounded-xl border ${size}
-				font-semibold tracking-wide transition-all duration-150 outline-none cursor-pointer
-				${
-					this.activeAny
-						? 'dgu-selected bg-accent text-black border-accent scale-[1.03]'
-						: 'bg-white/5 text-white/85 border-white/15 hover:bg-white/10 hover:border-white/30'
-				}
-				${dim}"
+			?disabled=${disabled}
+			class="tank-cut tank-action relative flex w-full items-center justify-center gap-2 ${size} font-semibold tracking-wide"
 		>
-			<span
-				class="dgu-caret text-black text-[0.8em] ${this.activeAny ? 'inline-block' : 'hidden'}"
-				aria-hidden="true"
-				>▶</span
-			>
+			<span class="tank-marker" aria-hidden="true"></span>
 			<span>${this.content}</span>
 		</button>`;
 	}

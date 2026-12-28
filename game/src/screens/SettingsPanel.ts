@@ -13,7 +13,7 @@ import '../components';
 
 // Each language is written in its own script, so this list reads the same in every locale.
 const LANG_OPTIONS = LOCALES.map((l) => LOCALE_NAMES[l]).join(',');
-const VOLUMES = ['0', '25', '50', '75', '100'];
+const VOLUMES = ['0%', '25%', '50%', '75%', '100%'];
 const DIFFICULTY_NAMES: Record<Difficulty, string> = { easy: t2('Easy'), normal: t2('Normal'), hard: t2('Hard') };
 
 export class SettingsPanel extends AnimPanel {
@@ -44,7 +44,7 @@ export class SettingsPanel extends AnimPanel {
 	};
 
 	private onVolume = () => {
-		settings.set({ audio: { se: Number(this.valueOf('se')) } });
+		settings.set({ audio: { se: Number.parseInt(this.valueOf('se'), 10) } });
 		sfx('pickup');
 	};
 
@@ -54,12 +54,9 @@ export class SettingsPanel extends AnimPanel {
 		settings.set({ difficulty });
 	};
 
-	/**
-	 * A button, not a choice, and not kept: a browser may refuse (a pad press is not a gesture it
-	 * trusts), so the row only ever says what the screen is doing.
-	 */
-	private toggleFullscreen = () => {
-		setFullscreen(!isFullscreen());
+	// The fullscreen event supplies the live state after the platform accepts a request.
+	private toggleFullscreen = (event: CustomEvent<boolean>) => {
+		setFullscreen(event.detail);
 	};
 
 	private done = () => {
@@ -76,7 +73,7 @@ export class SettingsPanel extends AnimPanel {
 	}
 
 	render() {
-		const volume = String(settings.get().audio.se);
+		const volume = `${settings.get().audio.se}%`;
 		return html`<div class="w-[32rem]">
 			<h2 class="mb-5 text-center text-[2rem] font-black">${t('Settings')}</h2>
 			<app-list class="block text-[1.25rem]">
@@ -88,9 +85,10 @@ export class SettingsPanel extends AnimPanel {
 					>${t('Language')}</app-select
 				>
 				<app-select
+					adjust
 					name="se"
 					options=${VOLUMES.join(',')}
-					value=${VOLUMES.includes(volume) ? volume : '75'}
+					value=${VOLUMES.includes(volume) ? volume : '75%'}
 					@callback=${this.onVolume}
 					>${t('Sound volume')}</app-select
 				>
@@ -104,10 +102,8 @@ export class SettingsPanel extends AnimPanel {
 					@callback=${this.onDifficulty}
 					>${t('Difficulty')}</app-select
 				>
-				<app-btn name="fullscreen" @callback=${this.toggleFullscreen}
-					><span class="flex w-full justify-between gap-4"
-						><span>${t('Full screen')}</span><span>${isFullscreen() ? t('On') : t('Off')}</span></span
-					></app-btn
+				<app-toggle name="fullscreen" ?checked=${isFullscreen()} @callback=${this.toggleFullscreen}
+					>${t('Full screen')}</app-toggle
 				>
 				<app-btn
 					name="controls"

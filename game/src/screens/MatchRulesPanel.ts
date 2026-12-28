@@ -46,10 +46,6 @@ export function livesLabel(n: number): string {
 	return n === 1 ? t('1 (no respawn)') : t('{{n}} tanks', { n });
 }
 
-export function onOff(on: boolean): string {
-	return on ? t('On') : t('Off');
-}
-
 export function delayLabel(frames: number): string {
 	return frames === 0 ? t('Auto') : t('{{n}} frames', { n: frames });
 }
@@ -183,7 +179,6 @@ export class MatchRulesPanel extends AnimPanel {
 
 	private onRollback = (): void =>
 		writeSetup({ rollback: ROLLBACKS.find((n) => rollbackLabel(n) === this.valueOf('rollback')) ?? AUTO_ROLLBACK });
-	private onUdp = (): void => writeSetup({ udp: this.valueOf('udp') === t('On') });
 	private onDelay = (): void =>
 		writeSetup({ delay: [0, ...FRAME_CHOICES].find((n) => delayLabel(n) === this.valueOf('delay')) ?? 0 });
 	private onWait = (): void =>
@@ -292,13 +287,12 @@ export class MatchRulesPanel extends AnimPanel {
 				@callback=${this.onRollback}
 				>${t('Rollback')}</app-select
 			>
-			<app-select
+			<app-toggle
 				name="udp"
-				options=${[t('On'), t('Off')].join(',')}
-				value=${onOff(setup.udp)}
+				?checked=${setup.udp ?? NET_DEFAULTS.udp}
 				help=${t2('On: presses also travel the fast way, which may lose some. They always travel the sure way too.')}
-				@callback=${this.onUdp}
-				>${t('UDP')}</app-select
+				@callback=${(event: CustomEvent<boolean>) => writeSetup({ udp: event.detail })}
+				>${t('UDP')}</app-toggle
 			>
 			<app-select
 				name="delay"
@@ -328,13 +322,12 @@ export class MatchRulesPanel extends AnimPanel {
 			>
 			${
 				lobby()?.listed !== null
-					? html`<app-select
+					? html`<app-toggle
 							name="recovery"
-							options=${[t('Off'), t('On')].join(',')}
-							value=${onOff(!!setup.recovery)}
+							?checked=${setup.recovery}
 							help=${t2('Guests can reopen this room and reclaim their seats on this device. Removed tanks stay out until the next round.')}
-							@callback=${() => writeSetup({ recovery: this.valueOf('recovery') === t('On') })}
-							>${t('Allow guests to return')}</app-select
+							@callback=${(event: CustomEvent<boolean>) => writeSetup({ recovery: event.detail })}
+							>${t('Allow guests to return')}</app-toggle
 						>`
 					: ''
 			}`;
@@ -353,7 +346,7 @@ export class MatchRulesPanel extends AnimPanel {
 				<app-list class="block w-[38rem] text-[1.1rem]">
 					${
 						online
-							? html`<app-hori name="tabs" class="block border-b border-accent/60" role="tablist">
+							? html`<app-hori name="tabs" class="block" role="tablist">
 									${TABS.map(
 										(name, k) =>
 											html`<app-btn
@@ -380,7 +373,7 @@ export class MatchRulesPanel extends AnimPanel {
 						<app-btn name="close" @callback=${() => void this.close()}>${t('Close')}</app-btn>
 					</app-hori>
 				</app-list>
-				${game ? this.renderPreview(preview) : html`<div class="w-[16rem]"></div>`}
+				${game ? this.renderPreview(preview) : ''}
 			</div>
 		</div>`;
 	}

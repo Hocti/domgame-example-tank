@@ -1,8 +1,12 @@
 /** The frame every modal panel of this game shares. */
 export const PANEL_STYLE =
 	'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:2rem;' +
-	'border-radius:1rem;background:rgb(13,15,24);color:#fff;border:1px solid rgba(255,255,255,.12);' +
-	'box-shadow:0 24px 80px rgba(0,0,0,.7)';
+	'background:linear-gradient(135deg,var(--tank-raised),var(--tank-panel) 45%);color:var(--tank-text);' +
+	'border:1px solid var(--tank-edge);border-top-color:var(--tank-accent);' +
+	'box-shadow:0 24px 80px rgba(0,0,0,.65)';
+
+/** The frame for a short confirmation or text prompt. */
+export const PROMPT_STYLE = `${PANEL_STYLE};width:max-content;min-width:min(32rem,94%);max-width:min(44rem,94%)`;
 
 /**
  * A panel whose rows can outgrow a short screen: it stops above the help line at the bottom, and

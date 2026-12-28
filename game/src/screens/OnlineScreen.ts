@@ -474,7 +474,7 @@ export class OnlineScreen extends AnimScreen {
 	}
 
 	private renderRooms(ready: boolean) {
-		const box = 'flex min-h-0 flex-1 min-w-0 flex-col rounded-xl border border-white/10 bg-black/40';
+		const box = 'tank-room-list flex min-h-0 flex-1 min-w-0 flex-col';
 		if (this.status === 'failed')
 			return html`<div class="${box} items-center justify-center">
 				<app-btn name="retry" class="text-[1.3rem]" @callback=${() => void this.open()}
@@ -497,7 +497,7 @@ export class OnlineScreen extends AnimScreen {
 		const section = (key: string, title: string, source: RoomBrief[]) => {
 			const list = filterRooms(source, this.query, isPlaying);
 			if (!list.length) return '';
-			return html`<p class="font-bold text-amber-200">${title}</p>
+			return html`<p class="font-bold text-accent">${title}</p>
 				${repeat(
 					list,
 					(r) => r.id,

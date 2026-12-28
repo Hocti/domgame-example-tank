@@ -6,6 +6,7 @@
 // are), and under it all a picture of a real keyboard with every taken key coloured in — see
 // keyboardMap.ts. A seat is not a player number: who is P1 is decided by who joins a match first.
 import { ControlWrap, ControllerId, NO, type Input } from 'controlwrap';
+import { PANEL_STYLE } from './panelStyle';
 import { register, html, UIMaster } from 'domgameui';
 import { AnimPanel } from './transitions';
 import { AIM_BUTTONS, BACK_BUTTONS, resetMapping, setKeyboardPlayers } from '../input';
@@ -35,12 +36,7 @@ export class KeyboardPanel extends AnimPanel {
 	}
 
 	connectedCallback() {
-		this.style.cssText =
-			'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(94%,74rem);height:min(90%,46rem);' +
-			'padding:1.75rem;border-radius:1rem;background:rgba(10,12,20,.98);color:#fff;border:1px solid rgba(255,255,255,.16);' +
-			// overflow:hidden, not auto — the title must not scroll away with the rows; the
-			// app-scroll inside owns the scrolling.
-			'box-shadow:0 24px 80px rgba(0,0,0,.75);backdrop-filter:blur(8px);overflow:hidden';
+		this.style.cssText = `${PANEL_STYLE};width:min(94%,74rem);height:min(90%,46rem);padding:1.75rem;overflow:hidden`;
 		super.connectedCallback();
 	}
 

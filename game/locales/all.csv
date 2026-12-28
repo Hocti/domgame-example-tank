@@ -888,3 +888,8 @@ Free-for-all,Free-for-all,各自為戰
 Choosing…,Choosing…,設定中…
 Previous choice,Previous choice,上一個選項
 Next choice,Next choice,下一個選項
+Domgame on GitHub,Domgame on GitHub,Domgame GitHub 專案
+"Tank! is a Domgame demo. It shows how to build gamepad-controlled interfaces from DOM elements, including separate cursors for local multiplayer.","Tank! is a Domgame demo. It shows how to build gamepad-controlled interfaces from DOM elements, including separate cursors for local multiplayer.",Tank! 是 Domgame 的示範作品。它展示如何用 DOM 元素做出可用手把操作的介面，同機多人遊玩時，每位玩家也能各自操作選單。
+"It also demonstrates direct peer-to-peer play across multiple machines, with multiple players per machine, rollback netcode, and voice chat.","It also demonstrates direct peer-to-peer play across multiple machines, with multiple players per machine, rollback netcode, and voice chat.",它也展示多台裝置之間的 P2P 直連。每台裝置可以有多位玩家，連線支援 rollback 和語音聊天。
+"Both systems were built before AI was part of the workflow. The UI already supported gamepads and multiplayer. More recently, AI helped refine and expand it substantially.","Both systems were built before AI was part of the workflow. The UI already supported gamepads and multiplayer. More recently, AI helped refine and expand it substantially.",這兩套系統在開發流程還沒有用 AI 時就已完成。當時的介面已支援手把和多人操作，近期再用 AI 大幅完善。
+Like it? Give Domgame a star on GitHub.,Like it? Give Domgame a star on GitHub.,喜歡的話，歡迎到 GitHub 給 Domgame 一顆星！

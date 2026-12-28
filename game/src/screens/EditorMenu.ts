@@ -83,7 +83,10 @@ export class EditorMenu extends AnimPanel {
 	}
 
 	private onFoeMode = (): void => this.setOption({ sandbag: this.chosen('foe-mode') === t('Sandbags') });
-	private onArmory = (): void => this.setOption({ armory: this.chosen('armory') === t('On') });
+	private onArmory = (event: CustomEvent<boolean>): void => {
+		this.setOption({ armory: event.detail });
+		this.requestUpdate();
+	};
 	private onCoins = (): void => this.setOption({ coins: Number(this.chosen('coins')) });
 
 	private scatter = (): void => {
@@ -173,15 +176,15 @@ export class EditorMenu extends AnimPanel {
 						@callback=${this.onFoeMode}
 						>${t('Enemies act')}</app-select
 					>
-					<app-select
+					<app-toggle
 						name="armory"
-						options=${[t('Off'), t('On')].join(',')}
-						value=${rules.armory ? t('On') : t('Off')}
+						?checked=${rules.armory}
 						help=${t2('The pause menu hands out any weapon, special weapon or tyre.')}
 						@callback=${this.onArmory}
-						>${t('Armory in the pause menu')}</app-select
+						>${t('Armory in the pause menu')}</app-toggle
 					>
 					<app-select
+						adjust
 						name="coins"
 						options=${STARTING_COINS.join(',')}
 						value=${String(rules.coins)}
@@ -207,7 +210,7 @@ export class EditorMenu extends AnimPanel {
 						@callback=${this.importFile}
 						>${t('Import JSON')}</app-btn
 					>
-					<app-btn name="delete" @callback=${this.removeLevel}
+					<app-btn name="delete" danger @callback=${this.removeLevel}
 						>${icon('ui-trash')} ${t('Delete this level')}</app-btn
 					>
 					<app-btn name="done" help=${t2('Everything is already saved.')} @callback=${() => nav.toLevels()}

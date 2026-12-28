@@ -890,7 +890,7 @@ export class JoinScreen extends AnimScreen {
 		const frame = (body: unknown, dim = false) =>
 			html`<div
 				data-corner=${k}
-				class="relative flex h-[13rem] w-[15rem] flex-col items-center justify-center gap-2 rounded-xl border-4 bg-black/50 text-center ${cursors.length ? 'ring-2 ring-white ring-offset-2 ring-offset-black' : dim ? 'opacity-65' : ''}"
+				class="relative flex h-[13rem] w-[15rem] flex-col items-center justify-center gap-2 tank-seat border text-center ${cursors.length ? 'tank-seat-active' : dim ? 'opacity-65' : ''}"
 				style="border-color:${color}"
 				@contextmenu=${(e: MouseEvent) => {
 					if (slot?.kind !== 'cpu' || !edit || !this.canEdit()) return;
@@ -954,9 +954,9 @@ export class JoinScreen extends AnimScreen {
 		if (index === -1 || this.coop || slot.ready || counting)
 			return frame(html`${head}
 				${team ? html`<div>${team}</div>` : ''}
-				${this.coop ? '' : html`<div>${slot.ready ? t('Ready') : t('Choosing…')}</div>`}
+				${this.coop ? '' : html`<div><span class=${slot.ready ? 'tank-seat-ready' : 'tank-seat-state'}>${slot.ready ? t('Ready') : t('Choosing…')}</span></div>`}
 				${index !== -1 && !this.coop && !counting && slot.ready
-					? this.renderButton(this.keyLabel(t('%swap% Edit'), index), () => this.editSeat(index), 'border-white/25 px-2')
+					? this.renderButton(this.keyLabel(t('%swap% Edit'), index), () => this.editSeat(index), 'px-2')
 					: ''}
 				${index === -1 ? '' : leave}`);
 
@@ -965,7 +965,7 @@ export class JoinScreen extends AnimScreen {
 		const change = (step: number) => choosingTeam ? this.cycleTeam(index) : this.cycleColor(index, step);
 		const arrow = (left: boolean) => html`<button
 			type="button"
-			class="flex size-8 cursor-pointer items-center justify-center rounded border border-white/30 hover:bg-white/15"
+			class="tank-arrow flex items-center justify-center"
 			aria-label=${left ? t('Previous choice') : t('Next choice')}
 			@click=${() => change(left ? -1 : 1)}
 		>
@@ -975,7 +975,7 @@ export class JoinScreen extends AnimScreen {
 			<div class="flex items-center gap-2">
 				${arrow(true)}
 				<span class="flex min-w-20 items-center justify-center gap-2">
-					${choosingTeam ? '' : html`<span class="size-4 rounded-full border border-white/50" style="background:${color}"></span>`}
+					${choosingTeam ? '' : html`<span class="size-4 border border-white/50" style="background:${color}"></span>`}
 					${label}
 				</span>
 				${arrow(false)}
@@ -983,7 +983,7 @@ export class JoinScreen extends AnimScreen {
 			${this.renderButton(
 				this.keyLabel(!choosingTeam && this.teamMode ? t('%fire% Next') : t('%fire% Confirm'), index),
 				() => this.press(index),
-				'border-accent px-2'
+				'tank-join-primary px-2'
 			)}
 			${leave}`);
 	}
@@ -991,13 +991,13 @@ export class JoinScreen extends AnimScreen {
 	private renderButton(
 		label: unknown,
 		press: () => void,
-		cls = 'border-white/25 bg-black/50 hover:bg-white/15',
+		cls = '',
 		name = ''
 	) {
 		return html`<button
 			type="button"
 			name=${name}
-			class="cursor-pointer rounded-lg border-2 px-5 py-1.5 text-[1.1rem] font-bold ${cls}"
+			class="tank-cut tank-join-action px-5 py-1.5 text-[1.1rem] font-bold ${cls}"
 			@click=${press}
 		>
 			${label}
@@ -1019,7 +1019,7 @@ export class JoinScreen extends AnimScreen {
 		if (rules.teams === 2) parts.push(t('Two teams'));
 		const edit = this.canEdit();
 		return html`<div
-			class="rounded-lg bg-black/40 px-4 py-1.5 text-[1.15rem] font-bold text-white/85 ${edit ? 'cursor-pointer hover:bg-white/10' : ''}"
+			class="tank-rules-summary px-4 py-1.5 text-[1.15rem] font-bold ${edit ? 'tank-cut tank-choice' : ''}"
 			@click=${edit ? this.openRules : () => {}}
 		>
 			${parts.join(' · ')}
@@ -1046,7 +1046,7 @@ export class JoinScreen extends AnimScreen {
 				this.renderButton(
 					this.keyLabel(t('%gear% Start')),
 					this.start,
-					ready ? 'border-accent bg-accent text-black' : 'border-white/25 bg-black/50 opacity-40',
+					ready ? 'tank-join-primary' : 'opacity-40',
 					'start'
 				)
 			);

@@ -50,7 +50,7 @@ export const resources: Resources = {
 		"5 in waves": "5 in waves",
 		"6 in waves + a boss": "6 in waves + a boss",
 		"A copy of that stage to draw on. Export JSON from its menu writes a stage file.": "A copy of that stage to draw on. Export JSON from its menu writes a stage file.",
-		"A destroyed tank leaves coins, every weapon, tyre and upgrade it had picked up, and sometimes a repair kit, where it stood: they belong to whoever gets there first.": "A destroyed tank leaves coins, every weapon, tyre and upgrade it had picked up, and sometimes a repair kit, where it stood: they belong to whoever gets there first.",
+		"In versus, the leader drops all gear. Other tanks keep the weapon in hand, and tanks in last place also keep their tyres. Break obstacles to find repair kits and weapons.": "In versus, the leader drops all gear. Other tanks keep the weapon in hand, and tanks in last place also keep their tyres. Break obstacles to find repair kits and weapons.",
 		"A frame marks gear that lasts: red a weapon, green a special weapon, orange a bomb, blue tyres, yellow an upgrade.": "A frame marks gear that lasts: red a weapon, green a special weapon, orange a bomb, blue tyres, yellow an upgrade.",
 		"A held beam of light that burns energy.": "A held beam of light that burns energy.",
 		"A link, QR code or text for one friend, who sends you a reply to paste here.": "A link, QR code or text for one friend, who sends you a reply to paste here.",
@@ -674,7 +674,7 @@ export const resources: Resources = {
 		"You were out of contact for too long. The match went on without you.": "You were out of contact for too long. The match went on without you.",
 		"You were removed from that room.": "You were removed from that room.",
 		"You were removed from the room.": "You were removed from the room.",
-		"Your cannon learns to charge: hold, then let go. Keep holding for a giant shell that breaks through three things.": "Your cannon learns to charge: hold, then let go. Keep holding for a giant shell that breaks through three things.",
+		"The equipped cannon charges automatically. Release the trigger to fire a charged shell. A full charge pierces up to three obstacles.": "The equipped cannon charges automatically. Release the trigger to fire a charged shell. A full charge pierces up to three obstacles.",
 		"Your microphone is off": "Your microphone is off",
 		"Your microphone is on": "Your microphone is on",
 		"Your name": "Your name",
@@ -893,7 +893,12 @@ export const resources: Resources = {
 		"Free-for-all": "Free-for-all",
 		"Choosing…": "Choosing…",
 		"Previous choice": "Previous choice",
-		"Next choice": "Next choice"
+		"Next choice": "Next choice",
+		"Domgame on GitHub": "Domgame on GitHub",
+		"Tank! is a Domgame demo. It shows how to build gamepad-controlled interfaces from DOM elements, including separate cursors for local multiplayer.": "Tank! is a Domgame demo. It shows how to build gamepad-controlled interfaces from DOM elements, including separate cursors for local multiplayer.",
+		"It also demonstrates direct peer-to-peer play across multiple machines, with multiple players per machine, rollback netcode, and voice chat.": "It also demonstrates direct peer-to-peer play across multiple machines, with multiple players per machine, rollback netcode, and voice chat.",
+		"Both systems were built before AI was part of the workflow. The UI already supported gamepads and multiplayer. More recently, AI helped refine and expand it substantially.": "Both systems were built before AI was part of the workflow. The UI already supported gamepads and multiplayer. More recently, AI helped refine and expand it substantially.",
+		"Like it? Give Domgame a star on GitHub.": "Like it? Give Domgame a star on GitHub."
 	},
 	"tc": {
 		"{{n}} frames": "{{n}} 影格",
@@ -933,7 +938,7 @@ export const resources: Resources = {
 		"5 coins.": "5 枚金幣。",
 		"5 in waves": "5 架分批出場",
 		"6 in waves + a boss": "6 架分批 + 頭目",
-		"A destroyed tank leaves coins, every weapon, tyre and upgrade it had picked up, and sometimes a repair kit, where it stood: they belong to whoever gets there first.": "戰車被擊毀後，金幣、撿過的武器、輪胎與強化全部掉在原地，有時還有修理包。先到先得。",
+		"In versus, the leader drops all gear. Other tanks keep the weapon in hand, and tanks in last place also keep their tyres. Break obstacles to find repair kits and weapons.": "對戰中，領先者會掉落所有裝備。其他戰車保留手上的武器，墊底者也會保留輪胎。打破障礙物可找到修理包和武器。",
 		"A held beam of light that burns energy.": "按住射出光柱，持續消耗能量。",
 		"A link, QR code or text for one friend, who sends you a reply to paste here.": "給一位朋友的連結、QR Code 或文字。對方會傳回一段回覆，再貼到這裡。",
 		"A machine nobody joins on watches the match.": "沒有人加入的裝置會觀戰。",
@@ -1484,7 +1489,7 @@ export const resources: Resources = {
 		"You were out of contact for too long. The match went on without you.": "你斷線太久，對戰已繼續進行。",
 		"You were removed from that room.": "你已被移出該房間。",
 		"You were removed from the room.": "你已被移出房間。",
-		"Your cannon learns to charge: hold, then let go. Keep holding for a giant shell that breaks through three things.": "基本炮可以蓄力：按住後放開即發射。繼續按住可發射巨型炮彈，能連續擊破三樣東西。",
+		"The equipped cannon charges automatically. Release the trigger to fire a charged shell. A full charge pierces up to three obstacles.": "裝備一般炮時會自動蓄力。放開扳機即可發射蓄力彈。蓄滿可擊穿最多三個障礙物。",
 		"Your microphone is off": "你的麥克風已關閉",
 		"Your microphone is on": "你的麥克風已開啟",
 		"Your name": "你的名稱",
@@ -1703,6 +1708,11 @@ export const resources: Resources = {
 		"Free-for-all": "各自為戰",
 		"Choosing…": "設定中…",
 		"Previous choice": "上一個選項",
-		"Next choice": "下一個選項"
+		"Next choice": "下一個選項",
+		"Domgame on GitHub": "Domgame GitHub 專案",
+		"Tank! is a Domgame demo. It shows how to build gamepad-controlled interfaces from DOM elements, including separate cursors for local multiplayer.": "Tank! 是 Domgame 的示範作品。它展示如何用 DOM 元素做出可用手把操作的介面，同機多人遊玩時，每位玩家也能各自操作選單。",
+		"It also demonstrates direct peer-to-peer play across multiple machines, with multiple players per machine, rollback netcode, and voice chat.": "它也展示多台裝置之間的 P2P 直連。每台裝置可以有多位玩家，連線支援 rollback 和語音聊天。",
+		"Both systems were built before AI was part of the workflow. The UI already supported gamepads and multiplayer. More recently, AI helped refine and expand it substantially.": "這兩套系統在開發流程還沒有用 AI 時就已完成。當時的介面已支援手把和多人操作，近期再用 AI 大幅完善。",
+		"Like it? Give Domgame a star on GitHub.": "喜歡的話，歡迎到 GitHub 給 Domgame 一顆星！"
 	}
 };

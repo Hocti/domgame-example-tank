@@ -1,0 +1,733 @@
+.tank-ui {
+	--tank-base: #101f1f;
+	--tank-panel: #142826;
+	--tank-raised: #213b36;
+	--tank-well: #0d211f;
+	--tank-edge: #51736b;
+	--tank-text: #e9fff7;
+	--tank-muted: #b2ccc3;
+	--tank-accent: #91f5cb;
+	--tank-ink: #102b25;
+	--tank-danger: #ffad9e;
+	--tank-cut: .58rem;
+	--color-accent: var(--tank-accent);
+	--color-accent-soft: #91f5cb33;
+	--rp-bg: var(--tank-panel);
+	--rp-fg: var(--tank-text);
+	--rp-dim: var(--tank-muted);
+	--rp-panel-border: var(--tank-edge);
+	--rp-accent: var(--tank-accent);
+	--rp-danger: var(--tank-danger);
+	--rp-row: var(--tank-raised);
+	--rp-row-border: var(--tank-edge);
+	--rp-radius: 0;
+	--cp-bg: var(--tank-panel);
+	--cp-fg: var(--tank-text);
+	--cp-dim: var(--tank-muted);
+	--cp-border: var(--tank-edge);
+	--cp-accent: var(--tank-accent);
+	--cp-good: var(--tank-accent);
+	--cp-bad: var(--tank-danger);
+	color: var(--tank-text);
+	background: var(--tank-base);
+}
+
+.tank-ui .tank-cut,
+.tank-ui :is(rp-btn, rp-talk, cp-btn) button {
+	--cut-edge: var(--tank-edge);
+	--cut-fill: var(--tank-raised);
+	--cut-width: 1px;
+	position: relative;
+	isolation: isolate;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	color: var(--tank-text);
+	cursor: pointer;
+	outline: 0;
+}
+
+/* Draw both edges against the same cut, keeping the diagonal crisp through state changes. */
+.tank-ui .tank-cut::before,
+.tank-ui .tank-cut::after,
+.tank-ui :is(rp-btn, rp-talk, cp-btn) button::before,
+.tank-ui :is(rp-btn, rp-talk, cp-btn) button::after {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	inset: 0;
+	pointer-events: none;
+	background: var(--cut-edge);
+	clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--tank-cut)), calc(100% - var(--tank-cut)) 100%, 0 100%);
+}
+
+.tank-ui .tank-cut::after,
+.tank-ui :is(rp-btn, rp-talk, cp-btn) button::after {
+	inset: var(--cut-width);
+	background: var(--cut-fill);
+}
+
+.tank-ui .tank-cut:hover:not(:disabled),
+.tank-ui :is(rp-btn, rp-talk, cp-btn) button:hover {
+	--cut-edge: var(--tank-muted);
+	--cut-fill: #294943;
+}
+
+.tank-ui .tank-marker {
+	width: .48rem;
+	height: .62rem;
+	flex: none;
+	visibility: hidden;
+	background: currentColor;
+	clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.tank-ui .tank-action > .tank-marker {
+	position: absolute;
+	left: .7rem;
+}
+
+.tank-ui :is(.active, :focus-visible) > .tank-action:not(:disabled),
+.tank-ui .tank-action:focus-visible,
+.tank-ui :is(rp-btn, rp-talk, cp-btn).active button,
+.tank-ui rp-talk button.rp-on {
+	--cut-edge: #e2fff2;
+	--cut-fill: var(--tank-accent);
+	--cut-width: 2px;
+	color: var(--tank-ink);
+}
+
+.tank-ui :is(app-btn[danger], rp-btn[data-danger]) button {
+	--cut-edge: var(--tank-danger);
+	color: var(--tank-danger);
+}
+
+.tank-ui :is(app-btn[danger], rp-btn[data-danger]).active button,
+.tank-ui app-btn[danger] button:focus-visible {
+	--cut-fill: var(--tank-danger);
+	color: var(--tank-ink);
+}
+
+.tank-ui .tank-cut:active:not(:disabled) {
+	--cut-fill: #387366;
+}
+
+.tank-ui .tank-action:active:not(:disabled) {
+	--cut-fill: #55af92;
+	color: var(--tank-ink);
+}
+
+.tank-ui button:is(.tank-cut, .tank-tab):disabled,
+.tank-ui app-select:is(.lock, .unselectable) .tank-select {
+	opacity: .45;
+	cursor: default;
+}
+
+/* Tabs meet their content without a bottom stroke. Active selection and focus use separate cues. */
+.tank-ui .tank-tab {
+	--tab-edge: transparent;
+	--tab-fill: #18302d;
+	position: relative;
+	isolation: isolate;
+	color: var(--tank-muted);
+	cursor: pointer;
+	outline: 0;
+}
+
+.tank-ui .tank-tab::before,
+.tank-ui .tank-tab::after {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	inset: 0;
+	pointer-events: none;
+	background: var(--tab-edge);
+	clip-path: polygon(0 0, calc(100% - .82rem) 0, 100% .82rem, 100% 100%, 0 100%);
+}
+
+.tank-ui .tank-tab::after {
+	inset: 1px 1px 0;
+	background: var(--tab-fill);
+}
+
+.tank-ui .tank-tab:hover:not(:disabled) {
+	--tab-fill: var(--tank-raised);
+}
+
+.tank-ui .tank-tab[aria-selected='true'] {
+	--tab-edge: var(--tank-accent);
+	--tab-fill: #2b5147;
+	color: var(--tank-accent);
+}
+
+.tank-ui app-btn.active .tank-tab:not(:disabled),
+.tank-ui .tank-tab:focus-visible {
+	--tab-edge: #e2fff2;
+	color: var(--tank-text);
+}
+
+.tank-ui app-btn.active .tank-tab::after,
+.tank-ui .tank-tab:focus-visible::after {
+	inset: 2px 2px 0;
+}
+
+.tank-ui .tank-choice {
+	--cut-edge: #639b8c;
+	--cut-fill: #172e2a;
+}
+
+.tank-ui :is(.active, :focus-within) > .tank-choice:not(:disabled) {
+	--cut-edge: var(--tank-accent);
+	--cut-fill: #254940;
+	--cut-width: 2px;
+}
+
+.tank-ui :is(app-btn, app-select, app-toggle).active:not(.lock):not(.unselectable) .tank-marker,
+.tank-ui :is(.tank-action, .tank-toggle):focus-visible .tank-marker {
+	visibility: visible;
+}
+
+.tank-ui .tank-arrow {
+	width: 1.9rem;
+	min-height: 2rem;
+	font-size: 1.5rem;
+	line-height: 1;
+	color: var(--tank-muted);
+	cursor: pointer;
+}
+
+.tank-ui .tank-arrow:disabled {
+	opacity: .25;
+	cursor: default;
+}
+
+.tank-ui .tank-arrow:hover:not(:disabled),
+.tank-ui app-select.active :is(.tank-arrow, .tank-value),
+.tank-ui app-keybtn.active {
+	color: var(--tank-accent);
+}
+
+.tank-ui .tank-value {
+	min-width: 4.5rem;
+	max-width: 12rem;
+	overflow-wrap: anywhere;
+	text-align: center;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+
+.tank-ui .tank-choice button.tank-value {
+	cursor: pointer;
+}
+
+.tank-ui :is(.tank-value, .tank-arrow):focus-visible {
+	outline: 1px solid var(--tank-accent);
+	outline-offset: -1px;
+}
+
+.tank-ui .tank-switch-state {
+	color: var(--tank-muted);
+	white-space: nowrap;
+}
+
+.tank-ui .tank-switch-track,
+.tank-ui rp-check .rp-box {
+	position: relative;
+	width: 2.5rem;
+	height: 1.3rem;
+	border: 1px solid var(--tank-edge);
+	border-radius: 1rem;
+	background: var(--tank-well);
+}
+
+.tank-ui .tank-switch-track::after,
+.tank-ui rp-check .rp-box::after {
+	content: '';
+	position: absolute;
+	left: .19rem;
+	top: 50%;
+	width: .78rem;
+	height: .78rem;
+	border-radius: 50%;
+	background: var(--tank-muted);
+	transform: translateY(-50%);
+	transition: translate 150ms ease;
+}
+
+.tank-ui [aria-checked='true'] .tank-switch-state {
+	color: var(--tank-accent);
+}
+
+.tank-ui [aria-checked='true'] .tank-switch-track,
+.tank-ui rp-check .rp-box.on {
+	border-color: var(--tank-accent);
+	background: #2b6252;
+}
+
+.tank-ui [aria-checked='true'] .tank-switch-track::after,
+.tank-ui rp-check .rp-box.on::after {
+	translate: 1.16rem;
+	background: var(--tank-accent);
+}
+
+.tank-ui rp-check .rp-box {
+	font-size: 0;
+}
+
+.tank-ui rp-range.active .rp-track {
+	outline: 0;
+}
+
+.tank-ui rp-range.active :is(.rp-label, .rp-num) {
+	color: var(--tank-accent);
+}
+
+.tank-ui :is(.tank-input, cp-field input, .cp-code) {
+	border: 1px solid var(--tank-edge);
+	border-radius: 0;
+	background: var(--tank-well);
+	color: var(--tank-text);
+	outline: 0;
+}
+
+.tank-ui :is(.tank-input, cp-field input):focus {
+	border-color: var(--tank-accent);
+}
+
+.tank-ui cp-field label {
+	border-color: transparent;
+	border-radius: 0;
+	background: transparent;
+}
+
+.tank-ui cp-field.active label {
+	border-color: transparent;
+	box-shadow: none;
+	color: var(--tank-accent);
+}
+
+.tank-ui :is(rp-panel, rp-leave, cp-details, cp-manual, cp-host-invite, cp-guest-invite, cp-join-code) {
+	border-radius: 0;
+	border-top-color: var(--tank-accent);
+}
+
+.tank-ui dgu-layer[name='panel']:has(> :not([style*='display: none']))::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: #06141187;
+	pointer-events: none;
+}
+
+.tank-ui .dgu-scroll-wrapper {
+	scrollbar-color: var(--tank-edge) var(--tank-well);
+	scrollbar-width: thin;
+}
+
+.tank-main-menu {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	container-type: size;
+	background: #0e2422;
+}
+
+.tank-radar,
+.tank-menu-shade {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+
+.tank-menu-shade {
+	background: linear-gradient(90deg, transparent 39%, #0e2422b0 65%, #0e2422 86%);
+}
+
+.tank-menu-actions {
+	position: absolute;
+	top: 48%;
+	right: 6%;
+	display: grid;
+	gap: clamp(.55rem, 2.4cqh, 1.65rem);
+	width: clamp(13rem, 26cqw, 28rem);
+	transform: translateY(-50%);
+	font-size: clamp(.85rem, 2.7cqh, 1.45rem);
+}
+
+.tank-menu-logo {
+	width: 100%;
+	max-width: 25rem;
+	max-height: 17cqh;
+	aspect-ratio: 350 / 111;
+}
+
+.tank-menu-logo svg {
+	width: 100%;
+	height: 100%;
+}
+
+.tank-menu-actions app-list > div {
+	gap: clamp(.16rem, 1cqh, .5rem);
+}
+
+.tank-menu-actions .tank-action {
+	min-height: 2rem;
+	padding-block: clamp(.2rem, 1.03cqh, .65rem);
+	justify-content: start;
+	letter-spacing: .025em;
+}
+
+.tank-menu-actions app-btn:not(.active) .tank-action {
+	--cut-fill: #1b3733;
+}
+
+.tank-radar-grid {
+	animation: tank-grid-drift 43s linear infinite;
+}
+
+.tank-radar-glow {
+	animation: tank-glow-breathe 27s ease-in-out infinite alternate;
+}
+
+.tank-radar-contours {
+	animation: tank-contour-drift 34s ease-in-out infinite alternate;
+}
+
+.tank-radar-contours-low {
+	animation: tank-contour-drift 41s ease-in-out infinite alternate-reverse;
+}
+
+.tank-radar-rings {
+	transform-origin: 432px 304px;
+	animation: tank-rings-breathe 16s ease-in-out infinite alternate;
+}
+
+.tank-radar-sweep {
+	transform-origin: 432px 304px;
+	animation: tank-sweep 31s linear infinite;
+}
+
+.tank-radar-terrain {
+	animation: tank-terrain-drift 38s ease-in-out infinite alternate;
+}
+
+.tank-radar-route {
+	animation: tank-route-breathe 18s ease-in-out infinite alternate;
+}
+
+.tank-radar-route path {
+	animation: tank-route-flow 22s linear infinite;
+}
+
+.tank-radar-unit {
+	transform-origin: 445px 282px;
+	animation: tank-unit-drift 33s ease-in-out infinite alternate;
+}
+
+.tank-radar-unit-secondary {
+	transform-origin: 251px 416px;
+	animation: tank-unit-drift 39s ease-in-out infinite alternate-reverse;
+}
+
+.tank-radar-corners {
+	animation: tank-route-breathe 26s ease-in-out infinite alternate-reverse;
+}
+
+@keyframes tank-grid-drift { to { transform: translate(38px, 38px); } }
+@keyframes tank-glow-breathe { from { opacity: .48; } to { opacity: .88; transform: translate(22px, -12px); } }
+@keyframes tank-contour-drift { to { transform: translate(25px, -16px); } }
+@keyframes tank-rings-breathe { from { opacity: .29; } to { opacity: .55; transform: scale(1.035); } }
+@keyframes tank-sweep { to { transform: rotate(360deg); } }
+@keyframes tank-terrain-drift { to { transform: translate(-12px, 8px); opacity: .91; } }
+@keyframes tank-route-breathe { from { opacity: .59; } to { opacity: 1; } }
+@keyframes tank-route-flow { to { stroke-dashoffset: -104; } }
+@keyframes tank-unit-drift { to { transform: translate(11px, -8px) rotate(4deg); } }
+
+@container (max-aspect-ratio: 11/8) {
+	.tank-menu-actions { right: 5%; width: min(44cqw, 24rem); }
+	.tank-menu-shade { background: linear-gradient(90deg, transparent 24%, #0e2422bf 56%, #0e2422 96%); }
+	.tank-radar { width: 119%; right: auto; transform: translateX(-14%); }
+}
+
+@container (max-height: 390px) {
+	.tank-menu-logo { max-height: 15cqh; }
+	.tank-menu-actions .tank-action { min-height: 1.4rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tank-radar *,
+	.tank-ui .tank-switch-track::after,
+	.tank-ui rp-check .rp-box::after {
+		animation: none;
+		transition: none;
+	}
+}
+
+.tank-ui .tank-seat {
+	background: linear-gradient(155deg, var(--tank-raised), var(--tank-well) 70%);
+}
+
+.tank-ui .tank-seat-active {
+	outline: 2px solid var(--tank-accent);
+	outline-offset: 3px;
+}
+
+.tank-ui :is(.tank-seat-ready, .tank-seat-state) {
+	display: inline-block;
+	padding: .12rem .45rem;
+}
+
+.tank-ui .tank-seat-ready {
+	background: #244b40;
+	color: var(--tank-accent);
+}
+
+.tank-ui .tank-seat-state,
+.tank-ui .tank-rules-summary {
+	color: var(--tank-muted);
+}
+
+.tank-ui .tank-join-primary:not(:active) {
+	--cut-edge: var(--tank-accent);
+	--cut-fill: var(--tank-accent);
+	color: var(--tank-ink);
+}
+
+.tank-ui .tank-join-action:focus-visible {
+	--cut-edge: var(--tank-accent);
+	--cut-width: 2px;
+}
+
+.tank-ui .tank-room-list {
+	border: 1px solid var(--tank-edge);
+	background: var(--tank-well);
+}
+
+.tank-menu-actions {
+	--tank-menu-row: max(1.6rem, 6cqh);
+	--tank-menu-gap: clamp(.16rem, 1cqh, .5rem);
+}
+
+.tank-menu-choices {
+	position: relative;
+	display: grid;
+	grid-auto-rows: var(--tank-menu-row);
+	gap: var(--tank-menu-gap);
+	min-height: calc(var(--tank-menu-rows) * (var(--tank-menu-row) + var(--tank-menu-gap)) - var(--tank-menu-gap));
+}
+
+.tank-menu-choices .tank-action {
+	height: 100%;
+	min-height: 0;
+	padding-block: 0;
+}
+
+.tank-start-prompt {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	color: var(--tank-accent);
+	font-size: clamp(.75rem, 2.4cqh, 1.3rem);
+	font-weight: 700;
+	letter-spacing: .04em;
+	animation: tank-prompt-pulse 2.7s ease-in-out infinite;
+}
+
+@keyframes tank-prompt-pulse {
+	50% {
+		opacity: .63;
+	}
+}
+
+.tank-home-version,
+.tank-main-menu > app-project-link {
+	position: absolute;
+	bottom: max(.38rem, 1.5cqh);
+	z-index: 1;
+	font-size: clamp(.65rem, 1.7cqh, .92rem);
+}
+
+.tank-home-version {
+	left: max(.55rem, 1.4cqw);
+	color: var(--tank-muted);
+	font-variant-numeric: tabular-nums;
+	pointer-events: none;
+}
+
+.tank-main-menu > app-project-link {
+	right: max(.55rem, 1.4cqw);
+	display: block;
+}
+
+.tank-project-anchor {
+	display: block;
+	padding: .25rem .4rem;
+	color: var(--tank-accent);
+	font-weight: 600;
+	text-decoration: underline;
+	text-underline-offset: .22em;
+}
+
+.tank-project-anchor:focus-visible,
+app-project-link.active .tank-project-anchor {
+	outline: 1px solid var(--tank-accent);
+	outline-offset: 1px;
+}
+
+.tank-project-about {
+	position: absolute;
+	right: 0;
+	bottom: 100%;
+	display: grid;
+	gap: .65em;
+	width: min(29rem, 91cqw);
+	max-height: 73cqh;
+	overflow: auto;
+	padding: .85em 1.15em;
+	background: var(--tank-panel);
+	border: 1px solid var(--tank-edge);
+	border-top-color: var(--tank-accent);
+	box-shadow: 0 .7rem 1.6rem #061411b7;
+	color: var(--tank-text);
+	font-size: clamp(.72rem, 2cqh, 1rem);
+	line-height: 1.42;
+	visibility: hidden;
+}
+
+.tank-project-about p:last-child {
+	color: var(--tank-accent);
+}
+
+app-project-link:is(:hover, :focus-within, .active) .tank-project-about {
+	visibility: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tank-start-prompt {
+		animation: none;
+	}
+}
+
+.tank-match-base {
+	background: var(--tank-base);
+}
+
+.tank-match-hud {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) min(22%, 17rem) minmax(0, 1fr);
+	align-items: start;
+	gap: .45rem;
+}
+
+.tank-hud-side {
+	display: flex;
+	align-items: flex-start;
+	gap: .45rem;
+	min-width: 0;
+}
+
+.tank-hud-side > * {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.tank-hud-side .tank-hud-card {
+	max-width: 100%;
+}
+
+.tank-hud-right {
+	justify-content: flex-end;
+}
+
+.tank-hud-card,
+.tank-hud-strip,
+.tank-hud-clock,
+.tank-hud-notice,
+.tank-hud-banner {
+	border: 1px solid var(--tank-edge);
+	background: #102522ed;
+	color: var(--tank-text);
+}
+
+.tank-hud-card {
+	border-top: 2px solid var(--hud-seat, var(--tank-accent));
+	background: linear-gradient(155deg, #223f38f7, #102522f2 64%);
+	font-variant-numeric: tabular-nums;
+}
+
+.tank-hud-card > div:first-child > span:not(:first-child) {
+	flex-shrink: 0;
+}
+
+.tank-hud-clock,
+.tank-hud-notice {
+	border-top-color: var(--tank-accent);
+}
+
+.tank-hud-strip,
+.tank-hud-notice {
+	color: var(--tank-accent);
+}
+
+.tank-hud-danger {
+	--hud-seat: var(--tank-danger);
+}
+
+.tank-meter {
+	background: #071613;
+}
+
+.tank-meter-hp {
+	background: #91f5cb;
+}
+
+.tank-meter-armour {
+	background: #c7d9d4;
+}
+
+.tank-meter-energy {
+	background: #83c5f1;
+}
+
+.tank-meter-danger {
+	background: #ff938a;
+}
+
+.tank-hud-gear {
+	border-radius: 0;
+}
+
+.tank-match-action:focus-visible {
+	--cut-edge: var(--tank-accent);
+	--cut-width: 2px;
+}
+
+.tank-match-shade {
+	background: #091b18a0;
+}
+
+.tank-hud-banner {
+	padding: .8rem 2rem;
+	border-top-color: var(--tank-accent);
+}
+
+.tank-match-countdown {
+	color: var(--tank-accent);
+	text-shadow: 0 0 2rem #081714;
+	font-variant-numeric: tabular-nums;
+}
+
+.tank-ui .tank-touch-action {
+	--tank-cut: .8em;
+	--cut-fill: #173e36d9;
+	--cut-edge: #7bbbAA;
+	border-radius: 0 !important;
+}
+
+.tank-ui .tank-touch-action.tank-touch-held {
+	--cut-fill: #4a8b79;
+	--cut-edge: var(--tank-accent);
+}

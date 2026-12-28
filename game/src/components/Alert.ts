@@ -1,15 +1,12 @@
 // Owned component — the app's alert/confirm skin. Registered via AlertPanel.use() in app.ts.
 import { DguAlertPanel, AlertPanel, register, html } from 'domgameui';
 import { t } from '../i18n';
+import { PROMPT_STYLE } from '../screens/panelStyle';
 
 export class AppAlert extends DguAlertPanel {
 	static readonly tag = 'app-alert';
 	connectedCallback() {
-		this.style.cssText =
-			'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);' +
-			'min-width:min(32rem,94%);max-width:min(44rem,94%);padding:2rem;' +
-			'border-radius:1rem;background:rgba(13,15,24,.97);color:#fff;border:1px solid rgba(255,255,255,.12);' +
-			'box-shadow:0 24px 80px rgba(0,0,0,.7);backdrop-filter:blur(8px)';
+		this.style.cssText = PROMPT_STYLE;
 		super.connectedCallback();
 	}
 	// Yes/No/Cancel are real app-btn cursor children, so they are keyboard/gamepad-navigable

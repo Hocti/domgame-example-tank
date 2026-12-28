@@ -51,14 +51,14 @@ export class KeyBtn extends DguKeyListenButton {
 
 	render() {
 		const keyBox = html`<span
-			class="rounded-md border px-3 py-1 text-center font-mono ${
+			class="px-3 py-1 text-center font-mono ${
 				this.compact ? 'block truncate text-sm' : 'min-w-[7rem]'
 			} ${
 				this.listening
-					? 'animate-pulse border-accent text-accent'
+					? 'animate-pulse text-accent'
 					: this.activeAny
-						? 'border-accent/50 bg-black/30 text-white'
-						: 'border-white/30 bg-black/30 text-white/80'
+						? 'text-accent'
+						: 'text-white/80'
 			}"
 		>
 			${this.listening ? t('press…') : this.glyph()}
@@ -66,16 +66,14 @@ export class KeyBtn extends DguKeyListenButton {
 
 		if (this.compact) {
 			return html`<div
-				class="rounded-lg border p-1 transition-all duration-150
-					${this.activeAny ? 'dgu-selected bg-accent/15 border-accent/70' : 'bg-white/5 border-white/10 hover:bg-white/[0.08]'}"
+				class="tank-cut tank-choice p-1"
 			>
 				${keyBox}
 			</div>`;
 		}
 
 		return html`<div
-			class="flex items-center justify-between gap-4 rounded-xl border px-4 py-2.5 transition-all duration-150
-				${this.activeAny ? 'dgu-selected bg-accent/15 border-accent/70' : 'bg-white/5 border-white/10 hover:bg-white/[0.08]'}"
+			class="tank-cut tank-choice flex items-center justify-between gap-4 px-4 py-2.5"
 		>
 			<span class="flex items-center gap-3 ${this.activeAny ? 'text-white' : 'text-white/80'}">
 				<span

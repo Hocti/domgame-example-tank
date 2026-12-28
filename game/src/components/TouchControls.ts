@@ -254,7 +254,7 @@ export class TouchControls extends HTMLElement {
 	private gauge(button: HTMLElement): Gauge {
 		const fill = el(
 			'div',
-			'position:absolute;inset:8%;border-radius:50%;background:rgba(77,171,247,.7);box-shadow:0 0 .4em rgba(165,216,255,.9);transform:scale(0);pointer-events:none'
+			'position:absolute;inset:8%;border-radius:50%;background:#91f5cb80;transform:scale(0);pointer-events:none'
 		);
 		button.prepend(fill);
 		return { fill, full: 0, last: 0, shown: 0 };
@@ -272,11 +272,11 @@ export class TouchControls extends HTMLElement {
 		const base = el(
 			'div',
 			`width:${STICK_EM}em;height:${STICK_EM}em;border-radius:50%;pointer-events:none;` +
-				'background:rgba(255,255,255,.08);border:.2em solid rgba(255,255,255,.35);display:grid;place-items:center'
+				'background:#142d2ab8;border:.2em solid #6eac9c;display:grid;place-items:center'
 		);
 		const nub = el(
 			'div',
-			'width:4.8em;height:4.8em;border-radius:50%;background:rgba(255,255,255,.55);display:grid;place-items:center'
+			'width:4.8em;height:4.8em;border-radius:50%;background:#71b9a6a8;display:grid;place-items:center'
 		);
 		nub.appendChild(iconElement(icon, '2.6em'));
 		base.appendChild(nub);
@@ -339,21 +339,22 @@ export class TouchControls extends HTMLElement {
 		const b = this.box(
 			part,
 			BUTTON_EM[part],
-			'border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.12);border:.2em solid rgba(255,255,255,.4)'
+			'display:grid;place-items:center'
 		);
+		b.classList.add('tank-cut', 'tank-touch-action');
 		this.parts[part] = b;
 		let held = -1;
 		b.addEventListener('pointerdown', (e) => {
 			held = e.pointerId;
 			b.setPointerCapture(e.pointerId);
-			b.style.background = 'rgba(255,255,255,.45)';
+			b.classList.add('tank-touch-held');
 			set(true);
 			e.preventDefault();
 		});
 		const up = (e: PointerEvent): void => {
 			if (e.pointerId !== held) return;
 			held = -1;
-			b.style.background = 'rgba(255,255,255,.12)';
+			b.classList.remove('tank-touch-held');
 			set(false);
 		};
 		b.addEventListener('pointerup', up);
@@ -380,9 +381,10 @@ export class TouchControls extends HTMLElement {
 				const on = k === current;
 				const b = el(
 					'div',
-					'position:relative;width:3.6em;height:3.6em;border-radius:.8em;display:grid;place-items:center;' +
-						`background:${on ? ring + '55' : 'rgba(0,0,0,.45)'};border:.2em solid ${on ? ring : 'rgba(255,255,255,.25)'}`
+					'position:relative;width:3.6em;height:3.6em;display:grid;place-items:center'
 				);
+				b.classList.add('tank-cut', 'tank-touch-action');
+				if (on) b.style.setProperty('--cut-edge', ring);
 				b.appendChild(iconElement(icon(k), '2.2em'));
 				const tag = badge(k);
 				if (tag)

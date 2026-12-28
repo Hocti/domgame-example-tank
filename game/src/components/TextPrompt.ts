@@ -14,6 +14,7 @@
 // navigable with the stick and A/B (there is no on-screen keyboard; a pad cannot type a name).
 import { DguPanel, UIMaster, register, html } from 'domgameui';
 import { t } from '../i18n';
+import { PROMPT_STYLE } from '../screens/panelStyle';
 import './Btn';
 
 export type TextPromptOptions = {
@@ -60,10 +61,7 @@ export class TextPrompt extends DguPanel {
 	}
 
 	connectedCallback() {
-		this.style.cssText =
-			'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);min-width:32rem;max-width:44rem;padding:2rem;' +
-			'border-radius:1rem;background:rgba(13,15,24,.97);color:#fff;border:1px solid rgba(255,255,255,.12);' +
-			'box-shadow:0 24px 80px rgba(0,0,0,.7);backdrop-filter:blur(8px)';
+		this.style.cssText = PROMPT_STYLE;
 		window.addEventListener('keydown', this._onKeyDown, true);
 		super.connectedCallback();
 	}
@@ -120,8 +118,8 @@ export class TextPrompt extends DguPanel {
 				value=${this.value}
 				placeholder=${this.placeholder}
 				maxlength=${this.maxLength}
-				class="w-full rounded-xl border border-white/25 bg-black/40 px-4 py-3 font-mono text-[1.2rem]
-					text-white outline-none focus:border-accent"
+				class="tank-input w-full px-4 py-3 font-mono text-[1.2rem]"
+				aria-label=${this.heading}
 			/>
 			<div class="flex justify-center gap-3">
 				<app-btn class="min-w-[8rem]" @callback=${this._save}>${this.confirm}</app-btn>

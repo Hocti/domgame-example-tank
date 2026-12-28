@@ -102,10 +102,11 @@ export class PausePanel extends AnimPanel {
 		if (k >= 0 && this.game.armoryChoice) this.game.armoryChoice[name] = k;
 	}
 
-	private flip(name: 'hp' | 'rounds', bit: number): void {
+	private flip(checked: boolean, bit: number): void {
 		const choice = this.game.armoryChoice;
 		if (!choice) return;
-		choice.dev = this.selected(name) === t('On') ? choice.dev | bit : choice.dev & ~bit;
+		choice.dev = checked ? choice.dev | bit : choice.dev & ~bit;
+		this.requestUpdate();
 	}
 
 	/**
@@ -127,25 +128,22 @@ export class PausePanel extends AnimPanel {
 			WEAPONS.flatMap((def, w) => (keep(w) ? [this.gearLabel(def)] : [])).join(',');
 		const specials = options(isSpecial);
 		const bombs = options(isBomb);
-		const onOff = (bit: number) => (choice.dev & bit ? t('On') : t('Off'));
 		const switches = dev
-			? html`<app-select
+			? html`<app-toggle
 						name="armory-hp"
 						dense
-						options=${[t('Off'), t('On')].join(',')}
-						value=${onOff(Dev.hp)}
+						?checked=${Boolean(choice.dev & Dev.hp)}
 						help=${t2('Nothing takes HP or armour from this tank.')}
-						@callback=${() => this.flip('hp', Dev.hp)}
-						>${t('Endless HP')}</app-select
+						@callback=${(event: CustomEvent<boolean>) => this.flip(event.detail, Dev.hp)}
+						>${t('Endless HP')}</app-toggle
 					>
-					<app-select
+					<app-toggle
 						name="armory-rounds"
 						dense
-						options=${[t('Off'), t('On')].join(',')}
-						value=${onOff(Dev.rounds)}
+						?checked=${Boolean(choice.dev & Dev.rounds)}
 						help=${t2('The special weapon is loaded again when its last round is spent.')}
-						@callback=${() => this.flip('rounds', Dev.rounds)}
-						>${t('Endless special')}</app-select
+						@callback=${(event: CustomEvent<boolean>) => this.flip(event.detail, Dev.rounds)}
+						>${t('Endless special')}</app-toggle
 					>`
 			: '';
 		return html`${dev ? html`<p class="mt-3 mb-1 text-[1rem] font-bold text-amber-300">${t('Developer')}</p>` : ''}

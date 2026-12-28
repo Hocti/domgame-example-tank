@@ -10,8 +10,9 @@ import { listenForCheats } from './cheats';
 import { listenForTuningReload, loadTuning } from './tuning';
 import { loadStages } from './stages';
 import { initGameRoomPanel, roomPanelFrame } from './net/roomPanel';
-import { loadTitle, preloadIcons } from './game/iconTextures';
+import { initIconCache, preloadIcons } from './game/iconTextures';
 import { prepareBlocks } from './game/render';
+import './tank-ui.css';
 import './components';
 import './screens';
 
@@ -20,7 +21,8 @@ export async function mountGame(container: HTMLDivElement): Promise<void> {
 	// Root AGENTS.md #21: the asset index is complete before anything is on screen.
 	try {
 		await loadAssets();
-		await Promise.all([loadTuning(), loadStages(), loadTitle()]);
+		initIconCache();
+		await Promise.all([loadTuning(), loadStages()]);
 	} catch (error) {
 		container.textContent = t('Could not load the game. Reload to try again.');
 		throw error;
@@ -28,6 +30,7 @@ export async function mountGame(container: HTMLDivElement): Promise<void> {
 	listenForTuningReload();
 	listenForCheats();
 	initInput();
+	container.classList.add('tank-ui');
 	const uim = UIMaster.create(container);
 	const cw = ControlWrap.getInstance();
 	// Root AGENTS.md #17: never a bare requestAnimationFrame — see `clock.ts`.

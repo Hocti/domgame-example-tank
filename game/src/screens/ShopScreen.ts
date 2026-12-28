@@ -199,7 +199,7 @@ export class ShopScreen extends AnimScreen {
 					><app-list class="block text-[1rem]">
 						${
 							this.seats.length > 1
-								? html`<app-hori class="block border-b border-accent/60 text-[1.1rem]" role="tablist">
+								? html`<app-hori class="block text-[1.1rem]" role="tablist">
 										${this.seats.map(
 											(_, k) =>
 												html`<app-btn

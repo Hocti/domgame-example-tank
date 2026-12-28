@@ -19,6 +19,7 @@
 // Cancel steps back one view (detail → picker → closed) by Escape, Backspace, the pad's cancel
 // button, or a right-click; start closes the panel outright from either view.
 import { register, html, renderKeyText, glyphCtxForPlayer, onHintsChanged, UIMaster } from 'domgameui';
+import { PANEL_STYLE } from './panelStyle';
 import { ControlWrap, ControllerId, GamepadMaster, GAMEPAD_INDEX_OFFSET, NO, PAUSE, type Input } from 'controlwrap';
 import { AnimPanel } from './transitions';
 import { resetMapping } from '../input';
@@ -77,12 +78,7 @@ export class GamepadPanel extends AnimPanel {
 	}
 
 	connectedCallback() {
-		this.style.cssText =
-			'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(88%,52rem);height:min(84%,42rem);' +
-			'padding:1.75rem;border-radius:1rem;background:rgba(10,12,20,.98);color:#fff;border:1px solid rgba(255,255,255,.16);' +
-			// overflow:hidden, not auto — the title must not scroll away with the rows; the
-			// app-scroll inside owns the scrolling.
-			'box-shadow:0 24px 80px rgba(0,0,0,.75);backdrop-filter:blur(8px);overflow:hidden';
+		this.style.cssText = `${PANEL_STYLE};width:min(88%,52rem);height:min(84%,42rem);padding:1.75rem;overflow:hidden`;
 		const pads = GamepadMaster.getInstance();
 		pads.addListener('add', this.onPadChange);
 		pads.addListener('remove', this.onPadChange);

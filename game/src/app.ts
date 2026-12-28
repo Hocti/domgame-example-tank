@@ -11,6 +11,7 @@ import { createHud } from './components/Hud';
 import { controlHints } from './components/ControlHintBar';
 import type { TanksMatchSession } from './game/matchGame';
 import type { MatchConfig } from './game/types';
+import type { MainMenu } from './screens/MainMenu';
 import type { CoopSetup } from './screens/JoinScreen';
 import type { ShopVisit } from './screens/ShopScreen';
 
@@ -25,6 +26,7 @@ export type MatchOrigin =
 let uim: UIMaster;
 let origin: MatchOrigin = { kind: 'versus' };
 let mainTag = '';
+let home: MainMenu | undefined;
 let mainChain: Promise<void> = Promise.resolve();
 
 function makeScreen(tag: string, props: Record<string, unknown>): HTMLElement {
@@ -43,6 +45,7 @@ function setMain(tag: string, props: Record<string, unknown> = {}, repeatable = 
 	const leavingMatch = mainTag === 'app-game' || mainTag === 'app-shop';
 	mainTag = tag;
 	const el = makeScreen(tag, props);
+	home = tag === 'app-mainmenu' ? (el as MainMenu) : undefined;
 	mainChain = mainChain
 		.then(() => uim.closeAllPanel())
 		.then(() => uim.showMain(el as never))
@@ -71,7 +74,7 @@ export function boot(master: UIMaster): void {
 	});
 	const way = wayInLink();
 	if (!way) {
-		setMain('app-title');
+		nav.toTitle();
 		return;
 	}
 	// The title screen's first press is what says who plays here; a link skips it.
@@ -94,12 +97,15 @@ export const nav = {
 	toTitle(): void {
 		uiMode(UIInputMode.single);
 		ControlWrap.getInstance().mainControllerIndex = -1;
-		setMain('app-title');
+		controlHints.hide();
+		if (home) home.setWaiting(true);
+		else setMain('app-mainmenu', { waiting: true });
 	},
 	toMenu(): void {
 		uiMode(UIInputMode.single);
 		controlHints.show();
-		setMain('app-mainmenu');
+		if (home) home.setWaiting(false);
+		else setMain('app-mainmenu');
 	},
 	/** The stage list; `tab` 1 opens on the player's own levels. */
 	toCampaign(tab = 0): void {

@@ -111,6 +111,7 @@ export class TouchLayoutPanel extends AnimPanel {
 					>
 					<app-select
 						dense
+						adjust
 						name="size"
 						options=${pct(SIZES)}
 						value=${`${nearest(SIZES, spot.size)}%`}
@@ -119,6 +120,7 @@ export class TouchLayoutPanel extends AnimPanel {
 					>
 					<app-select
 						dense
+						adjust
 						name="x"
 						options=${pct(PLACES)}
 						value=${`${nearest(PLACES, spot.x)}%`}
@@ -127,6 +129,7 @@ export class TouchLayoutPanel extends AnimPanel {
 					>
 					<app-select
 						dense
+						adjust
 						name="y"
 						options=${pct(PLACES)}
 						value=${`${nearest(PLACES, spot.y)}%`}
