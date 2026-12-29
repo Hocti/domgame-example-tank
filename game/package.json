@@ -1,6 +1,6 @@
 {
   "name": "tanks",
-  "version": "0.22.13",
+  "version": "0.22.14",
   "private": true,
   "type": "module",
   "game": {

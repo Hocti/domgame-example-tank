@@ -6,6 +6,7 @@ import { initGameI18n, t } from './i18n';
 import { initInput } from './input';
 import { startFrameLoop } from './clock';
 import { boot } from './app';
+import { startAnalytics } from './analytics';
 import { listenForCheats } from './cheats';
 import { listenForTuningReload, loadTuning } from './tuning';
 import { loadStages } from './stages';
@@ -41,6 +42,7 @@ export async function mountGame(container: HTMLDivElement): Promise<void> {
 		uim.frameUpdate(inputs);
 	});
 	boot(uim);
+	startAnalytics();
 	initGameRoomPanel();
 	void preloadIcons().catch((error) => console.warn('[assets] Will retry at match start', error));
 	setTimeout(prepareBlocks, 0);
