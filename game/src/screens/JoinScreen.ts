@@ -62,7 +62,7 @@ import { askToLeaveRoom, openRoomPanel } from '../net/roomPanel';
 import { manageRoom } from './manageRoom';
 import { ChoicePanel, type Choice } from './ChoicePanel';
 import { JoinRoster } from './joinRoster';
-import { CPU_NAMES, roomOverText, seatName, tapped } from './labels';
+import { CPU_NAMES, roomOverText, seatName, tapped, teamLabel } from './labels';
 import { localName, profileName } from './controlProfileMenu';
 import { inviteFriend } from './manualConnect';
 import { MatchRulesPanel, livesLabel, mapLabel, timeLabel } from './MatchRulesPanel';
@@ -742,6 +742,7 @@ export class JoinScreen extends AnimScreen {
 		const r = couchRules.rules()!;
 		const seats = versusSeats(this.roster.joined, r.cpus, r.cpuLevel);
 		const config = versusConfig(r.mapId, r.timeLimitSec, seats, r.lives, couchRules.level(), scoreRules(r));
+		config.teamVersus = r.teams === 2;
 		this.seats().forEach((seat, k) => {
 			const player = config.players[k];
 			if (!player || seat.kind === 'empty') return;
@@ -925,7 +926,7 @@ export class JoinScreen extends AnimScreen {
 				${this.canAddCpu() ? this.renderButton(this.keyLabel(t('%fire% Add a CPU'), cursors[0]), this.addCpu) : ''}`, true);
 
 		const team = this.teamMode
-			? t('Team {{n}}', { n: (slot.team ?? k % 2) + 1 })
+			? teamLabel(slot.team ?? k % 2)
 			: '';
 		if (slot.kind === 'cpu')
 			return frame(

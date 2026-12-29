@@ -203,6 +203,8 @@ export type MatchConfig = {
 	stage?: number;
 	/** One player against a line-up of enemies — a campaign stage or a drawn level — rather than a free-for-all. */
 	solo?: boolean;
+	/** Two-team versus, including when each team has only one seat. */
+	teamVersus?: boolean;
 	/** Tanks per seat; above 1 a destroyed tank comes back at its corner, with less HP each life. Default 1. */
 	lives?: number;
 	/** Won once every enemy marked `target` is destroyed, whatever else is left (`LevelRules.win`). */

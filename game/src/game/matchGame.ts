@@ -122,6 +122,7 @@ const matchConfigCodec: ValueCodec<MatchConfig> = {
 			!optional(value.lives, whole) ||
 			!optional(value.stage, whole) ||
 			!optional(value.solo, (v) => typeof v === 'boolean') ||
+			!optional(value.teamVersus, (v) => typeof v === 'boolean') ||
 			!optional(value.armory, (v) => typeof v === 'boolean') ||
 			!optional(value.score, (v) => isRecord(v) && whole(v.target) && v.target > 0 && whole(v.hp) && v.hp > 0) ||
 			!optional(value.difficulty, (v) => v === 'easy' || v === 'normal' || v === 'hard') ||

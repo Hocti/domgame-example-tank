@@ -42,7 +42,8 @@ export class MainMenu extends AnimScreen {
 		if (!this.selectOpeningControl) return;
 		this.selectOpeningControl = false;
 		// The footer was the only child while waiting. Start the menu on its first action.
-		this.autoFindCursor(true, true);
+		this.autoFindCursor(true);
+		this.findAndActiveFirstSelectable();
 	}
 
 	private start(controller: number): void {
@@ -147,7 +148,10 @@ export class MainMenu extends AnimScreen {
 						: this.menuButtons(canQuit)}
 				</div>
 			</div>
-			<app-project-link name="project" ?unselectable=${this.waiting}></app-project-link>
+			<app-hori class="tank-home-links">
+				<app-project-link name="project" ?unselectable=${this.waiting}></app-project-link>
+				<app-project-link name="discord" .community=${true} ?unselectable=${this.waiting}></app-project-link>
+			</app-hori>
 			<span class="tank-home-version">v${GAME_VERSION}</span>
 		</div>`;
 	}

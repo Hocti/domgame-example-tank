@@ -66,38 +66,39 @@ export function seatTag(config: MatchConfig, i: number): string {
 /** `icon` names a picture of `assets/icons/`. */
 export type Outcome = { text: string; color: string; icon: string; good: boolean };
 
-export function hasAllies(config: MatchConfig): boolean {
-	return !config.solo && new Set(config.players.map((p) => p.team)).size < config.players.length;
+export function isTeamVersus(config: MatchConfig): boolean {
+	return (
+		!config.solo && (config.teamVersus ?? new Set(config.players.map((p) => p.team)).size < config.players.length)
+	);
 }
 
-/**
- * How a finished match reads on this machine. With one player here it is their victory or
- * defeat; with several, or none, it names the winner in their colour.
- */
-export function outcomeOf(config: MatchConfig, state: TanksState): Outcome {
-	const humans = config.players.filter((p) => !p.cpu);
-	// Nobody left when the arena is gone: against a stage's enemies that is the stage lost.
+export function teamLabel(team: number): string {
+	if (team === 0) return t('Team Blue');
+	if (team === 1) return t('Team Red');
+	return t('Team {{n}}', { n: team + 1 });
+}
+
+export function outcomeOf(config: MatchConfig, state: Pick<TanksState, 'winner'>): Outcome {
 	if (state.winner < 0 && config.solo)
 		return { text: t('Time up!'), color: '#ff6b6b', icon: 'ui-clock', good: false };
 	if (state.winner < 0) return { text: t('Draw'), color: '#ced4da', icon: 'ui-draw', good: false };
-	if (humans.length === 1 && humans[0]!.controllerIndex !== -1) {
-		const won = humans[0]!.team === state.winner;
-		if (won)
-			return {
-				text: config.solo ? t('Stage clear!') : t('Victory!'),
-				color: '#ffd43b',
-				icon: 'ui-trophy',
-				good: true,
-			};
-		return { text: t('Defeat'), color: '#ff6b6b', icon: 'ui-skull', good: false };
+	if (config.solo) {
+		const won = config.players.some((p) => !p.cpu && p.team === state.winner);
+		return won
+			? {
+					text: config.stage === undefined ? t('Stage clear!') : t('Victory!'),
+					color: '#ffd43b',
+					icon: 'ui-trophy',
+					good: true,
+				}
+			: { text: t('Defeat'), color: '#ff6b6b', icon: 'ui-skull', good: false };
 	}
 	const winner = config.players.findIndex((p) => p.team === state.winner);
+	const team = isTeamVersus(config);
 	return {
-		text: t('{{who}} wins!', {
-			who: hasAllies(config) ? t('Team {{n}}', { n: state.winner + 1 }) : seatLabel(config, winner),
-		}),
-		color: seatCss(config.players[winner]!.color),
+		text: t('{{who}} wins!', { who: team ? teamLabel(state.winner) : seatLabel(config, winner) }),
+		color: seatCss(team ? state.winner : config.players[winner]!.color),
 		icon: 'ui-trophy',
-		good: !config.players[winner]!.cpu,
+		good: config.players.some((p) => p.team === state.winner && !p.cpu),
 	};
 }

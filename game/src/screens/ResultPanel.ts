@@ -14,7 +14,7 @@ import { teamScores } from '../game/score';
 import type { MatchConfig, TanksState } from '../game/types';
 import { settings } from '../store/settings';
 import { recordClear, recordLoss, stageStarts } from '../store/campaign';
-import { hasAllies, outcomeOf, seatLabel, strengthLabel } from './labels';
+import { isTeamVersus, outcomeOf, seatLabel, strengthLabel, teamLabel } from './labels';
 import { PANEL_STYLE } from './panelStyle';
 import { AnimPanel } from './transitions';
 import '../components';
@@ -90,7 +90,8 @@ export class ResultPanel extends AnimPanel {
 		const seats = humans.map((p) => p.controllerIndex);
 		const asBoss = playAsBoss() || humans.some((p) => p.boss);
 		if (!asBoss) {
-			nav.toShop({ stage, seats });
+			const kills = this.config.players.flatMap((p, k) => (p.cpu ? [] : [this.state.tanks[k]!.kills]));
+			nav.toShop({ stage, seats, kills });
 			return;
 		}
 		const config = campaignConfig(stage, seats, stageStarts(stage), settings.get().difficulty, true);
@@ -129,7 +130,7 @@ export class ResultPanel extends AnimPanel {
 		const hasNext = stage !== undefined && this.won() && stage + 1 < campaignStages().length;
 		const allClear = stage !== undefined && this.won() && stage + 1 === campaignStages().length;
 		const o = outcomeOf(this.config, this.state);
-		const teams = hasAllies(this.config);
+		const teams = isTeamVersus(this.config);
 		const totals = teams && this.config.score ? teamScores(this.state, this.config) : null;
 		const best = Math.max(...this.state.tanks.map((k) => k.kills));
 		return html`<div class="flex h-full w-[58rem] max-w-[92vw] flex-col text-center">
@@ -140,7 +141,7 @@ export class ResultPanel extends AnimPanel {
 				${icon(o.icon)} ${o.text}
 			</h2>
 			${totals ? html`<div class="flex justify-center gap-4 text-amber-300">
-				${[...totals].map(([team, points]) => html`<span>${t('Team {{n}}', { n: team + 1 })} · ${points}</span>`)}
+				${[...totals].map(([team, points]) => html`<span>${teamLabel(team)} · ${points}</span>`)}
 			</div>` : ''}
 			${allClear ? html`<p class="text-[1.1rem] text-accent">${t('You cleared the whole campaign!')}</p>` : ''}
 			<div class="mt-3 flex min-h-0 flex-1 gap-5">
@@ -163,7 +164,7 @@ export class ResultPanel extends AnimPanel {
 													: ''
 											}</span
 										>
-										${teams ? html`<span class="text-xs text-white/65">${t('Team {{n}}', { n: p.team + 1 })}</span>` : ''}
+										${teams ? html`<span class="text-xs text-white/65">${teamLabel(p.team)}</span>` : ''}
 										${this.gear(i)}
 									</span>
 									<span class="shrink-0"

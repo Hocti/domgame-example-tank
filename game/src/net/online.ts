@@ -673,6 +673,7 @@ export function takeStart(): OnlineMatch | null {
 		players,
 		timeLimitSec: setup.timeLimitSec,
 		lives: setup.lives,
+		teamVersus: setup.teams === 2,
 		seed: isHost ? (continuation?.id === start.id ? continuation.seed : randomSeed()) : undefined,
 	};
 	const score = scoreRules(setup);

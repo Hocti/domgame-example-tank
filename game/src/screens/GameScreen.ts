@@ -70,7 +70,7 @@ import {
 } from '../net/online';
 import { openRoomPanel, roomNotice } from '../net/roomPanel';
 import { settings } from '../store/settings';
-import { hasAllies, outcomeOf, roomOverText, seatLabel, seatTag } from './labels';
+import { isTeamVersus, outcomeOf, roomOverText, seatLabel, seatTag, teamLabel } from './labels';
 import { roomPanelLabel } from './roomPanelLabel';
 import { controllerMissing } from '../net/roomStatus';
 import { claimingController, missingSeats, rebindSeat, remappable, replaySeats } from './controllerSeats';
@@ -1094,7 +1094,7 @@ export class GameScreen extends AnimScreen {
 			>
 				<div class="flex items-center justify-between gap-2 font-bold leading-tight">
 					<span class="truncate" style="color:${color}">${seatLabel(this.config, i)}</span>
-					${hasAllies(this.config) ? html`<span class="shrink-0 text-white/75">${t('Team {{n}}', { n: p.team + 1 })}</span>` : ''}
+					${isTeamVersus(this.config) ? html`<span class="shrink-0 text-white/75">${teamLabel(p.team)}</span>` : ''}
 					${lives > 1 ? html`<span>${icon('i-heart')}×${tank.lives + (tank.alive ? 1 : 0)}</span>` : ''}
 					${
 						this.config.score
@@ -1217,7 +1217,7 @@ export class GameScreen extends AnimScreen {
 		const left = this.secondsLeft();
 		const name = this.config.level ? this.config.level.name : t(getRecipe(this.config.mapId).name);
 		const score = this.config.score;
-		const totals = score && hasAllies(this.config) ? teamScores(s, this.config) : null;
+		const totals = score && isTeamVersus(this.config) ? teamScores(s, this.config) : null;
 		const heading = score
 			? `${t('First to {{n}}', { n: score.target })} · ${name}`
 			: this.config.stage === undefined
@@ -1265,7 +1265,7 @@ export class GameScreen extends AnimScreen {
 					<span class="truncate text-[0.8rem] font-bold text-white/60">${heading}</span>
 				</div>
 				${totals ? html`<div class="tank-hud-strip flex flex-wrap justify-center gap-x-3 px-2 font-bold">
-					${[...totals].map(([team, points]) => html`<span>${t('Team {{n}}', { n: team + 1 })} · ${points}</span>`)}
+					${[...totals].map(([team, points]) => html`<span>${teamLabel(team)} · ${points}</span>`)}
 				</div>` : ''}
 			</div>
 			<div class="tank-hud-side tank-hud-right">

@@ -137,7 +137,11 @@ afterEach(async () => {
 
 describe('every control is reachable on a pad', () => {
 	it('main menu', async () => {
-		await expectNoIslands(await show('main', 'app-mainmenu'), 7);
+		const root = await show('main', 'app-mainmenu');
+		await expectNoIslands(root, 8);
+		expect(root.querySelector('[name=discord] a')?.getAttribute('href')).toBe(
+			'https://discord.com/channels/1587293072536895679/1587293184055050341'
+		);
 	});
 
 	it('online: the room list with no rooms, and the room as its host', async () => {
@@ -336,9 +340,14 @@ describe('every control is reachable on a pad', () => {
 		}
 	});
 
-	it('the shop between stages: repair, three items, four upgrades, start and back; a tab per player together', async () => {
+	it('the shop offers repair, items and upgrades, with both co-op seats visible and reachable', async () => {
 		await expectNoIslands(await show('main', 'app-shop', { visit: { stage: 1, seats: [SOLO_CONTROLLER] } }), 10);
-		await expectNoIslands(await show('main', 'app-shop', { visit: { stage: 2, seats: [0, 100] } }), 12);
+		const root = await show('main', 'app-shop', { visit: { stage: 2, seats: [0, 1], kills: [2, 4] } });
+		expect([...root.querySelectorAll('th')].map((label) => label.textContent)).toEqual(['P1 · K1', 'P2 · K2']);
+		expect([...root.querySelectorAll('[aria-label=Kills]')].map((cell) => cell.textContent?.trim().slice(-1))).toEqual(['2', '4']);
+		expect(root.querySelectorAll('td app-list')).toHaveLength(2);
+		expect(root.querySelector('[role=tablist]')).toBeNull();
+		await expectNoIslands(root, 18);
 	});
 
 	it('level editor: the list of levels and the editor menu', async () => {

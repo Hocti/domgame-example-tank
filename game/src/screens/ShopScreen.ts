@@ -1,10 +1,5 @@
-// The shop after a campaign stage is cleared, before the next (owner, 2026-12-14): every player,
-// in turn, repairs, buys one of the three items the cleared stage's file names, a permanent
-// upgrade (one of each per visit), or sells gear back. Also available from stage select.
-// Each sale is saved at once (`saveStageSeats`), so leaving the shop keeps what was bought. The
-// rules are `game/shop.ts`.
 import { register, html } from 'domgameui';
-import { L1R1, NO, type Input } from 'controlwrap';
+import { NO, type Input } from 'controlwrap';
 import { sfx } from '../audio/sfx';
 import { t, t2 } from '../i18n';
 import { icon } from '../icons';
@@ -47,7 +42,7 @@ import { AnimScreen } from './transitions';
 import '../components';
 
 /** Where the shop stands: after stage `stage − 1`, before `stage`, for the players on `seats` (controllers, join order). */
-export type ShopVisit = { stage: number; seats: number[] };
+export type ShopVisit = { stage: number; seats: number[]; kills?: number[] };
 
 const SELL_SLOTS: readonly GearSlot[] = ['weapon', 'special', 'bomb', 'tire'];
 
@@ -63,8 +58,6 @@ export class ShopScreen extends AnimScreen {
 	static readonly tag = 'app-shop';
 	static suspendOnExit = false;
 	visit!: ShopVisit;
-	/** Whose turn it is at the counter. */
-	private who = 0;
 	private seats: SavedSeat[] = [];
 	private left = false;
 
@@ -79,27 +72,10 @@ export class ShopScreen extends AnimScreen {
 			this.back();
 			return true;
 		}
-		const step = L1R1(ip);
-		if (step && this.seats.length > 1) {
-			this.turn(this.who + step);
-			return true;
-		}
 		return super.captureInput(ip);
 	}
 
-	private turn(who: number): void {
-		const next = (who + this.seats.length) % this.seats.length;
-		if (next === this.who) return;
-		sfx('select');
-		this.who = next;
-		this.requestUpdate();
-	}
-
-	private seat(): SavedSeat {
-		return this.seats[this.who]!;
-	}
-
-	/** Do a sale on the player at the counter, keep it, and say how it went. */
+	/** Save each purchase immediately, even if the players leave without starting the next stage. */
 	private deal(done: boolean): void {
 		sfx(done ? 'buy' : 'deny');
 		if (done) saveStageSeats(this.visit.stage, this.seats);
@@ -131,44 +107,28 @@ export class ShopScreen extends AnimScreen {
 		return c === SOLO_CONTROLLER ? p : `${p} · ${seatName(c)}`;
 	}
 
-	private renderSeat() {
-		const seat = this.seat();
-		const max = maxHpOf(seat.ups);
+	private renderGear(seat: SavedSeat) {
 		const weapon = WEAPON_KEYS.indexOf(seat.kit.weapon as WeaponKey);
 		const special = seat.kit.special ? WEAPON_KEYS.indexOf(seat.kit.special as WeaponKey) : -1;
 		const tire = Math.max(0, TIRE_KEYS.indexOf(seat.kit.tire as TireKey));
 		const bomb = seat.kit.bomb ? WEAPON_KEYS.indexOf(seat.kit.bomb as WeaponKey) : -1;
 		const melee = (seat.kit.melee ?? []).map((key) => WEAPON_KEYS.indexOf(key as WeaponKey)).filter((w) => w >= 0);
-		return html`<div class="flex w-[44rem] items-center gap-5 rounded-lg bg-black/45 px-4 py-2 text-[1.2rem]">
-			<span class="text-[1.5rem] font-black text-accent">${icon('i-coin')} ${seat.money}</span>
-			<span class="flex flex-1 items-center gap-2">
-				<span class="font-bold">${t('HP')}</span>
-				<span class="relative h-[0.9rem] flex-1 overflow-hidden rounded bg-white/15">
-					<span
-						class="absolute inset-y-0 left-0 bg-emerald-400"
-						style="width:${(100 * seat.hp) / max}%"
-					></span>
-				</span>
-				<span class="tabular-nums">${Math.round(seat.hp)}/${max}</span>
-			</span>
-			<span class="flex items-center gap-1 text-[1.6rem]">
-				${weapon >= 0 ? icon(WEAPONS[weapon]!.icon) : ''}
-				${
+		return html`<div class="flex flex-wrap items-center gap-1 text-[1.35rem]">
+			${weapon >= 0 ? icon(WEAPONS[weapon]!.icon) : ''}
+			${
 					special >= 0
 						? html`${icon(WEAPONS[special]!.icon)}<span class="text-[0.6em]"
 									>${seat.kit.rounds}${special === STARTING_SPECIAL ? ` +${TUNE.POD_STAGE_BONUS}` : ''}</span
 								>`
 						: ''
 				}
-				${bomb >= 0 ? icon(WEAPONS[bomb]!.icon) : ''}
-				${melee.map((w) => html`<span class="text-[0.7em]">${icon(WEAPONS[w]!.icon)}</span>`)}
-				${icon(TIRES[tire]!.icon)}
-			</span>
+			${bomb >= 0 ? icon(WEAPONS[bomb]!.icon) : ''}
+			${melee.map((w) => html`<span class="text-[0.7em]">${icon(WEAPONS[w]!.icon)}</span>`)}
+			${icon(TIRES[tire]!.icon)}
 		</div>`;
 	}
 
-	private renderItem(item: number, name: string, level?: keyof Ups) {
-		const seat = this.seat();
+	private renderItem(seat: SavedSeat, item: number, name: string, level?: keyof Ups) {
 		const def = ITEMS[item]!;
 		const why = refusal(seat, item);
 		const help = level && PERM_HELP[level] ? t(PERM_HELP[level]!, { n: TUNE.PERM_UP_SCALE }) : def.help;
@@ -179,7 +139,7 @@ export class ShopScreen extends AnimScreen {
 			help=${help}
 			@callback=${() => this.deal(buy(seat, item))}
 		>
-			<span class="flex w-[40rem] items-center gap-4">
+			<span class="flex flex-wrap items-center gap-x-2">
 				<span class="text-[1.4rem]">${icon(def.icon)}</span>
 				<span class="flex-1 text-left">${t(def.name)}</span>
 				${level ? html`<span class="text-white/60">${seat.ups[level]}/${TUNE.PERM_UP_MAX}</span>` : ''}
@@ -188,83 +148,89 @@ export class ShopScreen extends AnimScreen {
 		</app-btn>`;
 	}
 
-	render() {
-		const { stage } = this.visit;
-		const level = campaignStages()[stage];
-		if (!level) return html``;
-		const seat = this.seat();
+	private renderOffers(seat: SavedSeat, items: readonly number[]) {
 		const fix = repairOffer(seat);
-		const cleared = campaignStages()[stage - 1];
+		const sellable = SELL_SLOTS.filter((slot) => slotItem(seat, slot) !== Item.none);
+		return html`<app-list>
+			<app-btn
+				name="repair"
+				?lock=${fix.hp <= 0}
+				lockhelp=${seat.hp >= maxHpOf(seat.ups) ? t2('HP is full.') : t2('Not enough coins.')}
+				help=${t2('Repair the hull: HP back for coins, as much as you can pay for.')}
+				@callback=${() => this.deal(repair(seat))}
+			>
+				<span class="flex flex-wrap items-center gap-x-2">
+					${icon('i-heart')} ${t('Repair')} +${fix.hp} ${t('HP')}
+					<span>${icon('i-coin')}${fix.price}</span>
+				</span>
+			</app-btn>
+			${items.length ? html`<div class="text-white/60">${t('For sale')}</div>` : ''}
+			${items.map((item, k) => this.renderItem(seat, item, `item-${k}`))}
+			<div class="text-white/60">${t('Upgrades — for good')}</div>
+			${SHOP_UPGRADES.map(([item, up]) => this.renderItem(seat, item, `up-${up}`, up))}
+			${sellable.length ? html`<div class="text-white/60">${t('Sell')}</div>` : ''}
+			${sellable.map((slot) => {
+				const def = ITEMS[slotItem(seat, slot)]!;
+				return html`<app-btn
+					name=${`sell-${slot}`}
+					help=${t2('Sell it back for part of its price.')}
+					@callback=${() => this.deal(sell(seat, slot))}
+				>
+					<span class="flex flex-wrap items-center gap-x-2">
+						${icon(def.icon)} ${t('Sell')} ${t(def.name)}
+						<span>+${icon('i-coin')}${sellPrice(seat, slot)}</span>
+					</span>
+				</app-btn>`;
+			})}
+		</app-list>`;
+	}
+
+	render() {
+		const { stage, kills } = this.visit;
+		const stages = campaignStages();
+		if (!stages[stage]) return html``;
+		const cleared = stages[stage - 1];
 		const items = cleared ? shopItems(levelRules(cleared).shop) : [];
 		return html`<div class="absolute inset-0 flex flex-col items-center gap-2 pb-28 pt-3">
 			<h2 class="text-[1.9rem] font-black">${t('Stage {{n}}', { n: stage + 1 })} · ${t('Shop')}</h2>
-			${this.renderSeat()}
-			<div class="min-h-0 w-[44rem] flex-1">
-				<app-scroll
-					><app-list class="block text-[1rem]">
-						${
-							this.seats.length > 1
-								? html`<app-hori class="tank-tab-row block text-[1.1rem]" role="tablist">
+			<div class="min-h-0 w-[94%] flex-1" style=${`max-width:${this.seats.length === 1 ? 44 : 82}rem`}>
+				<app-scroll>
+					<app-list class="block text-[1rem]">
+						<app-hori>
+							<table class="tank-shop-table w-full table-fixed text-left">
+								<thead>
+									<tr>
+										${this.seats.map((_, k) => html`<th scope="col">${this.whoName(k)}</th>`)}
+									</tr>
+								</thead>
+								<tbody>
+									<tr>
 										${this.seats.map(
-											(_, k) =>
-												html`<app-btn
-													name=${`who-${k}`}
-													aria-selected=${String(k === this.who)}
-													class="block flex-1"
-													@callback=${() => this.turn(k)}
-													>${this.whoName(k)}</app-btn
-												>`
-										)}
-									</app-hori>`
-								: ''
-						}
-
-						<div class=${this.seats.length > 1 ? 'tank-tab-content' : ''}>
-							<app-btn
-								name="repair"
-								?lock=${fix.hp <= 0}
-								lockhelp=${seat.hp >= maxHpOf(seat.ups) ? t2('HP is full.') : t2('Not enough coins.')}
-								help=${t2('Repair the hull: HP back for coins, as much as you can pay for.')}
-								@callback=${() => this.deal(repair(seat))}
-							>
-								<span class="flex w-[40rem] items-center gap-4">
-									<span class="text-[1.4rem]">${icon('i-heart')}</span>
-									<span class="flex-1 text-left">${t('Repair')} +${fix.hp} ${t('HP')}</span>
-									<span>${icon('i-coin')}${fix.price}</span>
-								</span>
-							</app-btn>
-							${items.length ? html`<div class="px-2 pt-1 text-left text-[0.95rem] text-white/60">${t('For sale')}</div>` : ''}
-							${items.map((item, k) => this.renderItem(item, `item-${k}`))}
-							<div class="px-2 pt-1 text-left text-[0.95rem] text-white/60">
-								${t('Upgrades — for good')}
-							</div>
-							${SHOP_UPGRADES.map(([item, up]) => this.renderItem(item, `up-${up}`, up))}
-							${
-							SELL_SLOTS.some((slot) => slotItem(seat, slot) !== Item.none)
-								? html`<div class="px-2 pt-1 text-left text-[0.95rem] text-white/60">${t('Sell')}</div>`
-								: ''
-						}
-							${SELL_SLOTS.filter((slot) => slotItem(seat, slot) !== Item.none).map((slot) => {
-							const def = ITEMS[slotItem(seat, slot)]!;
-							return html`<app-btn
-								name=${`sell-${slot}`}
-								help=${t2('Sell it back for part of its price.')}
-								@callback=${() => this.deal(sell(seat, slot))}
-							>
-								<span class="flex w-[40rem] items-center gap-4">
-									<span class="text-[1.4rem]">${icon(def.icon)}</span>
-									<span class="flex-1 text-left">${t('Sell')} ${t(def.name)}</span>
-									<span>+${icon('i-coin')}${sellPrice(seat, slot)}</span>
-								</span>
-							</app-btn>`;
-						})}
-						</div>
-						<app-btn name="start" class="mt-2" @callback=${this.start}
+										(seat, k) =>
+											html`<td>
+												<div class="flex flex-wrap items-center gap-x-3 tabular-nums">
+													<span class="font-bold text-accent" aria-label=${t('Coins')}
+														>${icon('i-coin')} ${seat.money}</span
+													>
+													<span>${t('HP')} ${Math.round(seat.hp)}/${maxHpOf(seat.ups)}</span>
+													${kills ? html`<span aria-label=${t('Kills')}>${icon('ui-kills')} ${kills[k]}</span>` : ''}
+												</div>
+												${this.renderGear(seat)}
+											</td>`
+									)}
+									</tr>
+									<tr>
+										${this.seats.map((seat) => html`<td>${this.renderOffers(seat, items)}</td>`)}
+									</tr>
+								</tbody>
+							</table>
+						</app-hori>
+						<app-btn name="start" @callback=${this.start}
 							>${t('Start stage {{n}}', { n: stage + 1 })}</app-btn
 						>
 						<app-btn name="back" @callback=${this.back}>${t('Stage select')}</app-btn>
-					</app-list></app-scroll
-				>
+					</app-list>
+				</app-scroll>
 			</div>
 		</div>`;
 	}

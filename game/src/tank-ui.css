@@ -571,7 +571,7 @@
 }
 
 .tank-home-version,
-.tank-main-menu > app-project-link {
+.tank-home-links {
 	position: absolute;
 	bottom: max(.38rem, 1.5cqh);
 	z-index: 1;
@@ -585,7 +585,7 @@
 	pointer-events: none;
 }
 
-.tank-main-menu > app-project-link {
+.tank-home-links {
 	right: max(.55rem, 1.4cqw);
 	display: block;
 }
@@ -753,4 +753,20 @@ app-project-link:is(:hover, :focus-within, .active) .tank-project-about {
 .tank-ui .tank-touch-action.tank-touch-held {
 	--cut-fill: #4a8b79;
 	--cut-edge: var(--tank-accent);
+}
+
+.tank-shop-table {
+	border-spacing: .4rem 0;
+	border-collapse: separate;
+}
+
+.tank-shop-table :is(th, td) {
+	padding: .35rem .45rem;
+	vertical-align: top;
+	background: rgb(0 0 0 / 35%);
+	overflow-wrap: anywhere;
+}
+
+.tank-shop-table .tank-action {
+	padding-inline: .55rem;
 }
