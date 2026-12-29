@@ -5,6 +5,19 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## Tank! 0.22.12 live
+
+- Tank 8a7381d and shell 5294239 deployed to Cloudflare Pages tank (05d0dd9b).
+  See the Tank agent guide for missile acceleration, detached hands and campaign start options.
+  Campaign Pause opens Settings with difficulty locked. The existing boss shortcuts remain.
+- Pushed the required touch and room controls (domgameui 343e5fa, kit 9022211).
+  Clean build passed 796 Tank tests including matchLab, 218 UI and 48 room tests.
+  Use NODE_OPTIONS=--no-experimental-webstorage for Tank under Node 26.
+- Chromium verified one version probe on repeat launch, a simulated version upgrade, shop and
+  pause settings. Live title, worker, offline restart and deployed files verified.
+  Next check native mobile long press and the first upgrade from a pre-probe PWA.
+  Older installations may need a second launch. No npm publication.
+
 ## Tank! 0.22.10 live — robot hands and system language
 
 - The stage 10 robot adds a twelve-missile salvo and attached and detached hand lasers. Each
