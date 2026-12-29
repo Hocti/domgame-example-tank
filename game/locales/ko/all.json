@@ -892,5 +892,10 @@
   "Tank! is a Domgame demo. It shows how to build gamepad-controlled interfaces from DOM elements, including separate cursors for local multiplayer.": "탱크! Domgame 데모입니다. 그것은 지역 멀티 플레이어에 대한 별도의 커서를 포함하여 DOM 요소에서 gamepad 제어 인터페이스를 구축하는 방법을 보여줍니다.",
   "It also demonstrates direct peer-to-peer play across multiple machines, with multiple players per machine, rollback netcode, and voice chat.": "그것은 또한 기계 당 다수 선수와 더불어 다수 기계의 맞은편에 직접적인 동료에 수로 놀이, rollback netcode 및 음성 채팅을 설명합니다.",
   "Both systems were built before AI was part of the workflow. The UI already supported gamepads and multiplayer. More recently, AI helped refine and expand it substantially.": "두 시스템은 AI가 워크플로우의 일부였습니다. UI는 이미 게임패드와 멀티플레이어를 지원했습니다. 최근에 AI는 정제를 돕고 실질적으로 확장했습니다.",
-  "Like it? Give Domgame a star on GitHub.": "그것처럼? Domgame에게 GitHub의 별을 부여하십시오."
+  "Like it? Give Domgame a star on GitHub.": "그것처럼? Domgame에게 GitHub의 별을 부여하십시오.",
+  "Visit shop first": "상점 먼저 방문",
+  "Play as the giant tank": "거대 전차로 시작",
+  "Shop": "상점",
+  "Options": "옵션",
+  "Choose difficulty before starting a match.": "게임 시작 전에 난이도를 선택하세요."
 }

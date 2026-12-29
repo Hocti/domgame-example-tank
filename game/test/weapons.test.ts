@@ -195,6 +195,35 @@ describe('guns', () => {
 		expect(b.bounce).toBe(2);
 	});
 
+	it('ejects sideways, settles, and reaches cruise speed after two seconds', () => {
+		const game = startGame(
+			['1.......................2', '.........................', '3.......................4'],
+			[human(0), human(1)]
+		);
+		const def = WEAPONS[Weapon.missile]!;
+		const b = spawn(
+			game.fullState,
+			game.fullConst,
+			0,
+			Weapon.missile,
+			BulletKind.shell,
+			2,
+			1.5,
+			def.speed,
+			0,
+			def.life
+		);
+		run(game, 12);
+		expect(b.x).toBe(2);
+		expect(b.y).not.toBe(1.5);
+		expect(Math.hypot(b.vx, b.vy)).toBe(0);
+		run(game, 54);
+		expect(b.vx).toBeCloseTo(def.speed / 2);
+		run(game, 54);
+		expect(b.vx).toBeCloseTo(def.speed);
+		expect(b.x + b.life * def.speed).toBeCloseTo(2 + def.life * def.speed, 0);
+	});
+
 	it('steers a homing missile toward the enemy', () => {
 		const game = startGame(['1.......', '........', '........', '3......4'], [human(0), human(1)]);
 		const [a, b] = game.fullState.tanks;

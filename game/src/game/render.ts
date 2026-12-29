@@ -936,14 +936,16 @@ export class TanksRenderer {
 		const flying = new Set(b.fists.map((f) => f.side));
 		const drawn = b.move === BossMove.punch && b.t <= windupOf(BossMove.punch) ? Math.min(1, b.t / 12) : 0;
 		const stretch = whirlStretch(b);
-		const racks = b.move === BossMove.rain ? Math.min(1, b.t / Math.max(1, TUNE.ROBOT_RAIN_WINDUP)) : 0;
+		const racks =
+			b.move === BossMove.rain || b.move === BossMove.robotMissiles
+				? Math.min(1, b.t / Math.max(1, TUNE.ROBOT_RAIN_WINDUP))
+				: 0;
 		for (const side of HAND_SIDES) {
-			if (!b.handHp[handIndex(side)]) continue;
 			const sy = side * SHOULDER * PX;
 			const back = side === b.spin ? drawn : 0;
 			const fx = (0.95 - back * 1.2) * PX;
 			const fy = sy;
-			if (stretch > 0) {
+			if (b.handHp[handIndex(side)] && stretch > 0) {
 				// The whirl: the arm swings out sideways and reaches `ROBOT_WHIRL_REACH` from the middle.
 				const a = (stretch * Math.PI) / 2;
 				const len = (0.95 + stretch * (TUNE.ROBOT_WHIRL_REACH - SHOULDER - 0.95)) * PX;
@@ -956,7 +958,7 @@ export class TanksRenderer {
 					.lineTo(ex, ey)
 					.stroke({ color: dark, width: 0.44 * PX, cap: 'round' });
 				this.fist(g, ex, ey, color, true);
-			} else {
+			} else if (b.handHp[handIndex(side)]) {
 				g.roundRect(-0.2 * PX, sy - 0.22 * PX, fx + 0.2 * PX, 0.44 * PX, 8)
 					.fill({ color: dark })
 					.stroke(stroke);
@@ -1011,8 +1013,8 @@ export class TanksRenderer {
 		g.roundRect(x - r, y - r * 0.85, r * 1.9, r * 1.7, 14)
 			.fill({ color: 0x868e96 })
 			.stroke({ color: OUTLINE, width: 4 });
-		for (let n = -1; n <= 1; n++)
-			g.roundRect(x + r * 0.45, y + n * r * 0.52 - r * 0.22, r * 0.5, r * 0.44, 5).fill({ color });
+		for (let n = -2; n <= 2; n++)
+			g.roundRect(x + r * 0.45, y + n * 0.17 * PX - r * 0.1, r * 0.5, r * 0.2, 5).fill({ color });
 	}
 
 	/** The head, looking along +x: a dome with a visor and two eyes that burn brighter before the sweep. */
@@ -1058,9 +1060,10 @@ export class TanksRenderer {
 		const color = SEAT_COLORS[this.cnst.config.players[b.tank]!.color % SEAT_COLORS.length]!;
 		for (const f of b.fists) {
 			const [hx, hy] = shoulder(t, f.side);
-			g.moveTo(hx * PX, hy * PX)
-				.lineTo(f.x * PX, f.y * PX)
-				.stroke({ color: 0xffa94d, width: 6, alpha: 0.35 });
+			if (f.free === undefined || f.back)
+				g.moveTo(hx * PX, hy * PX)
+					.lineTo(f.x * PX, f.y * PX)
+					.stroke({ color: 0xffa94d, width: 6, alpha: 0.35 });
 			const trail = f.back ? 1 : -1;
 			for (let n = 1; n <= 3; n++) {
 				this.particles.push({
@@ -1090,9 +1093,9 @@ export class TanksRenderer {
 				corner(-r, r * 0.85),
 			];
 			g.poly(pts.flat()).fill({ color: 0x868e96 }).stroke({ color: OUTLINE, width: 4 });
-			for (let n = -1; n <= 1; n++) {
-				const [kx, ky] = corner(r * 0.7, n * r * 0.52);
-				g.circle(kx, ky, r * 0.22).fill({ color });
+			for (let n = -2; n <= 2; n++) {
+				const [kx, ky] = corner(r * 0.7, n * 0.17 * PX);
+				g.circle(kx, ky, r * 0.11).fill({ color });
 			}
 		}
 	}

@@ -18,6 +18,7 @@ import { savedRooms, setSavedHost, updateSavedRoom } from '../src/store/roomHist
 import { joinByCode } from '../src/screens/roomLink';
 import { couchRules, roomRules } from '../src/screens/matchRules';
 import { deleteLevel, myLevels, newLevel } from '../src/store/levels';
+import { nav } from '../src/app';
 import { settings } from '../src/store/settings';
 import '../src/components';
 import '../src/screens';
@@ -280,6 +281,59 @@ describe('every control is reachable on a pad', () => {
 		await expectNoIslands(await show('main', 'app-campaign'), 14);
 		newLevel();
 		await expectNoIslands(await show('main', 'app-campaign', { tab: 1 }), 5);
+	});
+
+	it('opens stage options by pad and right-click, with the giant tank after ten clears', async () => {
+		const campaign = settings.get().campaign;
+		const shop = vi.spyOn(nav, 'toShop').mockImplementation(() => {});
+		try {
+			settings.set({ campaign: { cleared: 0, coop: false } });
+			const screen = await show('main', 'app-campaign');
+			const stage = screen.querySelector('[name=stage-0]')!;
+			for (let n = 0; n < 3 && !stage.classList.contains('active'); n++) UIMaster.instance.sendUITap('down');
+			expect(stage.classList.contains('active')).toBe(true);
+			UIMaster.instance.sendUITap('info');
+			await vi.waitFor(() =>
+				expect(
+					(document.querySelector('app-choice') as unknown as { inAnimation(): boolean }).inAnimation()
+				).toBe(false)
+			);
+			await expectNoIslands(document.querySelector('app-choice')!, 3);
+			UIMaster.instance.sendUITap('cancel');
+			await vi.waitFor(() => expect(document.querySelector('app-choice')).toBeNull());
+			settings.set({ campaign: { cleared: 10 } });
+			stage.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+			await vi.waitFor(() =>
+				expect(
+					(document.querySelector('app-choice') as unknown as { inAnimation(): boolean }).inAnimation()
+				).toBe(false)
+			);
+			await expectNoIslands(document.querySelector('app-choice')!, 4);
+			document.querySelector('app-choice [name=shop]')!.dispatchEvent(new Event('callback'));
+			await vi.waitFor(() => expect(shop).toHaveBeenCalledWith({ stage: 0, seats: [SOLO_CONTROLLER] }));
+		} finally {
+			shop.mockRestore();
+			settings.set({ campaign });
+		}
+	});
+
+	it('locks difficulty only in campaign pause settings', async () => {
+		const origin = vi.spyOn(nav, 'matchOrigin').mockReturnValue({ kind: 'campaign' });
+		try {
+			await expectNoIslands(await show('panel', 'app-pause', { game: {} }), 6);
+			const panel = await show('panel', 'app-settings', { inMatch: true });
+			await expectNoIslands(panel, 6);
+			const row = panel.querySelector('[name=difficulty]')!;
+			expect(row.hasAttribute('lock')).toBe(true);
+			expect(row.querySelectorAll('button:disabled')).toHaveLength(2);
+			const difficulty = settings.get().difficulty;
+			Object.assign(row, { value: difficulty === 'hard' ? 'Easy' : 'Hard' });
+			row.dispatchEvent(new Event('callback'));
+			expect(settings.get().difficulty).toBe(difficulty);
+			expect(panel.querySelector<HTMLButtonElement>('[name=se] button')!.disabled).toBe(false);
+		} finally {
+			origin.mockRestore();
+		}
 	});
 
 	it('the shop between stages: repair, three items, four upgrades, start and back; a tab per player together', async () => {

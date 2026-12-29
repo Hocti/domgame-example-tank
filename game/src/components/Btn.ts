@@ -1,5 +1,6 @@
 // Owned component (seeded from domgameui's button).
 import { DguButton, register, html } from 'domgameui';
+import { t2 } from '../i18n';
 import { sfx } from '../audio/sfx';
 
 export class Btn extends DguButton {
@@ -39,6 +40,12 @@ export class Btn extends DguButton {
 	protected updated() {
 		if (this.activeAny && !this._wasActive) sfx('select');
 		this._wasActive = this.activeAny;
+	}
+
+	override getHints() {
+		const hints = super.getHints();
+		if (this.contextByInfo && this.onContext && !this.lock) hints.push({ action: 'info', label: t2('Options') });
+		return hints;
 	}
 
 	onPress() {

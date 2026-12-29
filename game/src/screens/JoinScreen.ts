@@ -74,7 +74,7 @@ import { AnimScreen } from './transitions';
 import '../components';
 
 /** A campaign stage played by several players at this machine (`settings.campaign.coop`). */
-export type CoopSetup = { stage: number; asBoss: boolean };
+export type CoopSetup = { stage: number; asBoss: boolean; shop?: boolean };
 
 export type JoinKind = 'couch' | 'coop' | 'online';
 
@@ -754,8 +754,9 @@ export class JoinScreen extends AnimScreen {
 	}
 
 	/** Together: the stage starts, every player on their own controller. */
-	private startCoop({ stage, asBoss }: CoopSetup): void {
+	private startCoop({ stage, asBoss, shop }: CoopSetup): void {
 		const seats = [...this.roster.joined];
+		if (shop) return nav.toShop({ stage, seats });
 		const config = campaignConfig(stage, seats, stageStarts(stage), settings.get().difficulty, asBoss);
 		this.roster.joined.forEach((c, k) => {
 			if (config.players[k]) config.players[k]!.name = profileName(c);

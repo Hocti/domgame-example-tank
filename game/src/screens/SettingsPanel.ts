@@ -20,6 +20,7 @@ export class SettingsPanel extends AnimPanel {
 	static readonly tag = 'app-settings';
 	static suspendOnExit = false;
 
+	inMatch = false;
 	private offFullscreen?: () => void;
 
 	connectedCallback(): void {
@@ -49,6 +50,7 @@ export class SettingsPanel extends AnimPanel {
 	};
 
 	private onDifficulty = () => {
+		if (this.inMatch) return;
 		const name = this.valueOf('difficulty');
 		const difficulty = DIFFICULTIES.find((d) => t(DIFFICULTY_NAMES[d]) === name) ?? 'normal';
 		settings.set({ difficulty });
@@ -94,6 +96,8 @@ export class SettingsPanel extends AnimPanel {
 				>
 				<app-select
 					name="difficulty"
+					?lock=${this.inMatch}
+					lockhelp=${t2('Choose difficulty before starting a match.')}
 					options=${DIFFICULTIES.map((d) => t(DIFFICULTY_NAMES[d])).join(',')}
 					value=${t(DIFFICULTY_NAMES[settings.get().difficulty])}
 					help=${t2(

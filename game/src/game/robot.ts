@@ -15,7 +15,7 @@
 //   three times.
 //
 // Between them it walks at its target and fires gatling bursts from its eyes.
-import { ROBOT_HALF, TANK_HIT_R, TUNE } from './constants';
+import { FPS, ROBOT_HALF, TANK_HIT_R, TUNE } from './constants';
 import { WEAPONS, Weapon } from './items';
 import { frameDraw } from './random';
 import { blast, ev, hitRadius, hitTile, hullHalf, hurtTank, isRobot, teamOf } from './rules';
@@ -60,7 +60,16 @@ function stepRobot(s: TanksState, c: TanksConst, b: BossState): void {
 	const move = b.move;
 	if (move === BossMove.idle) idle(s, c, b, t, e);
 	else if (e && move === BossMove.rain) walk(s, c, b.tank, e);
-	if (b.move === move) attack(s, c, b, t, e);
+	const detached = b.fists[0]?.free !== undefined;
+	if (detached && (b.move === BossMove.punch || b.move === BossMove.whirl)) {
+		// Start the wind-up only once the surviving hands have docked.
+		b.t = 0;
+		for (const f of b.fists) if (!f.back) turnBack(s, f);
+		stepFists(s, c, b, t);
+	} else {
+		if (b.move === move) attack(s, c, b, t, e);
+		if (b.fists[0]?.free !== undefined) patrol(s, c, b, t, e);
+	}
 	b.handReach = whirlStretch(b);
 	crush(s, c, b.tank);
 	trample(s, c, b.tank);
@@ -162,8 +171,8 @@ function pickMove(s: TanksState, c: TanksConst, b: BossState, t: TankState, e: T
 		[BossMove.whirl, d < TUNE.ROBOT_WHIRL_REACH + 0.5 ? 8 : 0],
 		[BossMove.punch, hasHand ? (d > 4 ? 4 : 1) : 0],
 		[BossMove.robotMissiles, d > 4 ? 4 : 2],
-		[BossMove.fingerLasers, hasHand ? 3 : 0],
-		[BossMove.fistLasers, hasHand ? 3 : 0],
+		[BossMove.fingerLasers, hasHand && !b.fists.length ? 3 : 0],
+		[BossMove.fistLasers, hasHand && !b.fists.length && t.hp < t.maxHp / 2 ? 3 : 0],
 		[BossMove.sweep, d > 3 ? 3 : 1],
 		[BossMove.stomp, behind ? 6 : d < 7 ? 3 : 1],
 		[BossMove.rain, d > 5 ? 4 : 2],
@@ -463,7 +472,6 @@ function whirl(s: TanksState, c: TanksConst, b: BossState, t: TankState, e: Tank
 		if (progress < frames) {
 			t.body = wrapDir(b.aims[0]! + Math.round((b.spin * DIRS * (progress + 1)) / frames));
 			t.dir = t.body;
-			robotLaser(s, c, b, t.x, t.y, t.body, TUNE.ROBOT_WHIRL_REACH, TUNE.ROBOT_SWEEP_DAMAGE / 3, new Set());
 			for (const side of HAND_SIDES) if (b.handHp[handIndex(side)] > 0) sweepArm(s, c, b, t, side, turn);
 			if (progress % 12 === 0) ev(s, 'swing', t.x, t.y, b.tank);
 		}
@@ -477,29 +485,49 @@ function missileSalvo(s: TanksState, c: TanksConst, b: BossState, t: TankState, 
 		b.aims[0] = dirOf(e.x - t.x, e.y - t.y);
 		t.dir = toward(t.dir, b.aims[0], turns(s.tick, TUNE.ROBOT_HEAD_TURN));
 	}
-	if (b.t === wind + 1) {
+	const count = Math.max(1, Math.round(TUNE.ROBOT_MISSILE_COUNT));
+	const duration = Math.round(1.5 * FPS);
+	const elapsed = b.t - wind - 1;
+	for (let k = 0; k < count; k++) {
+		if (elapsed !== Math.round((k * duration) / Math.max(1, count - 1))) continue;
+		const side = k % 2 ? 1 : -1;
+		const [x, y] = shoulder(t, side);
+		const dir = wrapDir((b.aims[0] ?? t.dir) + side * (3 + 6 * Math.floor(k / 2)));
 		const def = WEAPONS[Weapon.missile]!;
-		for (let k = 0; k < TUNE.ROBOT_MISSILE_COUNT; k++) {
-			const offset = k - (TUNE.ROBOT_MISSILE_COUNT - 1) / 2;
-			const dir = wrapDir((b.aims[0] ?? t.dir) + Math.round(offset * 6));
-			const dx = DIR_X[dir]!;
-			const dy = DIR_Y[dir]!;
-			spawn(
-				s,
-				c,
-				b.tank,
-				Weapon.missile,
-				BulletKind.shell,
-				t.x + dx * EYE_OUT,
-				t.y + dy * EYE_OUT,
-				dx * def.speed,
-				dy * def.speed,
-				def.life
-			);
-		}
-		ev(s, 'shot', t.x, t.y, b.tank);
+		spawn(
+			s,
+			c,
+			b.tank,
+			Weapon.missile,
+			BulletKind.shell,
+			x,
+			y,
+			DIR_X[dir]! * def.speed,
+			DIR_Y[dir]! * def.speed,
+			def.life,
+			def.damage
+		);
+		ev(s, 'shot', x, y, b.tank);
 	}
-	if (b.t > wind + TUNE.ROBOT_RECOVER) begin(s, b, t, BossMove.idle);
+	if (elapsed >= duration + TUNE.ROBOT_RECOVER) begin(s, b, t, BossMove.idle);
+}
+
+function fan(
+	s: TanksState,
+	c: TanksConst,
+	b: BossState,
+	x: number,
+	y: number,
+	aim: number,
+	spread: number,
+	hit: Set<number>
+): void {
+	for (let finger = -2; finger <= 2; finger++) {
+		const dir = wrapDir(aim + spread + finger * 4);
+		const sx = x - DIR_Y[aim]! * finger * 0.17;
+		const sy = y + DIR_X[aim]! * finger * 0.17;
+		robotLaser(s, c, b, sx, sy, dir, 15, TUNE.ROBOT_SWEEP_DAMAGE / 5, hit);
+	}
 }
 
 function fingerLasers(s: TanksState, c: TanksConst, b: BossState, t: TankState, e: TankState | undefined): void {
@@ -511,12 +539,7 @@ function fingerLasers(s: TanksState, c: TanksConst, b: BossState, t: TankState, 
 		for (const side of HAND_SIDES) {
 			if (!b.handHp[handIndex(side)]) continue;
 			const [x, y] = handPosition(t, b, side);
-			for (let finger = -2; finger <= 2; finger++) {
-				const dir = wrapDir(aim + side * 13 + finger * 4);
-				const sx = x - DIR_Y[aim]! * finger * 0.17;
-				const sy = y + DIR_X[aim]! * finger * 0.17;
-				robotLaser(s, c, b, sx, sy, dir, 15, TUNE.ROBOT_SWEEP_DAMAGE / 5, hit);
-			}
+			fan(s, c, b, x, y, aim, side * 13, hit);
 		}
 		if (s.tick % 6 === 0) ev(s, 'beam', t.x, t.y);
 	}
@@ -527,29 +550,54 @@ const FIST_FLIGHT_FRAMES = 16;
 
 function fistLasers(s: TanksState, c: TanksConst, b: BossState, t: TankState, e: TankState | undefined): void {
 	const wind = TUNE.ROBOT_PUNCH_WINDUP;
-	const from = wind + FIST_FLIGHT_FRAMES;
-	const end = from + TUNE.ROBOT_HAND_LASER_FRAMES;
 	if (e) {
-		t.dir = toward(t.dir, dirOf(e.x - t.x, e.y - t.y), turns(s.tick, TUNE.ROBOT_HEAD_TURN));
+		walk(s, c, b.tank, e);
 		fireEyes(s, c, b, t, e);
 	}
 	if (b.t === wind + 1) {
 		for (const side of HAND_SIDES) launch(s, b, t, side, wrapDir(t.dir + side * 14));
+		for (const f of b.fists) f.free = 0;
 		b.salvo = Math.max(b.salvo, TUNE.ROBOT_GATLING_SHOTS);
 		b.reload = 0;
 	}
-	if (b.t <= from) stepFists(s, c, b, t, true);
-	else if (b.t <= end) {
-		const hit = new Set<number>();
-		for (const f of b.fists) {
-			robotLaser(s, c, b, f.x, f.y, wrapDir(f.dir - f.side * 8), 17, TUNE.ROBOT_SWEEP_DAMAGE / 2, hit);
+	if (b.t >= wind + FIST_FLIGHT_FRAMES + TUNE.ROBOT_HAND_LASER_FRAMES) begin(s, b, t, BossMove.idle);
+}
+
+/** After deployment the hands move between firing positions independently of the body's attack clock. */
+function patrol(s: TanksState, c: TanksConst, b: BossState, t: TankState, e: TankState | undefined): void {
+	const hit = new Set<number>();
+	const firing = TUNE.ROBOT_HAND_LASER_FRAMES;
+	const travel = TUNE.ROBOT_HAND_LASER_WINDUP;
+	const deploying = b.fists[0]!.free! < FIST_FLIGHT_FRAMES;
+	if (deploying) stepFists(s, c, b, t, true);
+	for (const f of b.fists) {
+		const age = f.free!;
+		f.free = age + 1;
+		if (deploying) continue;
+		const phase = (age - FIST_FLIGHT_FRAMES) % (firing + travel);
+		if (phase === 0 && e) f.dir = dirOf(e.x - f.x, e.y - f.y);
+		if (phase < firing) {
+			fan(s, c, b, f.x, f.y, f.dir, 0, hit);
+			continue;
 		}
-		if (s.tick % 6 === 0 && b.fists.length) ev(s, 'beam', t.x, t.y);
-	} else {
-		for (const f of b.fists) if (!f.back) turnBack(s, f);
-		stepFists(s, c, b, t);
-		if (!b.fists.length) begin(s, b, t, BossMove.idle);
+		if (phase === firing) {
+			const target = e ?? t;
+			const to = dirOf(target.x - f.x, target.y - f.y);
+			const offset = frameDraw(c.seed, s.tick, `hand:${b.tank}:${f.side}`, 'patrol', (r) => r.int(32, 85));
+			f.dir = wrapDir(to + f.side * offset);
+		}
+		const v = TUNE.ROBOT_FIST_SPEED / 2;
+		const x = f.x + DIR_X[f.dir]! * v;
+		const y = f.y + DIR_Y[f.dir]! * v;
+		const tile = s.tile[cellAt(c, x, y)];
+		if (tile === undefined || tile === Tile.steel || tile === Tile.stall || crossesWall(s, c, f.x, f.y, x, y)) {
+			f.dir = dirOf(t.x - f.x, t.y - f.y);
+		} else {
+			f.x = x;
+			f.y = y;
+		}
 	}
+	if (s.tick % 6 === 0 && b.handRays.length) ev(s, 'beam', t.x, t.y);
 }
 
 /** An attack beam is clipped by terrain. Intersecting rays hit each enemy once per frame. */

@@ -15,6 +15,7 @@ import { SOLO_CONTROLLER } from '../game/types';
 import { myLevels } from '../store/levels';
 import { settings } from '../store/settings';
 import { stageCoins, stageStarts } from '../store/campaign';
+import { ChoicePanel } from './ChoicePanel';
 import { AnimScreen } from './transitions';
 import '../components';
 
@@ -67,12 +68,24 @@ export class CampaignScreen extends AnimScreen {
 		this.requestUpdate();
 	};
 
-	/** Stage `i`, as a boss when F1 is down or `held` says so (the stage was held down). Together, the players join first. */
-	private play(i: number, held: boolean): void {
-		if (this.started) return;
+	private async options(i: number): Promise<void> {
+		const { cleared } = settings.get().campaign;
+		if (this.started || i > cleared) return;
+		const choices = [
+			{ name: 'start', label: t('Start now') },
+			{ name: 'shop', label: t('Visit shop first') },
+		];
+		if (cleared >= 10) choices.push({ name: 'boss', label: t('Play as the giant tank') });
+		const choice = await ChoicePanel.ask(t('Stage {{n}}', { n: i + 1 }), choices);
+		if (!choice || !this.isConnected || (choice === 'boss' && settings.get().campaign.cleared < 10)) return;
+		this.play(i, choice === 'boss', choice === 'shop');
+	}
+
+	private play(i: number, asBoss: boolean, shop = false): void {
+		if (this.started || i > settings.get().campaign.cleared) return;
 		this.started = true;
-		const asBoss = held || playAsBoss();
-		if (this.coop()) nav.toCoopJoin({ stage: i, asBoss });
+		if (this.coop()) nav.toCoopJoin({ stage: i, asBoss, shop });
+		else if (shop) nav.toShop({ stage: i, seats: [SOLO_CONTROLLER] });
 		else
 			nav.toGame(campaignConfig(i, [SOLO_CONTROLLER], stageStarts(i), settings.get().difficulty, asBoss), {
 				kind: 'campaign',
@@ -112,12 +125,11 @@ export class CampaignScreen extends AnimScreen {
 												'Destroy every enemy tank in time. What you finish with — coins, gear, HP — goes with you to the next stage.'
 											))
 				}
-				.onContext=${() => undefined}
-				@pointerdown=${hold.down}
-				@pointerup=${hold.up}
-				@pointerleave=${hold.up}
-				@pointercancel=${hold.up}
-				@callback=${() => this.play(i, false)}
+				.onContext=${() => void this.options(i)}
+				.contextByInfo=${true}
+				.contextByTouch=${true}
+				.pointerHold=${hold}
+				@callback=${() => this.play(i, playAsBoss())}
 			>
 				<span
 					class="boss-hold pointer-events-none absolute inset-x-3 bottom-1 h-1 origin-left rounded bg-red-500"

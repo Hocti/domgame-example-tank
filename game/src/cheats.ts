@@ -34,33 +34,21 @@ export function playAsBoss(): boolean {
 	return bossKey;
 }
 
-/**
- * Pointer handlers for a stage button: held down `BOSS_HOLD_MS`, `start` runs. The element's
- * `.boss-hold` child fills over the last part of the hold. Let go, slide off or have the browser
- * take the gesture earlier, and nothing happens here — the press is an ordinary tap.
- */
-export function bossHold(start: () => void): { down: (e: PointerEvent) => void; up: () => void } {
-	let timer = 0;
-	let fill: Animation | undefined;
-	const up = () => {
-		window.clearTimeout(timer);
-		timer = 0;
-		fill?.cancel();
-		fill = undefined;
-	};
-	const down = (e: PointerEvent) => {
-		if (e.pointerType === 'mouse' && e.button !== 0) return;
-		up();
-		const bar = (e.currentTarget as HTMLElement).querySelector('.boss-hold');
-		fill = bar?.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], {
+/** A short press plays normally. Sliding off or leaving the screen abandons both actions. */
+export function bossHold(start: () => void) {
+	return (target: HTMLElement, signal: AbortSignal, consume: () => void) => {
+		const fill = target.querySelector('.boss-hold')?.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], {
 			delay: HOLD_QUIET_MS,
 			duration: BOSS_HOLD_MS - HOLD_QUIET_MS,
 			fill: 'forwards',
 		});
-		timer = window.setTimeout(() => {
-			up();
+		const timer = window.setTimeout(() => {
+			consume();
 			start();
 		}, BOSS_HOLD_MS);
+		signal.addEventListener('abort', () => {
+			window.clearTimeout(timer);
+			fill?.cancel();
+		});
 	};
-	return { down, up };
 }

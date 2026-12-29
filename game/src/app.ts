@@ -177,8 +177,8 @@ export const nav = {
 		else if (origin.kind === 'versus') nav.toVersus();
 		else nav.toCampaign(origin.kind === 'levels' ? 1 : 0);
 	},
-	openSettings(): void {
-		showPanel('app-settings');
+	openSettings(inMatch = false): void {
+		showPanel('app-settings', { inMatch });
 	},
 	openControls(): void {
 		showPanel('app-controls');

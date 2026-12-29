@@ -219,6 +219,7 @@ export class PausePanel extends AnimPanel {
 				>${t('Resume')}</app-btn
 			>
 			${this.game.gearSeat >= 0 ? this.armory() : ''}
+			${nav.matchOrigin().kind === 'campaign' ? html`<app-btn name="settings" @callback=${() => nav.openSettings(true)}>${t('Settings')}</app-btn>` : ''}
 			${this.game.maySwitchControllers ? html`<app-btn name="switch" @callback=${() => ControllerPanel.open(this.game)}>${t('Switch controllers')}</app-btn>` : ''}
 			<app-btn
 				name="controls"

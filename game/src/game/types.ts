@@ -417,6 +417,8 @@ export type Bullet = {
 	damage: number;
 	/** Wall bounces left (ricochet). */
 	bounce: number;
+	/** Lateral ejection speed and elapsed frames, including turret launches. */
+	missile?: { age: number; lateral: number };
 	/** Heading, for a homing missile. */
 	dir: number;
 	/** Things a giant shell may still break through before it is spent. */
@@ -543,6 +545,8 @@ export type Fist = {
 	dir: number;
 	/** −1 the left arm's, 1 the right's. */
 	side: number;
+	/** Independent laser hand, counting frames within its flight and fire cycle. */
+	free?: number;
 	/** Tiles flown out so far. */
 	out: number;
 	/** On its way home. */

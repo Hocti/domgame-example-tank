@@ -1,5 +1,5 @@
 // Pulling the trigger, and everything that flies afterwards.
-import { FRAGILE_R, MAX_SHELL_SPEED, SHELL_R, TANK_HIT_R, TUNE } from './constants';
+import { FPS, FRAGILE_R, MAX_SHELL_SPEED, SHELL_R, TANK_HIT_R, TUNE } from './constants';
 import { CHARGED_SHOTS, ITEMS, Item, WEAPONS, Weapon, isTool, type WeaponDef } from './items';
 import { frameDraw } from './random';
 import {
@@ -1059,8 +1059,40 @@ function speedUp(b: Bullet, accel: number): void {
 	b.vy *= scale;
 }
 
+const EJECT = FPS / 5;
+const RAMP = FPS * 2 - EJECT;
+
 function steerMissile(s: TanksState, c: TanksConst, b: Bullet): void {
 	const def = WEAPONS[b.weapon]!;
+	if (!b.missile) {
+		const lateral = frameDraw(
+			c.seed,
+			s.tick,
+			`tank:${b.owner}`,
+			`eject:${b.id}`,
+			(r) => (r.int(0, 1) ? 1 : -1) * (0.025 + r.next() * 0.045)
+		);
+		b.missile = { age: 0, lateral };
+		// Replace the forward distance lost to ejection and the linear ramp.
+		if (b.life > 1) b.life += EJECT + RAMP / 2;
+	}
+	const age = ++b.missile.age;
+	if (age <= EJECT) {
+		const v = b.missile.lateral * (1 - age / EJECT);
+		b.vx = -DIR_Y[b.dir]! * v;
+		b.vy = DIR_X[b.dir]! * v;
+		return;
+	}
+	const n = age - EJECT;
+	const speed = def.speed * Math.min(1, n / RAMP);
+	// Quantize cumulative turn by distance so slow missiles keep the original turning radius.
+	const turn =
+		n >= RAMP
+			? def.homing
+			: Math.round((def.homing * n * (n + 1)) / (2 * RAMP)) - Math.round((def.homing * n * (n - 1)) / (2 * RAMP));
+	b.vx = DIR_X[b.dir]! * speed;
+	b.vy = DIR_Y[b.dir]! * speed;
+	if (!turn) return;
 	let best = -1;
 	let bestD = 64;
 	s.tanks.forEach((t, j) => {
@@ -1074,8 +1106,8 @@ function steerMissile(s: TanksState, c: TanksConst, b: Bullet): void {
 	const target = s.tanks[best];
 	if (target) {
 		const delta = dirDelta(b.dir, dirOf(target.x - b.x, target.y - b.y));
-		b.dir = wrapDir(b.dir + Math.max(-def.homing, Math.min(def.homing, delta)));
+		b.dir = wrapDir(b.dir + Math.max(-turn, Math.min(turn, delta)));
+		b.vx = DIR_X[b.dir]! * speed;
+		b.vy = DIR_Y[b.dir]! * speed;
 	}
-	b.vx = DIR_X[b.dir]! * def.speed;
-	b.vy = DIR_Y[b.dir]! * def.speed;
 }

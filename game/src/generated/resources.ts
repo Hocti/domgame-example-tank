@@ -898,7 +898,12 @@ export const resources: Resources = {
 		"Tank! is a Domgame demo. It shows how to build gamepad-controlled interfaces from DOM elements, including separate cursors for local multiplayer.": "Tank! is a Domgame demo. It shows how to build gamepad-controlled interfaces from DOM elements, including separate cursors for local multiplayer.",
 		"It also demonstrates direct peer-to-peer play across multiple machines, with multiple players per machine, rollback netcode, and voice chat.": "It also demonstrates direct peer-to-peer play across multiple machines, with multiple players per machine, rollback netcode, and voice chat.",
 		"Both systems were built before AI was part of the workflow. The UI already supported gamepads and multiplayer. More recently, AI helped refine and expand it substantially.": "Both systems were built before AI was part of the workflow. The UI already supported gamepads and multiplayer. More recently, AI helped refine and expand it substantially.",
-		"Like it? Give Domgame a star on GitHub.": "Like it? Give Domgame a star on GitHub."
+		"Like it? Give Domgame a star on GitHub.": "Like it? Give Domgame a star on GitHub.",
+		"Visit shop first": "Visit shop first",
+		"Play as the giant tank": "Play as the giant tank",
+		"Shop": "Shop",
+		"Options": "Options",
+		"Choose difficulty before starting a match.": "Choose difficulty before starting a match."
 	},
 	"tc": {
 		"{{n}} frames": "{{n}} 影格",
@@ -1794,7 +1799,12 @@ export const resources: Resources = {
 		"Tank! is a Domgame demo. It shows how to build gamepad-controlled interfaces from DOM elements, including separate cursors for local multiplayer.": "Tank! 是 Domgame 的示範作品。它展示如何用 DOM 元素做出可用手把操作的介面，同機多人遊玩時，每位玩家也能各自操作選單。",
 		"It also demonstrates direct peer-to-peer play across multiple machines, with multiple players per machine, rollback netcode, and voice chat.": "它也展示多台裝置之間的 P2P 直連。每台裝置可以有多位玩家，連線支援 rollback 和語音聊天。",
 		"Both systems were built before AI was part of the workflow. The UI already supported gamepads and multiplayer. More recently, AI helped refine and expand it substantially.": "這兩套系統在開發流程還沒有用 AI 時就已完成。當時的介面已支援手把和多人操作，近期再用 AI 大幅完善。",
-		"Like it? Give Domgame a star on GitHub.": "喜歡的話，歡迎到 GitHub 給 Domgame 一顆星！"
+		"Like it? Give Domgame a star on GitHub.": "喜歡的話，歡迎到 GitHub 給 Domgame 一顆星！",
+		"Visit shop first": "先逛商店",
+		"Play as the giant tank": "駕駛巨型坦克開始",
+		"Shop": "商店",
+		"Options": "選項",
+		"Choose difficulty before starting a match.": "請在開始遊戲前選擇難度。"
 	},
 	"sc": {
 		"{{n}} frames": "{{n}} 影格",
@@ -2690,7 +2700,12 @@ export const resources: Resources = {
 		"Tank! is a Domgame demo. It shows how to build gamepad-controlled interfaces from DOM elements, including separate cursors for local multiplayer.": "Tank! 是 Domgame 的示范作品。它展示如何用 DOM 元素做出可用手把操作的介面，同机多人游玩时，每位玩家也能各自操作选单。",
 		"It also demonstrates direct peer-to-peer play across multiple machines, with multiple players per machine, rollback netcode, and voice chat.": "它也展示多台装置之间的 P2P 直连。每台装置可以有多位玩家，连线支援 rollback 和语音聊天。",
 		"Both systems were built before AI was part of the workflow. The UI already supported gamepads and multiplayer. More recently, AI helped refine and expand it substantially.": "这两套系统在开发流程还没有用 AI 时就已完成。当时的介面已支援手把和多人操作，近期再用 AI 大幅完善。",
-		"Like it? Give Domgame a star on GitHub.": "喜欢的话，欢迎到 GitHub 给 Domgame 一颗星！"
+		"Like it? Give Domgame a star on GitHub.": "喜欢的话，欢迎到 GitHub 给 Domgame 一颗星！",
+		"Visit shop first": "先逛商店",
+		"Play as the giant tank": "驾驶巨型坦克开始",
+		"Shop": "商店",
+		"Options": "选项",
+		"Choose difficulty before starting a match.": "请在开始游戏前选择难度。"
 	},
 	"ja": {
 		"{{n}} frames": "{{n}} フレーム",
@@ -3586,7 +3601,12 @@ export const resources: Resources = {
 		"Tank! is a Domgame demo. It shows how to build gamepad-controlled interfaces from DOM elements, including separate cursors for local multiplayer.": "Tank! は Domgame のデモです。DOM 要素からゲームパッド制御のインターフェイスを作成する方法を示します。また、ローカルマルチプレイヤー用の別のカーソルを含みます。",
 		"It also demonstrates direct peer-to-peer play across multiple machines, with multiple players per machine, rollback netcode, and voice chat.": "また、複数のマシン間で直接ピアツーピアプレイを発揮し、マシンごとに複数のプレイヤー、ロールバックネットコード、ボイスチャットも同時に行います。",
 		"Both systems were built before AI was part of the workflow. The UI already supported gamepads and multiplayer. More recently, AI helped refine and expand it substantially.": "AIがワークフローの一部だった前に、両方のシステムが構築されました。UIは既にサポートしているゲームパッドとマルチプレイヤーです。最近では、AIは改善を助け、大幅に拡大しました。",
-		"Like it? Give Domgame a star on GitHub.": "Domgame を GitHub でスターに与えてください。"
+		"Like it? Give Domgame a star on GitHub.": "Domgame を GitHub でスターに与えてください。",
+		"Visit shop first": "先にショップへ",
+		"Play as the giant tank": "巨大戦車で開始",
+		"Shop": "ショップ",
+		"Options": "オプション",
+		"Choose difficulty before starting a match.": "難易度は開始前に選んでください。"
 	},
 	"ko": {
 		"{{n}} frames": "{{n}} 제품정보",
@@ -4482,6 +4502,11 @@ export const resources: Resources = {
 		"Tank! is a Domgame demo. It shows how to build gamepad-controlled interfaces from DOM elements, including separate cursors for local multiplayer.": "탱크! Domgame 데모입니다. 그것은 지역 멀티 플레이어에 대한 별도의 커서를 포함하여 DOM 요소에서 gamepad 제어 인터페이스를 구축하는 방법을 보여줍니다.",
 		"It also demonstrates direct peer-to-peer play across multiple machines, with multiple players per machine, rollback netcode, and voice chat.": "그것은 또한 기계 당 다수 선수와 더불어 다수 기계의 맞은편에 직접적인 동료에 수로 놀이, rollback netcode 및 음성 채팅을 설명합니다.",
 		"Both systems were built before AI was part of the workflow. The UI already supported gamepads and multiplayer. More recently, AI helped refine and expand it substantially.": "두 시스템은 AI가 워크플로우의 일부였습니다. UI는 이미 게임패드와 멀티플레이어를 지원했습니다. 최근에 AI는 정제를 돕고 실질적으로 확장했습니다.",
-		"Like it? Give Domgame a star on GitHub.": "그것처럼? Domgame에게 GitHub의 별을 부여하십시오."
+		"Like it? Give Domgame a star on GitHub.": "그것처럼? Domgame에게 GitHub의 별을 부여하십시오.",
+		"Visit shop first": "상점 먼저 방문",
+		"Play as the giant tank": "거대 전차로 시작",
+		"Shop": "상점",
+		"Options": "옵션",
+		"Choose difficulty before starting a match.": "게임 시작 전에 난이도를 선택하세요."
 	}
 };

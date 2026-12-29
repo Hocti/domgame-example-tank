@@ -237,6 +237,12 @@ Its state is its `BossState`: `fists` in flight, the rain's `marks`, the stomp's
 (the stomp's openings, and the whirl's starting heading, in `aims`), the open chest `core`, the eyes'
 `salvo`. A player cannot be the robot.
 
+## Campaign start options
+
+Confirm starts immediately. Stage context (right-click, Info, touch menu) also offers the shop
+after controller join and, from ten clears, a giant tank start without a shop. In a campaign
+pause, Settings locks difficulty. The original shortcuts below remain available.
+
 ## The player as a boss (F1, or a held stage)
 
 A cheat (owner, 2026-12-13): **hold F1 while picking a campaign stage, or hold the stage down for
@@ -605,9 +611,10 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
 
 The robot tracks 2,000 HP per hand. Hits use the hand's simulated position, including in flight.
 Each lost hand stops its matching punch, finger laser, detached beam and whirl contact. The robot can
-still fire from its body. The new patterns launch twelve homing missiles, fan five lasers per attached
-hand, and launch both hands to fire different beams while the body fires. A three-layer whirl pauses
-between turns and pursues the target below half HP. See `robot.ts` and `robotHands.ts`.
+still fire from its body. Twelve missiles alternate shoulders over 90 frames. All homing missiles
+eject sideways, then accelerate to cruise by frame 120, with turning proportional to distance.
+Each hand fires five beams. Below half HP the hands can detach, move and fire independently
+until a punch or whirl recalls them. The three-layer whirl has no laser and pursues below half HP. See `robot.ts` and `robotHands.ts`.
 
 ## Verifying a change
 

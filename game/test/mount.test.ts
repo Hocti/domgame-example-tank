@@ -30,11 +30,20 @@ describe('mountGame', () => {
 		expect(radar).not.toBeNull();
 		expect(menu?.querySelector('.tank-start-prompt')).not.toBeNull();
 		expect(menu?.querySelector('app-btn[name=campaign]')).toBeNull();
-		menu?.querySelector('.tank-main-menu')?.dispatchEvent(new PointerEvent('pointerdown'));
+		const touch = (type: string) => new PointerEvent(type, { bubbles: true, pointerType: 'touch', pointerId: 2 });
+		menu!.querySelector('.tank-start-prompt')!.dispatchEvent(touch('pointerdown'));
 		await vi.waitFor(() => expect(menu?.querySelector('app-btn[name=campaign].active')).not.toBeNull());
 		expect(menu?.querySelector('.tank-start-prompt')).toBeNull();
 		expect(menu?.querySelector('h1')).toBe(logo);
 		expect(menu?.querySelector('.tank-radar')).toBe(radar);
+		// A browser can retarget the rest of that gesture to the newly visible Online button.
+		const online = menu!.querySelector('app-btn[name=online] button')!;
+		const pressed = vi.fn();
+		online.closest('app-btn')!.addEventListener('callback', pressed);
+		for (const type of ['contextmenu', 'pointerup', 'click']) online.dispatchEvent(touch(type));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(pressed).not.toHaveBeenCalled();
+		expect(menu!.querySelector('app-btn[name=campaign].active')).not.toBeNull();
 		nav.toTitle();
 		await vi.waitFor(() => expect(menu?.querySelector('.tank-start-prompt')).not.toBeNull());
 		expect(menu?.querySelector('.tank-radar')).toBe(radar);

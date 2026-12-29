@@ -1,6 +1,6 @@
 // The shop after a campaign stage is cleared, before the next (owner, 2026-12-14): every player,
 // in turn, repairs, buys one of the three items the cleared stage's file names, a permanent
-// upgrade (one of each per visit), or sells gear back. Only Next stage on the result panel leads here.
+// upgrade (one of each per visit), or sells gear back. Also available from stage select.
 // Each sale is saved at once (`saveStageSeats`), so leaving the shop keeps what was bought. The
 // rules are `game/shop.ts`.
 import { register, html } from 'domgameui';
@@ -21,6 +21,7 @@ import {
 	type WeaponKey,
 } from '../game/items';
 import { levelRules } from '../game/levels';
+import { profileName } from './controlProfileMenu';
 import { campaignConfig } from '../game/matchSetup';
 import { campaignStages } from '../game/stages';
 import {
@@ -110,7 +111,11 @@ export class ShopScreen extends AnimScreen {
 		this.left = true;
 		saveStageSeats(this.visit.stage, this.seats);
 		const { stage, seats } = this.visit;
-		nav.toGame(campaignConfig(stage, seats, stageStarts(stage), settings.get().difficulty), { kind: 'campaign' });
+		const config = campaignConfig(stage, seats, stageStarts(stage), settings.get().difficulty);
+		seats.forEach((controller, k) => {
+			if (controller !== SOLO_CONTROLLER && config.players[k]) config.players[k]!.name = profileName(controller);
+		});
+		nav.toGame(config, { kind: 'campaign' });
 	};
 
 	private back = (): void => {
@@ -192,7 +197,7 @@ export class ShopScreen extends AnimScreen {
 		const cleared = campaignStages()[stage - 1];
 		const items = cleared ? shopItems(levelRules(cleared).shop) : [];
 		return html`<div class="absolute inset-0 flex flex-col items-center gap-2 pb-28 pt-3">
-			<h2 class="text-[1.9rem] font-black">${t('Stage {{n}} cleared — shop', { n: stage })}</h2>
+			<h2 class="text-[1.9rem] font-black">${t('Stage {{n}}', { n: stage + 1 })} · ${t('Shop')}</h2>
 			${this.renderSeat()}
 			<div class="min-h-0 w-[44rem] flex-1">
 				<app-scroll
