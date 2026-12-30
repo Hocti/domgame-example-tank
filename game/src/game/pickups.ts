@@ -9,6 +9,7 @@ import {
 	WEAPONS,
 	Weapon,
 	gearKind,
+	weaponItem,
 	isBomb,
 	isHeld,
 	isSpecial,
@@ -32,7 +33,14 @@ export function takes(c: TanksConst, i: number, item: number): boolean {
 	return !def.money;
 }
 
-export function collect(s: TanksState, c: TanksConst, t: TankState, item: number, purchase = false): void {
+export function collect(
+	s: TanksState,
+	c: TanksConst,
+	t: TankState,
+	item: number,
+	purchase = false,
+	rounds?: number
+): void {
 	const def = ITEMS[item]!;
 	if (owns(t, item)) {
 		// A score match has no money: there, gear already owned is simply used up.
@@ -44,8 +52,14 @@ export function collect(s: TanksState, c: TanksConst, t: TankState, item: number
 	else if (def.money) earn(s, t, def.money);
 	else if (def.weapon !== undefined && isSpecial(def.weapon)) {
 		const w = def.weapon;
-		if (purchase || t.special < 0 || t.special === w || !(t.seenWeapons & (1 << w))) loadSpecial(t, w);
-		else if (!c.config.score) earn(s, t, TUNE.DUPLICATE_REFUND);
+		if (!purchase && t.special >= 0 && t.special !== w && t.rounds > 0) {
+			const cell = cellAt(c, t.x, t.y);
+			const dropped = weaponItem(t.special);
+			s.item[cell] = dropped;
+			s.droppedRounds[cell] = t.rounds;
+			ev(s, 'drop', t.x, t.y, dropped);
+		}
+		loadSpecial(t, w, rounds);
 	} else if (def.weapon !== undefined && isBomb(def.weapon)) {
 		const w = def.weapon;
 		if (purchase || t.bomb < 0 || !(t.seenWeapons & (1 << w))) loadBomb(t, w);
@@ -85,9 +99,10 @@ export function collect(s: TanksState, c: TanksConst, t: TankState, item: number
  * A special weapon goes in the one special slot, replacing whatever was there. The same weapon
  * again tops its rounds up instead, to twice a full load at most.
  */
-export function loadSpecial(t: TankState, weapon: number): void {
-	const load = WEAPONS[weapon]!.ammo;
-	t.rounds = t.special === weapon ? Math.min(load * 2, t.rounds + load) : load;
+export function loadSpecial(t: TankState, weapon: number, rounds = WEAPONS[weapon]!.ammo): void {
+	const capacity = WEAPONS[weapon]!.ammo * 2;
+	t.rounds = t.special === weapon ? Math.max(t.rounds, Math.min(capacity, t.rounds + rounds)) : rounds;
+	if (t.special !== weapon) t.auroraT = 0;
 	t.special = weapon;
 	t.seenWeapons |= 1 << weapon;
 	t.specialCd = 0;

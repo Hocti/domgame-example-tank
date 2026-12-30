@@ -32,7 +32,7 @@ import {
 const FLAME_CONE = 22;
 /** Weapons that act every frame the trigger is held, rather than once per shot. */
 const HELD = new Set(['beam', 'flame', 'drill']);
-const GIANT_R = 0.32;
+const GIANT_R = 0.48;
 
 export function fireWeapon(s: TanksState, c: TanksConst, i: number, fire: boolean, recovered: number): void {
 	const t = s.tanks[i]!;
@@ -74,7 +74,8 @@ export function fireSpecial(s: TanksState, c: TanksConst, i: number, held: boole
 		t.rounds = Math.max(0, t.rounds - TUNE.AURORA_DRAIN);
 	} else {
 		if (t.specialCd > 0 || t.salvo > 0) return;
-		if (def.kind === 'rail') {
+		if (def.kind === 'flame') fireFlame(s, c, i, def);
+		else if (def.kind === 'rail') {
 			for (const ahead of gunFan(t)) railShot(s, c, i, wrapDir(t.dir + ahead), def);
 			if (t.twin === 0) kick(t, t.dir, def.recoil);
 		} else if (def.burst > 1) {
@@ -132,6 +133,10 @@ export function fireBomb(s: TanksState, c: TanksConst, i: number, held: boolean)
 	}
 	t.stun = Math.max(t.stun, def.stun);
 	t.bombCd = def.cooldown;
+	if (def.kind === 'rocket') {
+		volley(s, c, i, w);
+		return;
+	}
 	if (def.kind === 'mortar') {
 		for (const ahead of gunFan(t)) {
 			const dir = wrapDir(t.dir + ahead);
@@ -177,31 +182,20 @@ function kick(t: TankState, dir: number, tiles: number): void {
 	t.ky -= DIR_Y[dir]! * v;
 }
 
-/**
- * The equipped cannon charges automatically. A press fires an ordinary shell if no charged
- * shot is ready. A release fires the strongest ready charge; a held trigger keeps firing
- * each time the charge fills. Tools take priority while held.
- */
+/** Store charge only while idle. The held trigger uses the cannon's ordinary fire rate. */
 function chargeCannon(s: TanksState, c: TanksConst, i: number, fire: boolean, recovered: number): void {
 	const t = s.tanks[i]!;
-	let stage = -1;
-	CHARGED_SHOTS.forEach((shot, k) => {
-		if (t.charge >= shot.frames) stage = k;
-	});
-	const full = CHARGED_SHOTS.length - 1;
-	const tool = fire && toolFor(s, c, i) >= 0;
-	const release = !fire && t.prevFire && stage >= 0;
-	const repeat = fire && t.prevFire && stage === full && t.cooldown === 0;
-	if (tool || (!release && !repeat)) {
-		const cooldown = t.cooldown;
-		if (tool || (fire && !t.prevFire && stage < 0)) trigger(s, c, i, recovered);
-		if (!tool && t.cooldown > cooldown) t.charge = 0;
-		else t.charge = Math.min(t.charge + 1, CHARGED_SHOTS[CHARGED_SHOTS.length - 1]!.frames);
+	if (!fire) {
+		t.charge = Math.min(t.charge + 1, CHARGED_SHOTS[CHARGED_SHOTS.length - 1]!.frames);
 		return;
 	}
-	const shot = CHARGED_SHOTS[stage]!;
-	if (!spend(s, i, shot.cost)) {
-		if (release) ev(s, 'deny', t.x, t.y);
+	if (t.cooldown > 0) return;
+	const stage = CHARGED_SHOTS.findLastIndex((shot) => t.charge >= shot.frames);
+	const shot = CHARGED_SHOTS[stage];
+	const tool = toolFor(s, c, i) >= 0;
+	if (tool || !shot || !spend(s, i, shot.cost)) {
+		trigger(s, c, i, recovered);
+		if (t.cooldown > 0 && !tool) t.charge = 0;
 		return;
 	}
 	t.charge = 0;
@@ -518,7 +512,7 @@ function ray(
 	hit: (cell: number, tank: number, d: number) => boolean,
 	dir = s.tanks[i]!.dir,
 	pops = false,
-	handDamage = 0
+	handDamage: number | ((distance: number) => number) = 0
 ): number {
 	const t = s.tanks[i]!;
 	const ux = DIR_X[dir]!;
@@ -533,7 +527,8 @@ function ray(
 		px = x;
 		py = y;
 		if (pops) shootDown(s, i, x, y);
-		if (handDamage && hitRobotHands(s, c, i, x, y, 0.08, handDamage)) return d;
+		const damage = typeof handDamage === 'number' ? handDamage : handDamage(d);
+		if (damage > 0 && hitRobotHands(s, c, i, x, y, 0.08, damage)) return d;
 		const tank = stopsShots(s.tile[cell]!) ? -1 : enemyNear(s, c, teamOf(c, i), x, y, TANK_HIT_R);
 		if ((stopsShots(s.tile[cell]!) || tank >= 0) && hit(cell, tank, d)) return d;
 	}
@@ -600,6 +595,10 @@ export function aimMark(s: TanksState, c: TanksConst, i: number): AimMark {
 	return at(d, d < reach && on === 'open' ? 'block' : on);
 }
 
+function beamStrength(distance: number): number {
+	return Math.max(0, 1 - Math.max(0, Math.floor(distance + 1e-9) - 5) / 20);
+}
+
 function fireBeam(s: TanksState, c: TanksConst, i: number, def: WeaponDef): void {
 	const t = s.tanks[i]!;
 	for (const ahead of gunFan(t)) {
@@ -610,13 +609,19 @@ function fireBeam(s: TanksState, c: TanksConst, i: number, def: WeaponDef): void
 			i,
 			def.life,
 			(cell, tank) => {
-				if (tank >= 0) hurtTank(s, c, tank, def.damage, i, s.tick % 10 !== 0);
-				else hitTile(s, c, cell, def.tileDmg, def.damage, i);
+				const [x, y] = tank < 0 ? cellCenter(c, cell) : [s.tanks[tank]!.x, s.tanks[tank]!.y];
+				const share = beamStrength((x - t.x) * DIR_X[dir]! + (y - t.y) * DIR_Y[dir]!);
+				if (share === 0) return false;
+				if (tank >= 0) hurtTank(s, c, tank, def.damage * share, i, s.tick % 10 !== 0);
+				else {
+					const [tree, brick, rock] = def.tileDmg;
+					hitTile(s, c, cell, [tree * share, brick * share, rock * share], def.damage * share, i);
+				}
 				return true;
 			},
 			dir,
 			true,
-			def.damage
+			(distance) => beamStrength(distance) * def.damage
 		);
 		t.rays.push({ kind: 'beam', dir, len });
 	}
@@ -657,7 +662,7 @@ export function lightPillar(s: TanksState, c: TanksConst, i: number, def: Weapon
 }
 
 /** Half the width of the super aurora cannon's pillar, in tiles, until it thickens. */
-const AURORA_HALF = 0.45;
+export const AURORA_HALF = 0.45;
 
 /**
  * The super aurora cannon (owner, 2026-12-14): a pillar of light from the turret that stops at the
@@ -989,7 +994,7 @@ export function stepBullet(s: TanksState, c: TanksConst, b: Bullet): boolean {
 	const reach = TANK_HIT_R + (b.kind === BulletKind.giant ? GIANT_R : SHELL_R);
 	const before = enemyNear(s, c, b.team, px, py, reach);
 	const handDamage = b.kind === BulletKind.shell && flight.splash ? 0 : b.damage;
-	if (hitRobotHands(s, c, b.owner, b.x, b.y, SHELL_R, handDamage)) {
+	if (hitRobotHands(s, c, b.owner, b.x, b.y, b.kind === BulletKind.giant ? GIANT_R : SHELL_R, handDamage)) {
 		impact(s, c, b, b.x, b.y);
 		return false;
 	}
@@ -1028,13 +1033,14 @@ function tileDamage(b: Bullet): readonly [number, number, number] {
 function impact(s: TanksState, c: TanksConst, b: Bullet, x: number, y: number): void {
 	if (b.kind !== BulletKind.shell || b.owner < 0) return;
 	const def = WEAPONS[b.weapon]!;
-	if (def.splash) blast(s, c, x, y, def.splash, def.damage, def.tileDmg, b.owner);
+	if (def.kind === 'rocket') blast(s, c, x, y, 1, b.damage, def.tileDmg, b.owner, false, true);
+	else if (def.splash) blast(s, c, x, y, def.splash, b.damage, def.tileDmg, b.owner);
 }
 
 /** A bomb, a charge or a mortar shell goes off. A mortar never hurts the tank that fired it (owner, 2026-12-13). */
 function burst(s: TanksState, c: TanksConst, b: Bullet): void {
 	const def = WEAPONS[b.weapon]!;
-	blast(s, c, b.x, b.y, def.splash, def.damage, def.tileDmg, b.owner, b.kind === BulletKind.mortar);
+	blast(s, c, b.x, b.y, 1, def.damage, def.tileDmg, b.owner, b.kind === BulletKind.mortar, true);
 }
 
 function bounce(s: TanksState, c: TanksConst, b: Bullet, px: number, py: number): void {

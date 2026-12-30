@@ -469,6 +469,8 @@ export type EvKind =
 	| 'spent'
 	| 'fuse'
 	| 'drop'
+	/** Remaining campaign coin item `n` flies from (x, y) to seat `x2`. */
+	| 'sweepCoin'
 	| 'shrink'
 	| 'collapse'
 	/** Tank `n` now wears the crown of a score match. */
@@ -537,7 +539,10 @@ export type BossState = {
 	handHp: [number, number];
 	handReach: number;
 	/** Sustained hand beams for this frame, with world origins. */
-	handRays: { x: number; y: number; dir: number; len: number }[];
+	handRays: { x: number; y: number; dir: number; len: number; preview: boolean }[];
+	/** Earliest frame either detached hand may begin a warning. */
+	nextHandWarning: number;
+	wideSweep: boolean;
 };
 
 /** A fist the robot has launched: out along `dir` until `ROBOT_FIST_RANGE`, then home to its shoulder. */
@@ -547,8 +552,12 @@ export type Fist = {
 	dir: number;
 	/** −1 the left arm's, 1 the right's. */
 	side: number;
-	/** Independent laser hand, counting frames within its flight and fire cycle. */
+	/** Frames since a laser hand detached. Absent on a rocket punch. */
 	free?: number;
+	/** Frame the warning ends and the beam starts, or zero when the hand is moving. */
+	beamAt?: number;
+	/** Earliest frame this hand may begin another warning. */
+	readyAt?: number;
 	/** Tiles flown out so far. */
 	out: number;
 	/** On its way home. */
@@ -579,6 +588,8 @@ export type TanksState = {
 	hp: number[];
 	/** One item per cell: lying on open ground, hidden inside a block or a turret, or for sale in a stall. */
 	item: number[];
+	/** Rounds carried by a special weapon swapped onto a ground cell. */
+	droppedRounds: Record<number, number>;
 	/** Per cell: a stall's restock timer, or a turret's reload. */
 	cd: number[];
 	/** Per cell: a turret's heading. */

@@ -218,7 +218,7 @@ export class HowToPanel extends AnimPanel {
 						${t('A special weapon sits in its own slot, one at a time, and has its own button. It costs no energy; when its rounds are spent it is gone.')}
 					</div>
 					<div class="break-inside-avoid text-white/70">
-						${t('The bomb, C4 and the mortar sit in the bomb slot, one at a time, and have their own button. A new one replaces the old; each use costs energy.')}
+						${t('Bombs, C4, mortars and single rockets share the bomb slot and use energy. Each blast covers a two-by-two square.')}
 					</div>
 					<div class="break-inside-avoid text-white/70">
 						${t('A stage cleared keeps your bomb and your melee weapons for the next one; a stage lost takes them away.')}

@@ -28,7 +28,7 @@ import { levelMap } from './levels';
 import { generateMap } from './mapgen';
 import { ITEM_CHARS, getRecipe, type MapDef } from './maps';
 import { driveTank } from './movement';
-import { collect, loadBomb, loadSpecial, pay, permUpgrade, takes, upgrade } from './pickups';
+import { collect, earn, loadBomb, loadSpecial, pay, permUpgrade, takes, upgrade } from './pickups';
 import { ev, hitTile, hurtTank, isBoss, teamOf } from './rules';
 import { buildCrown, moneyless, stepScore } from './score';
 import { standingCell, stepShrink } from './shrink';
@@ -425,6 +425,7 @@ export function buildState(c: TanksConst): TanksState {
 		tile,
 		hp,
 		item,
+		droppedRounds: {},
 		cd: new Array<number>(n).fill(0),
 		aim: c.turrets.reduce((aim, cell) => {
 			const [x, y] = cellCenter(c, cell);
@@ -453,7 +454,7 @@ export function buildState(c: TanksConst): TanksState {
 /**
  * What a tank starts with in place of the starting kit (`Kit`). The rocket pod carried from the
  * stage before gains `POD_STAGE_BONUS` rounds, stage after stage, with no ceiling (owner,
- * 2026-12-14); any other special weapon keeps what it had, up to twice a full load. A kit's
+ * 2026-12-14); any other special weapon keeps what it had, including shop purchases. A kit's
  * weapon may be of any slot: an enemy's level file names one weapon.
  */
 function fitKit(t: TankState, kit: Kit): void {
@@ -468,13 +469,14 @@ function fitKit(t: TankState, kit: Kit): void {
 		t.weapons |= 1 << Weapon.laserSword;
 	}
 	for (const w of [kit.weapon, kit.bomb ?? -1]) if (known(w) && isBomb(w)) loadBomb(t, w);
-	if (kit.special >= 0 && kit.special < WEAPON_COUNT && isSpecial(kit.special) && kit.rounds > 0) {
+	if (kit.weapon === Weapon.flame) loadSpecial(t, Weapon.flame);
+	if (known(kit.special) && isSpecial(kit.special) && kit.rounds > 0) {
 		t.special = kit.special;
 		t.seenWeapons |= 1 << kit.special;
 		t.rounds =
 			kit.special === STARTING_SPECIAL
 				? kit.rounds + TUNE.POD_STAGE_BONUS
-				: Math.min(kit.rounds, WEAPONS[kit.special]!.ammo * 2);
+				: kit.rounds;
 	}
 	if (kit.tire >= 0 && kit.tire < TIRE_COUNT) {
 		t.tires |= 1 << kit.tire;
@@ -680,6 +682,25 @@ function checkWinner(s: TanksState, c: TanksConst): void {
 	s.phase = Phase.ended;
 	s.phaseTimer = TUNE.END_FRAMES;
 	s.winner = team;
+	if (c.config.stage !== undefined) collectVictoryCoins(s, c, team);
+}
+
+/** Pool every remaining coin and share it in campaign seat order, including seats that fell in battle. */
+function collectVictoryCoins(s: TanksState, c: TanksConst, winner: number): void {
+	const seats = c.config.players.flatMap((p, i) => (!p.cpu && p.team === winner ? [i] : []));
+	if (!seats.length) return;
+	let total = 0;
+	let next = 0;
+	for (let cell = 0; cell < s.item.length; cell++) {
+		const item = s.item[cell]!;
+		const money = ITEMS[item]!.money;
+		if (!money || s.tile[cell] === Tile.stall) continue;
+		total += money;
+		s.item[cell] = Item.none;
+		const [x, y] = cellCenter(c, cell);
+		ev(s, 'sweepCoin', x, y, item, seats[next++ % seats.length]!);
+	}
+	seats.forEach((seat, k) => earn(s, s.tanks[seat]!, Math.floor(total / seats.length) + Number(k < total % seats.length)));
 }
 
 function stepTank(s: TanksState, c: TanksConst, i: number, inp: TankInput): void {
@@ -927,9 +948,11 @@ function touchCell(s: TanksState, c: TanksConst, i: number): void {
 	const item = s.item[cell]!;
 	const entered = cell !== t.cell;
 	t.cell = cell;
-	if (item !== Item.none && isGround(tile) && takes(c, i, item)) {
+	const rounds = s.droppedRounds[cell];
+	if (item !== Item.none && isGround(tile) && (rounds === undefined || entered) && takes(c, i, item)) {
 		s.item[cell] = Item.none;
-		collect(s, c, t, item);
+		delete s.droppedRounds[cell];
+		collect(s, c, t, item, false, rounds);
 		ev(s, 'pickup', t.x, t.y, item);
 	} else if (!entered) return;
 	else if (tile === Tile.stall) buy(s, c, i, cell);

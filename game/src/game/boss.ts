@@ -197,6 +197,8 @@ export function buildBosses(c: TanksConst): BossState[] {
 				handHp: p.robot ? [TUNE.ROBOT_HAND_HP, TUNE.ROBOT_HAND_HP] : [0, 0],
 				handReach: 0,
 				handRays: [],
+				nextHandWarning: 0,
+				wideSweep: false,
 				marks: [],
 				hits: [],
 				core: false,
@@ -313,6 +315,7 @@ export function begin(s: TanksState, b: BossState, t: TankState, move: number): 
 	b.spin = 0;
 	b.marks = [];
 	b.hits = [];
+	b.wideSweep = false;
 	b.core = move === BossMove.sweep || move === BossMove.stomp;
 	if (move === BossMove.idle) return;
 	b.sincePillar = move === BossMove.pillar ? 0 : b.sincePillar + 1;
@@ -370,7 +373,7 @@ function mainGun(s: TanksState, c: TanksConst, b: BossState, t: TankState): void
 		WEAPONS[Weapon.cannon]!.life,
 		shot.damage
 	);
-	b.reload = TUNE.BOSS_GUN_RELOAD;
+	b.reload = isHero(c, b.tank) ? Math.max(1, Math.round(TUNE.BOSS_GUN_RELOAD / 3)) : TUNE.BOSS_GUN_RELOAD;
 	ev(s, 'charged', t.x, t.y, b.tank, 0);
 }
 
@@ -409,35 +412,44 @@ function pickMove(s: TanksState, c: TanksConst, b: BossState, t: TankState, e: T
 
 //attacks=======================================================================
 
-/** Both flanks fire the burst at once: five side guns each, front to back, fanned out a little. */
+/** The five flanking guns fire in sequence on a CPU boss and in ten full volleys on the player's boss. */
 function broadside(s: TanksState, c: TanksConst, b: BossState, t: TankState): void {
 	const def = WEAPONS[Weapon.burst]!;
-	const k = nth(b.t - TUNE.BOSS_BROADSIDE_WINDUP, def.burstGap, def.burst);
+	const hero = isHero(c, b.tank);
+	const gap = Math.max(1, def.burstGap);
+	const rounds = hero ? 10 : def.burst;
+	const k = nth(b.t - TUNE.BOSS_BROADSIDE_WINDUP, gap, rounds);
 	if (k >= 0) {
-		const centred = (def.burst - 1) / 2 - k;
+		const ports = hero ? Array.from({ length: def.burst }, (_, port) => port) : [k];
 		for (const side of [-1, 1]) {
 			const out = wrapDir(t.body + side * (DIRS / 4));
-			const tilt = Math.round((centred / Math.max(1, (def.burst - 1) / 2)) * PORT_TILT);
-			const dir = wrapDir(t.body + side * (DIRS / 4 - tilt));
-			const x = t.x + DIR_X[t.body]! * centred * PORT_GAP + DIR_X[out]! * PORT_OUT;
-			const y = t.y + DIR_Y[t.body]! * centred * PORT_GAP + DIR_Y[out]! * PORT_OUT;
-			spawn(
-				s,
-				c,
-				b.tank,
-				Weapon.burst,
-				BulletKind.shell,
-				x,
-				y,
-				DIR_X[dir]! * def.speed,
-				DIR_Y[dir]! * def.speed,
-				def.life,
-				def.damage
-			);
-			ev(s, 'turret', x, y, dir);
+			const flankX = t.x + DIR_X[out]! * PORT_OUT;
+			const flankY = t.y + DIR_Y[out]! * PORT_OUT;
+			for (const port of ports) {
+				const centred = (def.burst - 1) / 2 - port;
+				const tilt = Math.round((centred / Math.max(1, (def.burst - 1) / 2)) * PORT_TILT);
+				const dir = wrapDir(out - side * tilt);
+				const x = flankX + DIR_X[t.body]! * centred * PORT_GAP;
+				const y = flankY + DIR_Y[t.body]! * centred * PORT_GAP;
+				spawn(
+					s,
+					c,
+					b.tank,
+					Weapon.burst,
+					BulletKind.shell,
+					x,
+					y,
+					DIR_X[dir]! * def.speed,
+					DIR_Y[dir]! * def.speed,
+					def.life * (hero ? 2 : 1),
+					def.damage
+				);
+				if (!hero) ev(s, 'turret', x, y, dir);
+			}
+			if (hero) ev(s, 'turret', flankX, flankY, out);
 		}
 	}
-	const done = TUNE.BOSS_BROADSIDE_WINDUP + (def.burst - 1) * Math.max(1, def.burstGap) + rest(c, b);
+	const done = TUNE.BOSS_BROADSIDE_WINDUP + (rounds - 1) * gap + rest(c, b);
 	if (b.t >= done) begin(s, b, t, BossMove.idle);
 }
 
@@ -801,6 +813,7 @@ function gatherCoins(s: TanksState, c: TanksConst, i: number): void {
 		const money = ITEMS[s.item[cell]!]?.money ?? 0;
 		if (money <= 0) continue;
 		s.item[cell] = Item.none;
+		delete s.droppedRounds[cell];
 		earn(s, t, money);
 	}
 }

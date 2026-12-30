@@ -31,9 +31,9 @@ export type TuningText = Record<TuningFile, string>;
 /** The kinds of weapon each slot knows how to fire. */
 const SLOT_KINDS: Record<WeaponSlot, readonly WeaponKind[]> = {
 	attack: ['shell', 'beam', 'flame', 'money'],
-	special: ['shell', 'rail', 'aurora'],
+	special: ['shell', 'rail', 'aurora', 'flame'],
 	melee: ['melee', 'drill'],
-	bomb: ['bomb', 'c4', 'mortar'],
+	bomb: ['bomb', 'c4', 'mortar', 'rocket'],
 };
 
 export class TuningError extends Error {}

@@ -55,6 +55,6 @@
 		{"level":1,"hp":25,"after":2,"sight":"circle"},
 		{"level":2,"hp":40,"after":3,"sight":"line"}
 	],
-	"rules": {"win":"all","timeLimitSec":150,"shop":["w.ricochet","w.mortar","t.hover"]},
+	"rules": {"win":"all","timeLimitSec":150,"shop":["w.ricochet","w.mortar","w.rocket","t.hover"]},
 	"meta": {"format":1,"game":"tanks","note":"A market: drive into a stall to buy what it sells. Its door stays shut until you can pay.","author":"generated 2026-12-14, edit freely"}
 }

@@ -151,7 +151,7 @@ describe('guns', () => {
 
 	it.each([
 		{ weapon: Weapon.beam, kind: 'beam', button: fire() },
-		{ weapon: Weapon.flame, kind: 'flame', button: fire() },
+		{ weapon: Weapon.flame, kind: 'flame', button: special },
 		{ weapon: Weapon.rail, kind: 'rail', button: special },
 		{ weapon: Weapon.aurora, kind: 'aurora', button: special },
 	])('the triple $kind hits off-axis and renders its real directions', ({ weapon, kind, button }) => {
@@ -348,8 +348,8 @@ describe('heavy weapons', () => {
 		const game = startGame(['1.2.', '....', '3..4'], [human(0), human(1)]);
 		const b = game.fullState.tanks[1]!;
 		place(b!, 2.2, 0.5);
-		arm(game.fullState.tanks[0]!, Weapon.flame);
-		run(game, TUNE.FLAME_IGNITE_FRAMES, fire());
+		load(game.fullState.tanks[0]!, Weapon.flame);
+		run(game, TUNE.FLAME_IGNITE_FRAMES, special);
 		expect(b.burn).toBeGreaterThan(0);
 		expect(health(b)).toBeLessThan(FULL);
 	});
@@ -474,7 +474,6 @@ describe('energy', () => {
 
 	it.each([
 		{ weapon: Weapon.beam, kind: 'beam' },
-		{ weapon: Weapon.flame, kind: 'flame' },
 		{ weapon: Weapon.drillAxe, kind: 'drill' },
 	])('nets at least 0.1 energy per firing frame for $kind with a maxed generator', ({ weapon, kind }) => {
 		const game = startGame(['1R......', '........', '.......4'], [human(0), human(1)]);
@@ -495,6 +494,18 @@ describe('energy', () => {
 		expect(t.mp).toBeCloseTo(t.regen);
 		expect(t.rays).toEqual([]);
 	});
+
+	it.each([[5, 1], [6, 0.95], [15, 0.5], [24, 0.05], [25, 0], [26, 0]])(
+		'attenuates the standard beam at %i tiles',
+		(distance, share) => {
+			const game = startGame(['1...........................2', '.............................', '3...........................4'], [human(0), human(1)]);
+			const [a, b] = game.fullState.tanks;
+			arm(a!, Weapon.beam);
+			place(b!, a!.x + distance, a!.y);
+			run(game, 1, fire());
+			expect(FULL - health(b!)).toBeCloseTo(WEAPONS[Weapon.beam]!.damage * share, 8);
+		}
+	);
 
 	it('spends energy on shots and wins it back over time', () => {
 		const game = startGame(['1...', '....', '3..4'], [human(0), human(1)]);

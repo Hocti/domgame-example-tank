@@ -324,7 +324,9 @@ describe('every control is reachable on a pad', () => {
 	it('locks difficulty only in campaign pause settings', async () => {
 		const origin = vi.spyOn(nav, 'matchOrigin').mockReturnValue({ kind: 'campaign' });
 		try {
-			await expectNoIslands(await show('panel', 'app-pause', { game: {} }), 6);
+			const pause = await show('panel', 'app-pause', { game: {} });
+			await expectNoIslands(pause, 7);
+			expect(pause.querySelector('[name=stage-select]')?.textContent?.trim()).toBe('Stage select');
 			const panel = await show('panel', 'app-settings', { inMatch: true });
 			await expectNoIslands(panel, 6);
 			const row = panel.querySelector('[name=difficulty]')!;

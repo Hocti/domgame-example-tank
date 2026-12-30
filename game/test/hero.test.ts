@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { BossMove, HERO_ARMS, inside } from '../src/game/boss';
 import { cellCenter } from '../src/game/world';
 import { BOSS_HALF, TUNE } from '../src/game/constants';
-import { ITEMS, Item } from '../src/game/items';
+import { ITEMS, Item, WEAPONS, Weapon } from '../src/game/items';
 import { campaignStages, stageKind } from '../src/game/stages';
 import { SOLO_CONTROLLER } from '../src/game/types';
 import { campaignConfig } from '../src/game/matchSetup';
@@ -109,6 +109,23 @@ describe('F1: the player as a boss', () => {
 		run(game, 1, { swap: true });
 		run(game, 1, { fire: true });
 		expect(b.move).toBe(BossMove.broadside);
+	});
+
+	it('fires fifty shells per flank with twice the range and reloads the main gun three times as fast', () => {
+		const { game, s, me, b } = asBoss();
+		place(me, 5.5, 5.5, RIGHT);
+		run(game, 1, { fire: true, aim: RIGHT });
+		expect(b.reload).toBe(Math.round(TUNE.BOSS_GUN_RELOAD / 3));
+		b.arm = HERO_ARMS.findIndex((arm) => arm.move === BossMove.broadside);
+		const firstId = s.nextId;
+		run(game, 1, { fire: true, aim: RIGHT });
+		run(game, TUNE.BOSS_BROADSIDE_WINDUP);
+		const def = WEAPONS[Weapon.burst]!;
+		const first = s.bullets.filter((bullet) => bullet.weapon === Weapon.burst);
+		expect(first).toHaveLength(10);
+		expect(first.every((bullet) => bullet.life === def.life * 2 - 1)).toBe(true);
+		run(game, def.burstGap * 9);
+		expect(s.nextId - firstId).toBe(100);
 	});
 
 	it('a tapped icon (weaponPick) picks an armament directly, as touch has no swap button', () => {

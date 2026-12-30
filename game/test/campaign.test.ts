@@ -10,7 +10,7 @@ import { campaignConfig } from '../src/game/matchSetup';
 import { buy, maxHpOf, refusal, repair, repairOffer, sell, sellPrice, shopPrice } from '../src/game/shop';
 import { campaignStages } from '../src/game/stages';
 import { TanksGame } from '../src/game/TanksGame';
-import { SOLO_CONTROLLER, Tile, Wall, type PlayerSetup } from '../src/game/types';
+import { Phase, SOLO_CONTROLLER, Tile, Wall, type PlayerSetup } from '../src/game/types';
 import { freshSeat, recordClear, recordLoss, saveStageSeats, stageSeats, stageStarts } from '../src/store/campaign';
 import { permUpgrade, upgrade } from '../src/game/pickups';
 import { settings } from '../src/store/settings';
@@ -26,8 +26,8 @@ describe('stepping back through weapons and tyres', () => {
 	it('steps back one on a press, and held half a second goes back to the cannon and the wheels', () => {
 		const game = startGame(OPEN, [human(0), { ...cpu(1), sandbag: true }]);
 		const t = game.fullState.tanks[0]!;
-		t.weapons |= (1 << Weapon.shotgun) | (1 << Weapon.flame);
-		t.weapon = Weapon.flame;
+		t.weapons |= (1 << Weapon.shotgun) | (1 << Weapon.beam);
+		t.weapon = Weapon.beam;
 		t.tires |= (1 << Tire.racing) | (1 << Tire.legs);
 		t.tire = Tire.legs;
 		run(game, 1, { swapBack: true, gearBack: true });
@@ -35,7 +35,7 @@ describe('stepping back through weapons and tyres', () => {
 		expect(t.tire).toBe(Tire.racing);
 		run(game, 1);
 		run(game, 1, { swap: true, gear: true });
-		expect([t.weapon, t.tire]).toEqual([Weapon.flame, Tire.legs]);
+		expect([t.weapon, t.tire]).toEqual([Weapon.beam, Tire.legs]);
 		run(game, 1);
 		run(game, TUNE.BACK_HOLD_FRAMES, { swapBack: true, gearBack: true });
 		expect([t.weapon, t.tire]).toEqual([Weapon.cannon, Tire.wheels]);
@@ -302,12 +302,13 @@ describe('the campaign, between stages', () => {
 		const before = seat.money;
 		expect(buy(seat, Item.hpUp)).toBe(true);
 		expect([seat.ups.hp, seat.hp]).toEqual([1, hp + ITEMS[Item.hpUp]!.amount * TUNE.PERM_UP_SCALE]);
-		expect(before - seat.money).toBe(ITEMS[Item.hpUp]!.price * TUNE.PERM_UP_SCALE);
+		expect(before - seat.money).toBe(Math.ceil(ITEMS[Item.hpUp]!.price * TUNE.PERM_UP_SCALE * 1.5));
 		const next = shopPrice(seat, Item.hpUp);
 		expect(next).toBeGreaterThan(before - seat.money);
 		const beforeSecond = seat.money;
-		expect(buy(seat, Item.hpUp)).toBe(true);
-		expect(beforeSecond - seat.money).toBe(next);
+		expect(buy(seat, Item.hpUp)).toBe(false);
+		expect(seat.money).toBe(beforeSecond);
+		expect(seat.ups.hp).toBe(1);
 		const maxed = { ...freshSeat(), money: 5000 };
 		maxed.ups.armor = TUNE.PERM_UP_MAX;
 		expect(refusal(maxed, Item.armorUp)).not.toBe('');
@@ -336,6 +337,7 @@ describe('the campaign, between stages', () => {
 			expect(seat.ups.hp).toBe(level);
 			expect(seat.hp).toBe(base + level * ITEMS[Item.hpUp]!.amount * 1.5);
 			paid = price;
+			delete seat.shopUpgrades;
 		}
 		expect(buy(seat, Item.hpUp)).toBe(false);
 	});
@@ -352,10 +354,44 @@ describe('the campaign, between stages', () => {
 		expect(stageSeats(1)).toEqual([seat]);
 	});
 
+	it('splits every remaining coin on a clear, including those still under cover', () => {
+		const game = startGame(OPEN, [human(0), human(0), { ...cpu(1), sandbag: true }], { stage: 0 });
+		const s = game.fullState;
+		const [first, second, enemy] = s.tanks;
+		const value = ITEMS[Item.coin]!.money;
+		for (const cell of [38, 39, 40]) s.item[cell] = Item.coin;
+		s.tile[40] = Tile.brick;
+		second!.alive = false;
+		enemy!.alive = false;
+		run(game, 1);
+		expect(s.phase).toBe(Phase.ended);
+		expect([first!.money, second!.money]).toEqual([Math.ceil(3 * value / 2), Math.floor(3 * value / 2)]);
+		expect(s.item.slice(38, 41)).toEqual([Item.none, Item.none, Item.none]);
+		expect(s.events.filter((event) => event.k === 'sweepCoin')).toHaveLength(3);
+		run(game, 2);
+		expect(first!.money + second!.money).toBe(3 * value);
+	});
+
+	it('preserves 400 purchased aurora rounds across both an immediate retry and a stage reload', () => {
+		const seat = { ...freshSeat(), money: 10000 };
+		for (let k = 0; k < 4; k++) expect(buy(seat, weaponItem(Weapon.aurora))).toBe(true);
+		saveStageSeats(9, [seat]);
+		const config = campaignConfig(9, [SOLO_CONTROLLER], stageStarts(9));
+		const play = (starts = config) => new TanksGame({ ...starts, seed: 'aurora' }).fullState.tanks[0]!;
+		expect(play().rounds).toBe(400);
+		recordLoss(9);
+		expect(play().rounds).toBe(400);
+		expect(play(campaignConfig(9, [SOLO_CONTROLLER], stageStarts(9))).rounds).toBe(400);
+	});
+
 	it('keeps what the shop sold for every later play of the stage', () => {
-		const seat = { ...freshSeat(), money: ITEMS[Item.mpUp]!.price * TUNE.PERM_UP_SCALE };
+		const seat = freshSeat();
+		seat.money = shopPrice(seat, Item.mpUp);
 		expect(buy(seat, Item.mpUp)).toBe(true);
 		saveStageSeats(3, [seat]);
+		const [reopened] = stageSeats(3);
+		expect(buy(reopened!, Item.mpUp)).toBe(false);
+		expect(reopened!.shopUpgrades?.mp).toBe(true);
 		const start = stageStarts(3)[0]!;
 		const t = new TanksGame({ ...campaignConfig(3, [SOLO_CONTROLLER], [start]), seed: 'kept' }).fullState.tanks[0]!;
 		expect(t.mpPerm).toBe(1);

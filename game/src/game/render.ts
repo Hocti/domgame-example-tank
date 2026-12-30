@@ -35,6 +35,8 @@ import {
 	inOpening,
 	shoulder,
 	sweepFrom,
+	sweepArc,
+	sweepHalf,
 	waveAt,
 	waveRadius,
 	whirlStretch,
@@ -309,8 +311,9 @@ type Particle = {
 	color: number;
 	size: number;
 };
+type CoinFlight = { sprite: Sprite; tank: number; fromX: number; fromY: number; age: number; duration: number };
 type Popup = { sprite: Sprite | Text; life: number };
-type Ring = { x: number; y: number; r: number; life: number; max: number; color: number; width: number };
+type Ring = { x: number; y: number; r: number; life: number; max: number; color: number; width: number; square: boolean };
 
 /** A cell's size on screen at zoom 1, in CSS pixels of the host. **tuning** */
 const CELL_PX = 64;
@@ -395,6 +398,7 @@ export class TanksRenderer {
 	private carts: Sprite[] = [];
 	private particles: Particle[] = [];
 	private popups: Popup[] = [];
+	private coinFlights: CoinFlight[] = [];
 	private streaks: Streak[] = [];
 	private flashes: Flash[] = [];
 	private numbers: DamageNumber[] = [];
@@ -1110,9 +1114,15 @@ export class TanksRenderer {
 		const wind = windupOf(b.move);
 		const p = wind > 0 ? Math.min(1, b.t / wind) : 0;
 		const blink = 0.5 + 0.5 * Math.sin(state.tick * (0.25 + p * 0.5));
-		for (const { x: sx, y: sy, dir, len } of b.handRays) {
+		for (const { x: sx, y: sy, dir, len, preview } of b.handRays) {
 			const ex = sx + DIR_X[dir]! * len;
 			const ey = sy + DIR_Y[dir]! * len;
+			if (preview) {
+				g.moveTo(sx * PX, sy * PX)
+					.lineTo(ex * PX, ey * PX)
+					.stroke({ color: 0xff8275, width: 2.5, alpha: 0.65 + 0.25 * blink });
+				continue;
+			}
 			g.moveTo(sx * PX, sy * PX)
 				.lineTo(ex * PX, ey * PX)
 				.stroke({ color: 0xff4739, width: 13, alpha: 0.45 });
@@ -1175,7 +1185,7 @@ export class TanksRenderer {
 			});
 		} else if (b.move === BossMove.sweep && b.t <= wind && b.aims.length) {
 			const from = sweepFrom(b);
-			const to = from + b.spin * 2 * TUNE.ROBOT_SWEEP_ARC;
+			const to = from + b.spin * sweepArc(b);
 			const a = radians(Math.min(from, to));
 			const z = radians(Math.max(from, to));
 			const r = 14 * PX;
@@ -1559,8 +1569,8 @@ export class TanksRenderer {
 		this.flashAlpha = Math.max(this.flashAlpha, alpha);
 	}
 
-	private ring(x: number, y: number, r: number, color: number, life = 22, width = 6): void {
-		this.rings.push({ x, y, r, life, max: life, color, width });
+	private ring(x: number, y: number, r: number, color: number, life = 22, width = 6, square = false): void {
+		this.rings.push({ x, y, r, life, max: life, color, width, square });
 	}
 
 	/** How close a point is to the nearest followed tank, in cells. */
@@ -1689,6 +1699,13 @@ export class TanksRenderer {
 				label.position.set(e.x * PX, (e.y - 0.85) * PX);
 				this.popupLayer.addChild(label);
 				this.popups.push({ sprite: label, life: 80 });
+			} else if (e.k === 'sweepCoin') {
+				const sprite = iconSprite(ITEMS[e.n]!.icon, 0.45);
+				sprite.position.set(e.x * PX, e.y * PX);
+				this.popupLayer.addChild(sprite);
+				const tank = state.tanks[e.x2]!;
+				const duration = Math.min(72, 24 + Math.hypot(e.x - tank.x, e.y - tank.y) * 2);
+				this.coinFlights.push({ sprite, tank: e.x2, fromX: e.x, fromY: e.y, age: 0, duration });
 			} else if (e.k === 'pickup' || e.k === 'buy') this.popup(ITEMS[e.n]!.icon, e.x, e.y - 0.4, 0.5);
 			else if (e.k === 'deny') this.popup('fx-deny', e.x, e.y - 0.4, 0.5);
 			else if (e.k === 'gear') this.popup(TIRES[e.n]!.icon, e.x, e.y - 0.4, 0.55);
@@ -1698,7 +1715,7 @@ export class TanksRenderer {
 				this.burst(e.x, e.y, 0xff8a2b, Math.round(20 * r), 0.1 * r);
 				this.burst(e.x, e.y, 0xffe066, Math.round(10 * r), 0.06 * r);
 				this.popup(r >= 2.5 ? 'w-nuke' : 'fx-boom', e.x, e.y, 1.6 * r);
-				this.ring(e.x, e.y, r + 0.4, 0xffe066, 20, 6);
+				this.ring(e.x, e.y, e.x2 ? r : r + 0.4, 0xffe066, 20, 6, e.x2 === 1);
 			} else if (e.k === 'warp') this.burst(e.x, e.y, 0x9775fa, 14, 0.07);
 			else if (e.k === 'burn') this.burst(e.x, e.y, 0xff922b, 3, 0.04);
 			else if (e.k === 'zap') this.burst(e.x, e.y, 0xfff3a0, 8, 0.09);
@@ -1863,7 +1880,7 @@ export class TanksRenderer {
 		this.drawTurrets(state);
 		this.drawTanks(state);
 		this.drawShots(state);
-		this.drawEffects();
+		this.drawEffects(state);
 		for (const [icon, sprites] of this.pool) {
 			for (let k = this.used.get(icon) ?? 0; k < sprites.length; k++) sprites[k]!.visible = false;
 		}
@@ -2154,7 +2171,8 @@ export class TanksRenderer {
 				}
 			}
 			if ((boss || robot) && t.pillar > 0) {
-				const wide = (robot ? TUNE.ROBOT_SWEEP_HALF : TUNE.BOSS_PILLAR_HALF) * 2 * PX;
+				const attack = robot ? state.bosses.find((b) => b.tank === i) : undefined;
+				const wide = (attack ? sweepHalf(attack) : TUNE.BOSS_PILLAR_HALF) * 2 * PX;
 				this.drawAurora(x0, y0, (t.x + ux * t.pillar) * PX, (t.y + uy * t.pillar) * PX, state.tick, wide);
 			} else if (!t.pillar && t.auroraT > 0 && t.special >= 0 && WEAPONS[t.special]!.kind === 'aurora') {
 				this.drawGather(x0, y0, t.auroraT / Math.max(1, TUNE.AURORA_WINDUP), state.tick);
@@ -2373,14 +2391,14 @@ export class TanksRenderer {
 				this.gShots.circle(x, y, 9).fill({ color: 0xfff3bf });
 			} else if (b.kind === BulletKind.giant) {
 				const pulse = 1 + 0.12 * Math.sin(state.tick * 0.7);
-				this.gShots.circle(x, y, 30 * pulse).fill({ color: 0xf783ac, alpha: 0.3 });
-				this.gShots.circle(x, y, 20).fill({ color: 0xf06595 }).stroke({ color: 0xffffff, width: 4 });
-				this.gShots.circle(x, y, 9).fill({ color: 0xffffff });
+				this.gShots.circle(x, y, 45 * pulse).fill({ color: 0xf783ac, alpha: 0.3 });
+				this.gShots.circle(x, y, 30).fill({ color: 0xf06595 }).stroke({ color: 0xffffff, width: 6 });
+				this.gShots.circle(x, y, 13.5).fill({ color: 0xffffff });
 			} else if (b.weapon === Weapon.missile && b.owner >= 0) {
 				const sprite = this.sprite('w-missile', 0.5);
 				sprite.position.set(x, y);
 				sprite.rotation = (b.dir / DIRS) * Math.PI * 2 + Math.PI / 4;
-			} else if (b.weapon === Weapon.rockets && b.owner >= 0) {
+			} else if ((b.weapon === Weapon.rockets || b.weapon === Weapon.rocket) && b.owner >= 0) {
 				const a = Math.atan2(b.vy, b.vx);
 				const ux = Math.cos(a);
 				const uy = Math.sin(a);
@@ -2412,7 +2430,21 @@ export class TanksRenderer {
 		}
 	}
 
-	private drawEffects(): void {
+	private drawEffects(state: TanksState): void {
+		this.coinFlights = this.coinFlights.filter((coin) => {
+			const tank = state.tanks[coin.tank]!;
+			const progress = ++coin.age / coin.duration;
+			if (progress >= 1) {
+				coin.sprite.destroy();
+				return false;
+			}
+			const t = progress * progress;
+			coin.sprite.position.set(
+				(coin.fromX + (tank.x - coin.fromX) * t) * PX,
+				(coin.fromY + (tank.y - coin.fromY) * t - Math.sin(progress * Math.PI) * 0.8) * PX
+			);
+			return true;
+		});
 		this.gParticles.clear();
 		this.streaks = this.streaks.filter((s) => {
 			s.life--;
@@ -2476,9 +2508,10 @@ export class TanksRenderer {
 		this.rings = this.rings.filter((r) => {
 			r.life--;
 			const p = 1 - r.life / r.max;
-			this.gParticles
-				.circle(r.x * PX, r.y * PX, (0.2 + p * r.r) * PX)
-				.stroke({ color: r.color, width: r.width * (1 - p) + 1, alpha: 1 - p });
+			const extent = (r.square ? 0.2 + p * (r.r - 0.2) : 0.2 + p * r.r) * PX;
+			if (r.square) this.gParticles.rect(r.x * PX - extent, r.y * PX - extent, extent * 2, extent * 2);
+			else this.gParticles.circle(r.x * PX, r.y * PX, extent);
+			this.gParticles.stroke({ color: r.color, width: r.width * (1 - p) + 1, alpha: 1 - p });
 			return r.life > 0;
 		});
 		this.particles = this.particles.filter((p) => p.life > 0);

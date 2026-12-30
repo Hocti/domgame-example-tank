@@ -5,6 +5,18 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## Tank! 0.22.15 campaign and combat
+
+- Stage 10 hand lasers warn, fire parallel lanes and stagger starts. The robot's missile
+  salvo is weaker, fists only launch forward and the last tenth of HP unlocks a wide full
+  sweep. The player giant tank moves and reloads faster and fires fifty shells per flank.
+- Tank weapons now charge at idle, swap special drops with their rounds, and use square
+  bomb-slot blasts. Campaign clears share the remaining coins, shops limit each upgrade and
+  fit the seat count, and Pause offers Stage select. Purchased aurora ammo survives retries.
+- Typecheck, 812 Tank tests including matchLab, and the web build passed. Live target:
+  Cloudflare Pages `domgamenetkit`, branch `tank`. Room protocol v19.
+- Next: check Stage 10 timing and the shop on a physical gamepad and phone.
+
 ## Tank! 0.22.12 live
 
 - Tank 8a7381d and shell 5294239 deployed to Cloudflare Pages tank (05d0dd9b).

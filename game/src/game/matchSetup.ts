@@ -4,7 +4,7 @@ import { t2 } from '../i18n';
 import { levelOptions, levelRules, type LevelDef } from './levels';
 import { CPU_LEVEL_MAX } from './ai';
 import { TUNE } from './constants';
-import { WEAPONS, WEAPON_KEYS, type WeaponKey } from './items';
+import { WEAPONS, WEAPON_KEYS, Weapon, type WeaponKey } from './items';
 import { foeGrade, type Foe } from './maps';
 import { campaignStages } from './stages';
 import {
@@ -85,7 +85,7 @@ function enemySeat(f: Foe, k: number, bosses: number, strength: number, sandbag:
 	}
 	const grade = foeGrade(f.level);
 	const weapon = weaponOf(f.weapon);
-	const special = weaponOf(f.special);
+	const special = f.special ? weaponOf(f.special) : weapon === Weapon.flame ? weapon : -1;
 	return {
 		controllerIndex: -1,
 		cpu: f.level,

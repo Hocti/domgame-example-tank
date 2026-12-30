@@ -45,13 +45,11 @@ const LEVELS: readonly Level[] = [
 export const CPU_LEVEL_MAX = LEVELS.length - 1;
 
 /**
- * Ranged weapons in the order a CPU prefers them, with the distance each is good for; `reach` is
- * as far as the weapon's own `life` goes, a little short of it.
+ * Ranged weapons in the order a CPU prefers them, with the distance each is good for.
  */
-const RANGED: readonly (readonly [number, number, number | 'reach'])[] = [
+const RANGED: readonly (readonly [number, number, number])[] = [
 	[Weapon.burst, 1, 7],
 	[Weapon.shotgun, 0, 4],
-	[Weapon.flame, 0, 'reach'],
 	[Weapon.beam, 1, 6],
 	[Weapon.ricochet, 1, 8],
 	[Weapon.cannon, 0, 99],
@@ -69,6 +67,7 @@ const SPECIAL_RANGE: Record<number, readonly [number, number]> = {
 	[Weapon.missile]: [2.5, 9],
 	[Weapon.rockets]: [2, 8],
 	[Weapon.gatling]: [0, 5],
+	[Weapon.flame]: [0, 4],
 	[Weapon.nuke]: [4.5, 9],
 };
 
@@ -81,6 +80,7 @@ function bombsAway(t: TankState, d: number): boolean {
 	if (t.bomb < 0 || t.mp < WEAPONS[t.bomb]!.cost + 4) return false;
 	const def = WEAPONS[t.bomb]!;
 	if (def.kind === 'mortar') return d >= TUNE.MORTAR_MIN_RANGE && d <= def.life;
+	if (def.kind === 'rocket') return d >= 2 && d <= 8;
 	return def.kind === 'bomb' && d < 1.6;
 }
 
@@ -150,7 +150,7 @@ function cellCost(s: TanksState, c: TanksConst, t: TankState, cell: number): num
 	const tire = TIRES[t.tire]!;
 	if (tile === Tile.floor) return 1;
 	if (tile === Tile.stall) return stallOffer(s, c, t, cell) > 0 ? 3 : CLOSED;
-	if (tile === Tile.tree) return has(t, Weapon.axe) ? 2 : has(t, Weapon.flame) ? 3 : 6;
+	if (tile === Tile.tree) return has(t, Weapon.axe) ? 2 : 6;
 	if (tile === Tile.brick) return has(t, Weapon.hammer) ? 2 : has(t, Weapon.drillAxe) ? 4 : 8;
 	if (tile === Tile.rock) return has(t, Weapon.drillAxe) ? 4 : CLOSED;
 	if (tile === Tile.water) return crossesWater(t) || ownsSkirt(t) ? 1.5 : CLOSED;
@@ -426,7 +426,7 @@ function affordable(t: TankState): boolean {
  */
 function armAgainstTank(t: TankState, d: number): void {
 	for (const [w, min, max] of RANGED) {
-		if (d >= min && d <= (max === 'reach' ? WEAPONS[w]!.life - 0.2 : max) && t.weapons & (1 << w)) {
+		if (d >= min && d <= max && t.weapons & (1 << w)) {
 			t.weapon = w;
 			return;
 		}
@@ -436,7 +436,6 @@ function armAgainstTank(t: TankState, d: number): void {
 
 /** A weapon for the block in the way. An owned tool that breaks it is swung by itself, whatever is held. */
 function armAgainstBlock(t: TankState, tile: number): void {
-	if (tile === Tile.tree && !has(t, Weapon.axe) && pick(t, Weapon.flame)) return;
 	t.weapon = Weapon.cannon;
 }
 

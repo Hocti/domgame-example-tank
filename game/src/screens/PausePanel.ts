@@ -64,6 +64,15 @@ export class PausePanel extends AnimPanel {
 		void this.close().then(() => nav.toGame(this.game.config));
 	};
 
+	private stageSelect = () => {
+		AlertPanel.confirm(html`${t('Return to stage select?')}`).then(
+			(ok) => {
+				if (ok) nav.toCampaign();
+			},
+			() => {}
+		);
+	};
+
 	private quit = () => {
 		if (nav.matchOrigin().kind === 'editor') {
 			nav.toOrigin();
@@ -247,6 +256,9 @@ export class PausePanel extends AnimPanel {
 						>`
 					: html`<app-btn name="restart" @callback=${this.restart}>${t('Restart')}</app-btn>`
 			}
+			${!this.game.session && nav.matchOrigin().kind === 'campaign'
+				? html`<app-btn name="stage-select" @callback=${this.stageSelect}>${t('Stage select')}</app-btn>`
+				: ''}
 			<app-btn name="quit" @callback=${this.quit}>${quit}</app-btn>`;
 		const heading = html`<h2 class="mb-5 flex-none text-[2rem] font-black">
 				${this.game.watching && !online ? t('Watching') : t('Paused')}

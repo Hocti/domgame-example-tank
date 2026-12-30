@@ -2,14 +2,14 @@
 import { describe, it, expect } from 'vitest';
 import { BossMove, begin as startMove, inside } from '../src/game/boss';
 import { cellCenter } from '../src/game/world';
-import { ROBOT_HALF, TUNE } from '../src/game/constants';
+import { FPS, ROBOT_HALF, TUNE } from '../src/game/constants';
 import { campaignStages, stageKind } from '../src/game/stages';
 import { campaignConfig } from '../src/game/matchSetup';
 import { WEAPONS, Weapon } from '../src/game/items';
-import { MARK, inOpening, waveAt, whirlDuration } from '../src/game/robot';
+import { MARK, inOpening, sweepHalf, waveAt, whirlDuration } from '../src/game/robot';
 import { handPosition, shoulder } from '../src/game/robotHands';
 import { hitRobotHands, hurtTank } from '../src/game/rules';
-import { DIR_X, DIR_Y, wrapDir } from '../src/game/tables';
+import { DIR_X, DIR_Y, dirDelta, wrapDir } from '../src/game/tables';
 import { TanksGame } from '../src/game/TanksGame';
 import { IDLE_INPUT, Tile, type PlayerSetup } from '../src/game/types';
 import { FULL, LEFT, RIGHT, cpu, health, human, place, run, startGame } from './helpers';
@@ -139,6 +139,15 @@ describe('its moves', () => {
 		expect(b.move).toBe(BossMove.idle);
 	});
 
+	it('limits the punch to 70 degrees either side of the hull heading', () => {
+		const { game, b, me } = fight();
+		place(me, MID[0] - 8, MID[1]);
+		begin(game, BossMove.punch);
+		run(game, TUNE.ROBOT_PUNCH_WINDUP + 1);
+		expect(b.fists).toHaveLength(1);
+		expect(Math.abs(dirDelta(RIGHT, b.fists[0]!.dir)) * 360 / 256).toBeLessThanOrEqual(70);
+	});
+
 	it('punch: in a rage both fists fly, one after the other', () => {
 		const { game, b, it, me } = fight();
 		place(me, 22.5, MID[1]);
@@ -210,7 +219,9 @@ describe('its moves', () => {
 			}
 		}
 		expect(shots).toEqual(Array.from({ length: 12 }, (_, i) => Math.round((i * 90) / 11)));
-		expect(s.bullets.filter((b) => b.weapon === Weapon.missile)).toHaveLength(12);
+		const missiles = s.bullets.filter((b) => b.weapon === Weapon.missile);
+		expect(missiles).toHaveLength(12);
+		expect(missiles.every((b) => b.damage === WEAPONS[Weapon.missile]!.damage / 2)).toBe(true);
 	});
 
 	it('each finger fires a beam, and a destroyed hand cannot fire or launch', () => {
@@ -248,15 +259,32 @@ describe('its moves', () => {
 		}
 	});
 
-	it('both launched fists fire in different directions while the body fires shells', () => {
+	it('warns with five fixed parallel lanes and staggers detached hand warnings and firing', () => {
 		const { game, b, me, s } = fight();
 		place(me, MID[0] + 10, MID[1]);
 		sturdy(me);
 		begin(game, BossMove.fistLasers);
-		run(game, TUNE.ROBOT_PUNCH_WINDUP + 20);
+		run(game, TUNE.ROBOT_PUNCH_WINDUP + 17);
 		expect(b.fists).toHaveLength(2);
-		expect(b.handRays).toHaveLength(10);
+		const [left, right] = b.fists;
+		const warning = b.handRays.slice();
+		expect(warning).toHaveLength(5);
+		expect(warning.every((ray) => ray.preview && ray.dir === warning[0]!.dir)).toBe(true);
 		expect(s.bullets.some((bullet) => bullet.owner === 1 && bullet.weapon === Weapon.gatling)).toBe(true);
+		const first = left!.beamAt!;
+		run(game, FPS - 1);
+		expect(b.handRays).toEqual(warning);
+		expect(right!.beamAt).toBeUndefined();
+		run(game, 1);
+		expect(b.handRays).toEqual(warning.map((ray) => ({ ...ray, preview: false })));
+		if (b.move === BossMove.idle) b.t = -10000;
+		run(game, FPS / 2);
+		expect(right!.beamAt).toBe(first + FPS * 1.5);
+		run(game, Math.max(0, TUNE.ROBOT_HAND_LASER_FRAMES - FPS / 2));
+		expect(left!.beamAt).toBe(0);
+		const wait = left!.readyAt! + FPS - first - TUNE.ROBOT_HAND_LASER_FRAMES;
+		expect(wait).toBeGreaterThanOrEqual(2 * FPS);
+		expect(wait).toBeLessThanOrEqual(4 * FPS);
 	});
 
 	it('keeps detached hands across body attacks and recalls them before a punch or whirl', () => {
@@ -272,7 +300,7 @@ describe('its moves', () => {
 			begin(game, BossMove.robotMissiles);
 			run(game, TUNE.ROBOT_HAND_LASER_WINDUP + 1);
 			expect(b.fists.map((f) => [f.x, f.y])).not.toEqual(positions);
-			expect(b.handRays).toHaveLength(10);
+			expect(b.handRays.length).toBeGreaterThan(0);
 			begin(game, move);
 			run(game, 1);
 			expect(b.handRays).toHaveLength(0);
@@ -312,6 +340,27 @@ describe('its moves', () => {
 			for (const e of s.events) if (e.k === 'dmg' && e.x2 === 0) worst = Math.max(worst, e.n);
 		}
 		expect(worst).toBe(TUNE.ROBOT_SWEEP_DAMAGE);
+	});
+
+	it('sweeps a whole turn with a wider pillar below ten percent HP', () => {
+		const { game, b, it: robotTank, me, ally } = fight();
+		place(me, MID[0] + 8, MID[1]);
+		place(ally, MID[0] - 8, MID[1]);
+		sturdy(me, 50_000);
+		sturdy(ally, 50_000);
+		robotTank.hp = robotTank.maxHp * 0.1 - 1;
+		begin(game, BossMove.sweep);
+		run(game, TUNE.ROBOT_SWEEP_WINDUP + 1);
+		expect(sweepHalf(b)).toBe(TUNE.ROBOT_SWEEP_HALF * 8);
+		let turn = 0;
+		let heading = robotTank.dir;
+		while (robotTank.pillar > 0) {
+			run(game, 1);
+			turn += dirDelta(heading, robotTank.dir);
+			heading = robotTank.dir;
+		}
+		expect(Math.abs(turn)).toBe(256);
+		expect(ally.hp).toBeLessThan(ally.maxHp);
 	});
 
 	it('sweep: the eye beam crosses its arc through the target; a tank behind it is never touched', () => {

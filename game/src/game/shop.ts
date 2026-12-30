@@ -27,6 +27,8 @@ import {
 import type { Ups } from './types';
 import type { SavedSeat } from '../store/settings';
 
+const UPGRADE_PRICE_MULTIPLIER = 1.5;
+
 /** The permanent upgrades the shop always sells, and which level of `Ups` each raises. */
 export const SHOP_UPGRADES: readonly (readonly [number, keyof Ups])[] = [
 	[Item.hpUp, 'hp'],
@@ -47,7 +49,8 @@ export function maxHpOf(ups: Ups): number {
 export function shopPrice(seat: SavedSeat, item: number): number {
 	const price = ITEMS[item]!.price;
 	const perm = permanentOf(item);
-	return perm ? Math.ceil(price * (TUNE.PERM_UP_SCALE + seat.ups[perm] * TUNE.PERM_UP_PRICE_STEP)) : price;
+	if (perm) return Math.ceil(price * (TUNE.PERM_UP_SCALE + seat.ups[perm] * TUNE.PERM_UP_PRICE_STEP) * UPGRADE_PRICE_MULTIPLIER);
+	return carriedOf(item) ? Math.ceil(price * UPGRADE_PRICE_MULTIPLIER) : price;
 }
 
 function permanentOf(item: number): keyof Ups | undefined {
@@ -103,6 +106,8 @@ export function refusal(seat: SavedSeat, item: number): string {
 	if (perm && seat.ups[perm] >= TUNE.PERM_UP_MAX) return t2('Already at its best.');
 	const up = carriedOf(item);
 	if (up && seat.ups[up] >= (up === 'cannon' ? 1 : def.max || Infinity)) return t2('Already at its best.');
+	const upgradeKey = perm ?? up;
+	if (upgradeKey && seat.shopUpgrades?.[upgradeKey]) return t2('Already upgraded at this shop.');
 	const w = def.weapon;
 	if (w !== undefined && isHeld(w) && seat.kit.weapon === WEAPON_KEYS[w]) return t2('Already in hand.');
 	if (w !== undefined && isBomb(w) && seat.kit.bomb === WEAPON_KEYS[w]) return t2('Already in the bomb slot.');
@@ -123,6 +128,8 @@ export function buy(seat: SavedSeat, item: number): boolean {
 	seat.money -= shopPrice(seat, item);
 	const perm = permanentOf(item);
 	const up = carriedOf(item);
+	const upgradeKey = perm ?? up;
+	if (upgradeKey) (seat.shopUpgrades ??= {})[upgradeKey] = true;
 	if (perm) {
 		seat.ups[perm]++;
 		if (perm === 'hp') seat.hp += def.amount * TUNE.PERM_UP_SCALE;

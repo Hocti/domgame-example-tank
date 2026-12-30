@@ -185,14 +185,14 @@ BOSS_RECOVER,45,Frames it stands still after an attack
 # the player as the boss (hold F1 while starting a campaign stage, or hold the stage 5 s on a touch screen). Its plating and weak point are the BOSS_ rows
 HERO_HP,1000,
 HERO_ARMOR,100,Armour on top of HP; grows back like a tank's (ARMOR_REGEN after ARMOR_REGEN_WAIT)
-HERO_SPEED,0.045,Tiles per frame
+HERO_SPEED,0.0585,Tiles per frame
 HERO_HULL_TURN,1.6,Headings per frame the hull turns toward the stick
 HERO_AIM_TURN,2.4,Headings per frame the turret turns toward the aim
 HERO_JUMP_RANGE,5,Tiles the jump (one of its armaments) leaps along the aim; shorter when that landing is blocked
-HERO_JUMP_COOLDOWN,600,Frames between two jumps
+HERO_JUMP_COOLDOWN,300,Frames between two jumps
 HERO_PILLAR_COOLDOWN,900,Frames between two pillars of light (the special weapon)
 HERO_CHARGE_WINDUP,15,Frames its spikes come out before the charge (dash); the CPU boss waits BOSS_CHARGE_WINDUP
-HERO_CHARGE_COOLDOWN,300,Frames between two charges
+HERO_CHARGE_COOLDOWN,150,Frames between two charges
 HERO_RECOVER,12,Frames it stands after an attack (the CPU boss waits BOSS_RECOVER)
 # the giant robot of stage 10: five cells across, alone against the player, the BOSS_ rows for its plating, damage share, bulk and rage. Its eye shells are cannon shells
 ROBOT_HP,7000,

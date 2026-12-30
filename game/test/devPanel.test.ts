@@ -21,10 +21,10 @@ describe('the developer panel (pause, F1)', () => {
 		expect(t.special).not.toBe(Weapon.aurora);
 		run(game, 1, { dev: Dev.armory });
 		expect(t.dev).toBe(Dev.armory);
-		for (const pick of [Weapon.flame, Weapon.aurora, Weapon.mortar]) run(game, 1, { weaponPick: pick });
+		for (const pick of [Weapon.shotgun, Weapon.aurora, Weapon.mortar]) run(game, 1, { weaponPick: pick });
 		run(game, 1, { tirePick: hover });
 		expect([t.weapon, t.special, t.rounds, t.bomb, t.tire]).toEqual([
-			Weapon.flame,
+			Weapon.shotgun,
 			Weapon.aurora,
 			WEAPONS[Weapon.aurora]!.ammo,
 			Weapon.mortar,

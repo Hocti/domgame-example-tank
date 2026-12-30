@@ -21,7 +21,7 @@ import { frameDraw } from './random';
 import { blast, ev, hitRadius, hitTile, hullHalf, hurtTank, isRobot, teamOf } from './rules';
 import { DIRS, DIR_X, DIR_Y, dirDelta, dirOf, toward, turns, wrapDir } from './tables';
 import { BulletKind, Tile, type BossState, type Fist, type TankState, type TanksConst, type TanksState } from './types';
-import { lightPillar, spawn } from './weapons';
+import { AURORA_HALF, lightPillar, spawn } from './weapons';
 import { cellAt, cellCenter, crossesWall, isBlock, stopsShots } from './world';
 import { BossMove, begin, blocked, crush, nearestEnemy, nth, tickBoss, trample } from './boss';
 
@@ -38,6 +38,9 @@ const WALK_FACING = 28;
 const EYES_LINED_UP = 4;
 /** The share of a wind-up during which the aim still follows the target. */
 const WINDUP_TRACK = 0.6;
+const PUNCH_ARC = Math.floor((70 / 360) * DIRS);
+const HAND_WARNING = FPS;
+const HAND_STAGGER = Math.round(1.5 * FPS);
 /** Where a ring of a stomp starts, from its middle: at its feet. */
 export const WAVE_START = ROBOT_HALF * 0.6;
 /** How thick a ring is, either side of its radius. */
@@ -169,7 +172,7 @@ function pickMove(s: TanksState, c: TanksConst, b: BossState, t: TankState, e: T
 	const hasHand = b.handHp.some((hp) => hp > 0);
 	const weights: readonly (readonly [number, number])[] = [
 		[BossMove.whirl, d < TUNE.ROBOT_WHIRL_REACH + 0.5 ? 8 : 0],
-		[BossMove.punch, hasHand ? (d > 4 ? 4 : 1) : 0],
+		[BossMove.punch, hasHand && off <= PUNCH_ARC ? (d > 4 ? 4 : 1) : 0],
 		[BossMove.robotMissiles, d > 4 ? 4 : 2],
 		[BossMove.fingerLasers, hasHand && !b.fists.length ? 3 : 0],
 		[BossMove.fistLasers, hasHand && !b.fists.length && t.hp < t.maxHp / 2 ? 3 : 0],
@@ -209,7 +212,8 @@ function punch(s: TanksState, c: TanksConst, b: BossState, t: TankState, e: Tank
 	const two = rage(t) && b.handHp[handIndex(-b.spin)] > 0;
 	const aimFrom = (side: number) => {
 		const [sx, sy] = shoulder(t, side);
-		return e ? dirOf(e.x - sx, e.y - sy) : t.body;
+		const delta = e ? dirDelta(t.body, dirOf(e.x - sx, e.y - sy)) : 0;
+		return wrapDir(t.body + Math.max(-PUNCH_ARC, Math.min(PUNCH_ARC, delta)));
 	};
 	if (b.t <= wind * WINDUP_TRACK) b.aims[0] = aimFrom(b.spin);
 	if (b.t === wind + 1) {
@@ -290,7 +294,15 @@ function punchThrough(s: TanksState, c: TanksConst, b: BossState, f: Fist): void
 
 /** Where the eye beam starts and which way it turns: `aims[0]` the middle of its arc, `spin` the way it goes. */
 export function sweepFrom(b: BossState): number {
-	return wrapDir(b.aims[0]! - b.spin * TUNE.ROBOT_SWEEP_ARC);
+	return wrapDir(b.aims[0]! - (b.wideSweep ? 0 : b.spin * TUNE.ROBOT_SWEEP_ARC));
+}
+
+export function sweepArc(b: BossState): number {
+	return b.wideSweep ? DIRS : 2 * TUNE.ROBOT_SWEEP_ARC;
+}
+
+export function sweepHalf(b: BossState): number {
+	return b.wideSweep ? AURORA_HALF * 8 : TUNE.ROBOT_SWEEP_HALF;
 }
 
 /**
@@ -300,6 +312,7 @@ export function sweepFrom(b: BossState): number {
  */
 function sweep(s: TanksState, c: TanksConst, b: BossState, t: TankState, e: TankState | undefined): void {
 	const wind = TUNE.ROBOT_SWEEP_WINDUP;
+	if (b.t <= wind && t.hp < t.maxHp * 0.1) b.wideSweep = true;
 	if (b.t <= wind * WINDUP_TRACK) {
 		b.aims[0] = e ? dirOf(e.x - t.x, e.y - t.y) : t.dir;
 		b.spin = frameDraw(c.seed, s.tick, `boss:${b.tank}`, 'sweep', (r) => r.int(0, 1)) ? 1 : -1;
@@ -311,19 +324,21 @@ function sweep(s: TanksState, c: TanksConst, b: BossState, t: TankState, e: Tank
 		t.dir = toward(t.dir, sweepFrom(b), turns(s.tick, TUNE.ROBOT_HEAD_TURN * 1.4));
 		return;
 	}
-	if (since <= TUNE.ROBOT_SWEEP_FRAMES) {
-		const p = since / TUNE.ROBOT_SWEEP_FRAMES;
-		t.dir = wrapDir(Math.round(sweepFrom(b) + b.spin * 2 * TUNE.ROBOT_SWEEP_ARC * p));
+	const arc = sweepArc(b);
+	const duration = Math.ceil((TUNE.ROBOT_SWEEP_FRAMES * arc) / (2 * TUNE.ROBOT_SWEEP_ARC));
+	if (since <= duration) {
+		const progress = (since - 1) / Math.max(1, duration - 1);
+		t.dir = wrapDir(Math.round(sweepFrom(b) + b.spin * arc * progress));
 		lightPillar(
 			s,
 			c,
 			b.tank,
 			{ ...WEAPONS[Weapon.aurora]!, damage: TUNE.ROBOT_SWEEP_DAMAGE },
-			TUNE.ROBOT_SWEEP_HALF
+			sweepHalf(b)
 		);
 		return;
 	}
-	if (since >= TUNE.ROBOT_SWEEP_FRAMES + TUNE.ROBOT_RECOVER) begin(s, b, t, BossMove.idle);
+	if (since >= duration + TUNE.ROBOT_RECOVER) begin(s, b, t, BossMove.idle);
 }
 
 /** The frame of a stomp ring `k` goes out on. */
@@ -505,7 +520,7 @@ function missileSalvo(s: TanksState, c: TanksConst, b: BossState, t: TankState, 
 			DIR_X[dir]! * def.speed,
 			DIR_Y[dir]! * def.speed,
 			def.life,
-			def.damage
+			def.damage * 0.5
 		);
 		ev(s, 'shot', x, y, b.tank);
 	}
@@ -519,14 +534,14 @@ function fan(
 	x: number,
 	y: number,
 	aim: number,
-	spread: number,
-	hit: Set<number>
+	hit: Set<number>,
+	preview = false
 ): void {
 	for (let finger = -2; finger <= 2; finger++) {
-		const dir = wrapDir(aim + spread + finger * 4);
+		const dir = aim;
 		const sx = x - DIR_Y[aim]! * finger * 0.17;
 		const sy = y + DIR_X[aim]! * finger * 0.17;
-		robotLaser(s, c, b, sx, sy, dir, 15, TUNE.ROBOT_SWEEP_DAMAGE / 5, hit);
+		robotLaser(s, c, b, sx, sy, dir, 15, TUNE.ROBOT_SWEEP_DAMAGE / 5, hit, preview);
 	}
 }
 
@@ -539,7 +554,7 @@ function fingerLasers(s: TanksState, c: TanksConst, b: BossState, t: TankState, 
 		for (const side of HAND_SIDES) {
 			if (!b.handHp[handIndex(side)]) continue;
 			const [x, y] = handPosition(t, b, side);
-			fan(s, c, b, x, y, aim, side * 13, hit);
+			fan(s, c, b, x, y, wrapDir(aim + side * 13), hit);
 		}
 		if (s.tick % 6 === 0) ev(s, 'beam', t.x, t.y);
 	}
@@ -567,24 +582,29 @@ function fistLasers(s: TanksState, c: TanksConst, b: BossState, t: TankState, e:
 function patrol(s: TanksState, c: TanksConst, b: BossState, t: TankState, e: TankState | undefined): void {
 	const hit = new Set<number>();
 	const firing = TUNE.ROBOT_HAND_LASER_FRAMES;
-	const travel = TUNE.ROBOT_HAND_LASER_WINDUP;
 	const deploying = b.fists[0]!.free! < FIST_FLIGHT_FRAMES;
 	if (deploying) stepFists(s, c, b, t, true);
 	for (const f of b.fists) {
-		const age = f.free!;
-		f.free = age + 1;
+		f.free = f.free! + 1;
 		if (deploying) continue;
-		const phase = (age - FIST_FLIGHT_FRAMES) % (firing + travel);
-		if (phase === 0 && e) f.dir = dirOf(e.x - f.x, e.y - f.y);
-		if (phase < firing) {
-			fan(s, c, b, f.x, f.y, f.dir, 0, hit);
-			continue;
-		}
-		if (phase === firing) {
+		const drawFor = `hand:${b.tank}:${f.side}`;
+		if (f.beamAt && s.tick >= f.beamAt + firing) {
+			f.beamAt = 0;
+			const delay = frameDraw(c.seed, s.tick, drawFor, 'cooldown', (r) => r.int(2 * FPS, 4 * FPS));
+			f.readyAt = s.tick + delay - HAND_WARNING;
 			const target = e ?? t;
 			const to = dirOf(target.x - f.x, target.y - f.y);
-			const offset = frameDraw(c.seed, s.tick, `hand:${b.tank}:${f.side}`, 'patrol', (r) => r.int(32, 85));
+			const offset = frameDraw(c.seed, s.tick, drawFor, 'patrol', (r) => r.int(32, 85));
 			f.dir = wrapDir(to + f.side * offset);
+		}
+		if (!f.beamAt && e && s.tick >= (f.readyAt ?? 0) && s.tick >= b.nextHandWarning) {
+			f.dir = dirOf(e.x - f.x, e.y - f.y);
+			f.beamAt = s.tick + HAND_WARNING;
+			b.nextHandWarning = s.tick + HAND_STAGGER;
+		}
+		if (f.beamAt) {
+			fan(s, c, b, f.x, f.y, f.dir, hit, s.tick < f.beamAt);
+			continue;
 		}
 		const v = TUNE.ROBOT_FIST_SPEED / 2;
 		const x = f.x + DIR_X[f.dir]! * v;
@@ -597,7 +617,7 @@ function patrol(s: TanksState, c: TanksConst, b: BossState, t: TankState, e: Tan
 			f.y = y;
 		}
 	}
-	if (s.tick % 6 === 0 && b.handRays.length) ev(s, 'beam', t.x, t.y);
+	if (s.tick % 6 === 0 && b.handRays.some((ray) => !ray.preview)) ev(s, 'beam', t.x, t.y);
 }
 
 /** An attack beam is clipped by terrain. Intersecting rays hit each enemy once per frame. */
@@ -610,7 +630,8 @@ function robotLaser(
 	dir: number,
 	range: number,
 	damage: number,
-	hit: Set<number>
+	hit: Set<number>,
+	preview: boolean
 ): void {
 	const ux = DIR_X[dir]!;
 	const uy = DIR_Y[dir]!;
@@ -624,13 +645,14 @@ function robotLaser(
 		if (cell < 0 || crossesWall(s, c, px, py, nx, ny)) break;
 		len = d;
 		if (stopsShots(s.tile[cell]!) || s.tile[cell] === Tile.stall) {
-			hitTile(s, c, cell, [0.2, 0.2, 0.2], damage, b.tank, true);
+			if (!preview) hitTile(s, c, cell, [0.2, 0.2, 0.2], damage, b.tank, true);
 			break;
 		}
 		px = nx;
 		py = ny;
 	}
-	b.handRays.push({ x, y, dir, len });
+	b.handRays.push({ x, y, dir, len, preview });
+	if (preview || len === 0) return;
 	const team = teamOf(c, b.tank);
 	s.tanks.forEach((o, j) => {
 		if (!o.alive || o.air > 0 || teamOf(c, j) === team || hit.has(j)) return;

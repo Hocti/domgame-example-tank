@@ -202,26 +202,29 @@ describe('upgraded cannon', () => {
 		expect([t.charger, t.money]).toEqual([true, TUNE.DUPLICATE_REFUND]);
 	});
 
-	it('fires on the press and again, charged, on the release', () => {
-		const { game } = upgraded(['1......2', '........', '3......4']);
-		run(game, 1, fire);
-		expect(game.fullState.bullets.map((b) => b.kind)).toEqual([BulletKind.shell]);
-		run(game, CHARGED_SHOTS[0]!.frames, fire);
-		expect(game.fullState.bullets.some((b) => b.kind === BulletKind.charged)).toBe(false);
+	it('holds ordinary fire without charging and starts charging only on release', () => {
+		const { game, t } = upgraded(['1.........', '..........', '.........4']);
+		const cooldown = WEAPONS[Weapon.cannon]!.cooldown;
+		let shots = 0;
+		for (let f = 0; f <= cooldown * 4; f++) {
+			run(game, 1, fire);
+			shots += game.fullState.events.filter((event) => event.k === 'shot').length;
+			expect(t.charge).toBe(0);
+		}
+		expect(shots).toBe(5);
 		run(game, 1);
-		expect(game.fullState.bullets.some((b) => b.kind === BulletKind.charged)).toBe(true);
+		expect(t.charge).toBe(1);
+		expect(game.fullState.events.some((e) => e.k === 'shot' || e.k === 'charged')).toBe(false);
 	});
 
 	it.each(CHARGED_SHOTS.map((shot, i) => [shot.frames, i] as const))(
-		'builds a charge of %i frames while idle, then fires stage %i on release',
+		'builds a charge of %i frames while idle, then fires stage %i on press',
 		(frames, stage) => {
 			const { game, t } = upgraded(['1......2', '........', '3......4']);
 			run(game, frames);
 			expect(t.charge).toBe(frames);
 			expect(game.fullState.bullets).toEqual([]);
 			run(game, 1, fire);
-			expect(game.fullState.bullets).toEqual([]);
-			run(game, 1);
 			expect(game.fullState.bullets.map((b) => b.kind)).toEqual([
 				stage === 0 ? BulletKind.charged : BulletKind.giant,
 			]);
@@ -229,19 +232,10 @@ describe('upgraded cannon', () => {
 		}
 	);
 
-	it('fires repeatedly without releasing an upgraded cannon trigger', () => {
-		const { game } = upgraded(['1.........', '..........', '.........4']);
-		let charged = 0;
-		for (let f = 0; f < 2 * CHARGED_SHOTS[1]!.frames + 10; f++) {
-			run(game, 1, fire);
-			charged += game.fullState.events.filter((event) => event.k === 'charged').length;
-		}
-		expect(charged).toBe(2);
-	});
-
 	it('the giant shell breaks through three things, then is spent', () => {
 		const { game } = upgraded(['1.RTBTT.', '........', '3......4']);
-		run(game, 1 + CHARGED_SHOTS[1]!.frames, fire);
+		run(game, CHARGED_SHOTS[1]!.frames);
+		run(game, 1, fire);
 		run(game, 60);
 		const tile = game.fullState.tile;
 		expect([tile[2], tile[3], tile[4]]).toEqual([Tile.floor, Tile.floor, Tile.floor]);

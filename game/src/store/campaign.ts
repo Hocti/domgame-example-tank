@@ -4,7 +4,7 @@
 // and the charger. The shop between two stages (`ShopScreen`) changes it; the next stage starts
 // from it, every time it is played — except that a stage lost takes the bomb and the blow weapons
 // away (`recordLoss`).
-import { TIRE_KEYS, WEAPON_COUNT, WEAPON_KEYS, isTool, type TireKey, type WeaponKey } from '../game/items';
+import { TIRE_KEYS, WEAPONS, WEAPON_COUNT, WEAPON_KEYS, Weapon, isTool, type TireKey, type WeaponKey } from '../game/items';
 import type { StageStart } from '../game/matchSetup';
 import { maxHpOf, SHOP_UPGRADES } from '../game/shop';
 import type { Kit, MatchConfig, TankState, TanksState, Ups } from '../game/types';
@@ -27,6 +27,13 @@ export function freshSeat(): SavedSeat {
 export function stageSeats(stage: number): SavedSeat[] {
 	const seats = stage > 0 ? structuredClone(settings.get().campaign.runs[stage] ?? []) : [];
 	for (const seat of seats) {
+		if (seat.kit.weapon === 'flame') {
+			seat.kit.weapon = 'cannon';
+			if (!seat.kit.special) {
+				seat.kit.special = 'flame';
+				seat.kit.rounds = WEAPONS[Weapon.flame]!.ammo;
+			}
+		}
 		if (seat.upgradeVersion === 2) continue;
 		seat.ups = { ...NO_UPS, ...seat.ups };
 		// Each old level gave twice as much as a new one, so keep the earned strength.
@@ -101,7 +108,7 @@ function savedSeat(t: TankState): SavedSeat {
 		kit: {
 			weapon: WEAPON_KEYS[t.weapon]!,
 			special,
-			rounds: special ? Math.ceil(t.rounds) : 0,
+			rounds: special ? t.rounds : 0,
 			tire: TIRE_KEYS[t.tire]!,
 			bomb: t.bomb >= 0 ? WEAPON_KEYS[t.bomb]! : '',
 			melee,

@@ -29,12 +29,13 @@ export const Weapon = {
 	aurora: 17,
 	laserSword: 18,
 	money: 19,
+	rocket: 20,
 } as const;
 
 export type WeaponKey = keyof typeof Weapon;
 
 export type WeaponKind =
-	'shell' | 'beam' | 'flame' | 'rail' | 'melee' | 'drill' | 'bomb' | 'c4' | 'mortar' | 'aurora' | 'money';
+	'shell' | 'beam' | 'flame' | 'rail' | 'melee' | 'drill' | 'bomb' | 'c4' | 'mortar' | 'rocket' | 'aurora' | 'money';
 
 /**
  * Where a weapon goes (`weapons.csv`'s `slot`). `attack`: among the weapons in hand, fired with
@@ -131,12 +132,12 @@ const WEAPON_LOOKS: Record<WeaponKey, WeaponLook> = {
 	},
 	beam: {
 		name: t2('Beam'),
-		help: t2('A held beam of light that burns energy.'),
+		help: t2('A held beam that burns energy. Damage falls by 5% per tile beyond five tiles.'),
 		kind: 'beam',
 	},
 	flame: {
 		name: t2('Flamethrower'),
-		help: t2('Sets tanks alight and burns trees down. Short reach.'),
+		help: t2('Special weapon, 100 rounds. Sets tanks alight and burns trees down at short range.'),
 		kind: 'flame',
 	},
 	rail: {
@@ -221,6 +222,11 @@ const WEAPON_LOOKS: Record<WeaponKey, WeaponLook> = {
 			'Only sold in shops. Every shot costs 5 coins and hits for a fifth of all the coins you carry. No coins, no shot.'
 		),
 		kind: 'money',
+	},
+	rocket: {
+		name: t2('Rocket'),
+		help: t2('Fires a single rocket that accelerates and explodes on impact. Costs energy.'),
+		kind: 'rocket',
 	},
 };
 
@@ -310,7 +316,7 @@ export const SWORD_PARTS: readonly number[] = [Weapon.axe, Weapon.hammer, Weapon
 export const MADE_WEAPONS: readonly number[] = [Weapon.laserSword, STARTING_SPECIAL];
 /**
  * The cannon, upgraded: the `cannon+1`, `cannon+2`… rows of `weapons.csv`. One cannon upgrade
- * charges automatically while equipped. Release the trigger to fire the strongest shell ready.
+ * charges while idle. Press to fire the stored shell and hold to keep firing ordinary shells.
  * The final stage is a giant shell that pierces up to `pierce` obstacles. `frames` is the charge
  * time for the stage.
  */
@@ -481,7 +487,7 @@ const BASIC_LOOKS: readonly ItemLook[] = [
 	{
 		name: t2('Cannon upgrade'),
 		help: t2(
-			'The equipped cannon charges automatically. Release to fire the stored charge, or hold to fire each full charge. A full charge pierces up to three obstacles.'
+			'The cannon charges while idle. Press to fire the stored shot and hold to keep firing ordinary shells. A full charge pierces up to three obstacles.'
 		),
 	},
 	{ name: t2('Overdrive'), help: t2('Double damage for 10 seconds.') },

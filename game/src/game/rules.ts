@@ -82,6 +82,7 @@ function dropCrown(s: TanksState, c: TanksConst, j: number): void {
 	crown.cell = cell;
 	crown.left = ITEMS[Item.crown]!.frames;
 	s.item[cell] = Item.crown;
+	delete s.droppedRounds[cell];
 	const [x, y] = cellCenter(c, cell);
 	ev(s, 'drop', x, y, Item.crown);
 }
@@ -154,7 +155,8 @@ export function hitRobotHands(
 	y: number,
 	radius: number,
 	damage: number,
-	all = false
+	all = false,
+	square = false
 ): boolean {
 	const team = teamOf(c, by);
 	const attacker = s.tanks[by];
@@ -166,7 +168,7 @@ export function hitRobotHands(
 			const k = handIndex(side);
 			if (b.handHp[k] <= 0) continue;
 			const [hx, hy] = handPosition(t, b, side);
-			if ((hx - x) ** 2 + (hy - y) ** 2 >= (FIST_R + radius) ** 2) continue;
+			if (!blastReaches(hx - x, hy - y, radius, FIST_R, square)) continue;
 			hit = true;
 			if (damage > 0) {
 				b.handHp[k] = Math.max(0, b.handHp[k] - damage * (attacker ? damageShare(attacker) : 1));
@@ -422,7 +424,8 @@ export function blast(
 	dmg: number,
 	tileDmg: readonly [number, number, number],
 	by: number,
-	spareOwner = false
+	spareOwner = false,
+	square = false
 ): void {
 	const team = teamOf(c, by);
 	const reach = Math.ceil(r);
@@ -431,26 +434,34 @@ export function blast(
 			const cell = cellAt(c, x + dx, y + dy);
 			if (cell < 0) continue;
 			const [cx, cy] = cellCenter(c, cell);
-			if ((cx - x) ** 2 + (cy - y) ** 2 > r * r) continue;
+			if (!blastReaches(cx - x, cy - y, r, 0, square)) continue;
 			const tile = s.tile[cell]!;
 			if (isBlock(tile) || tile === Tile.turret) hitTile(s, c, cell, tileDmg, dmg, by);
 		}
 	}
-	shootDown(s, by, x, y, r, undefined, true);
-	hitRobotHands(s, c, by, x, y, r, dmg, true);
+	shootDown(s, by, x, y, r, undefined, true, square);
+	hitRobotHands(s, c, by, x, y, r, dmg, true, square);
 	for (let j = 0; j < s.tanks.length; j++) {
 		const t = s.tanks[j]!;
 		if (!t.alive || t.air > 0 || (j !== by && team >= 0 && teamOf(c, j) === team)) continue;
 		if (j === by && (spareOwner || isBoss(c, j))) continue;
-		if ((t.x - x) ** 2 + (t.y - y) ** 2 < (r + bulk(c, j)) ** 2) hurtTank(s, c, j, dmg, by, false, [x, y]);
+		if (blastReaches(t.x - x, t.y - y, r, bulk(c, j), square)) hurtTank(s, c, j, dmg, by, false, [x, y]);
 	}
-	ev(s, 'blast', x, y, Math.round(r * 10));
+	ev(s, 'blast', x, y, Math.round(r * 10), Number(square));
+}
+
+function blastReaches(dx: number, dy: number, radius: number, body: number, square: boolean): boolean {
+	if (!square) return dx * dx + dy * dy <= (radius + body) ** 2;
+	const x = Math.max(0, Math.abs(dx) - radius);
+	const y = Math.max(0, Math.abs(dy) - radius);
+	return x * x + y * y <= body * body;
 }
 
 /** A bomb ticking on the ground, or a rocket or a homing missile in flight: a hit sets it off at once. */
 function isFragile(b: Bullet): boolean {
 	if (b.kind === BulletKind.bomb) return true;
-	return b.kind === BulletKind.shell && (b.weapon === Weapon.rockets || b.weapon === Weapon.missile) && b.owner >= 0;
+	return b.kind === BulletKind.shell && b.owner >= 0 &&
+		(b.weapon === Weapon.rockets || b.weapon === Weapon.rocket || b.weapon === Weapon.missile);
 }
 
 /**
@@ -465,13 +476,14 @@ export function shootDown(
 	y: number,
 	r = FRAGILE_R,
 	shot?: Bullet,
-	own = false
+	own = false,
+	square = false
 ): boolean {
 	let any = false;
 	for (const b of s.bullets) {
 		if (b === shot || !isFragile(b) || b.life <= 1) continue;
 		if (b.owner === by && !(own && b.kind === BulletKind.bomb)) continue;
-		if ((b.x - x) ** 2 + (b.y - y) ** 2 >= r * r) continue;
+		if (!blastReaches(b.x - x, b.y - y, r, 0, square)) continue;
 		b.life = 1;
 		any = true;
 	}

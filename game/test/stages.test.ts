@@ -56,7 +56,7 @@ describe('the campaign files', () => {
 
 	it.each(ids)('stage %i lists the correct number of valid shop offers', (_, i) => {
 		const shop = levelRules(stages[i]!).shop;
-		const count = i === stages.length - 1 ? 0 : i === 8 ? 2 : 3;
+		const count = i === stages.length - 1 ? 0 : i === 8 ? 2 : i === 2 ? 4 : 3;
 		expect(shopItems(shop)).toHaveLength(count);
 		expect(shop).toHaveLength(count);
 		if (i === 8) expect(shop).toEqual(['w.aurora', 'w.money']);

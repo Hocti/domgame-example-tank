@@ -118,7 +118,7 @@ export class ShopScreen extends AnimScreen {
 			${
 					special >= 0
 						? html`${icon(WEAPONS[special]!.icon)}<span class="text-[0.6em]"
-									>${seat.kit.rounds}${special === STARTING_SPECIAL ? ` +${TUNE.POD_STAGE_BONUS}` : ''}</span
+									>${Math.ceil(seat.kit.rounds)}${special === STARTING_SPECIAL ? ` +${TUNE.POD_STAGE_BONUS}` : ''}</span
 								>`
 						: ''
 				}
@@ -193,7 +193,7 @@ export class ShopScreen extends AnimScreen {
 		const items = cleared ? shopItems(levelRules(cleared).shop) : [];
 		return html`<div class="absolute inset-0 flex flex-col items-center gap-2 pb-28 pt-3">
 			<h2 class="text-[1.9rem] font-black">${t('Stage {{n}}', { n: stage + 1 })} · ${t('Shop')}</h2>
-			<div class="min-h-0 w-[94%] flex-1" style=${`max-width:${this.seats.length === 1 ? 44 : 82}rem`}>
+			<div class="min-h-0 w-[94%] flex-1" style=${`max-width:${this.seats.length * 20 + 2}rem`}>
 				<app-scroll>
 					<app-list class="block text-[1rem]">
 						<app-hori>

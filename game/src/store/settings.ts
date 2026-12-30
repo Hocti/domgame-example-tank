@@ -40,7 +40,15 @@ export type SavedKit = {
  * What one player starts a campaign stage with (`store/campaign.ts`). The original five-level
  * upgrade scale has no marker. Version 2 uses ten levels.
  */
-export type SavedSeat = { money: number; kit: SavedKit; hp: number; ups: Ups; upgradeVersion?: 2 };
+export type SavedSeat = {
+	money: number;
+	kit: SavedKit;
+	hp: number;
+	ups: Ups;
+	upgradeVersion?: 2;
+	/** Upgrades already bought at this stage's shop. */
+	shopUpgrades?: Partial<Record<keyof Ups, true>>;
+};
 
 /** Legacy controller mapping, migrated into a profile when its controller is available. */
 export type SavedMapping = { key: string; mapping: mappingGroup };

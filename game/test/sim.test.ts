@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { TanksGame, zapState } from '../src/game/TanksGame';
 import { TUNE } from '../src/game/constants';
-import { ITEMS, Item, Tire, Weapon, weaponItem } from '../src/game/items';
+import { ITEMS, Item, Tire, WEAPONS, Weapon, weaponItem } from '../src/game/items';
 import { hurtTank } from '../src/game/rules';
 import { Phase, Tile, Wall } from '../src/game/types';
 import {
@@ -101,16 +101,23 @@ describe('pickups and the shop', () => {
 		expect(t.maxHp).toBe(TUNE.BASE_HP);
 	});
 
-	it('keeps the selected special weapon when a previously picked up weapon is found again', () => {
+	it('drops the old special with its remaining ammo and swaps it back only upon entering its cell again', () => {
 		const game = startGame(['1......2', '........', '3......4'], [human(0), human(1)]);
 		const s = game.fullState;
 		const t = s.tanks[0]!;
-		for (const weapon of [Weapon.rail, Weapon.aurora, Weapon.rail]) {
-			s.item[1] = weaponItem(weapon);
-			place(t, 1.5, 0.5);
-			run(game, 1);
-		}
-		expect(t.special).toBe(Weapon.aurora);
+		t.special = Weapon.aurora;
+		t.rounds = 387.5;
+		s.item[1] = weaponItem(Weapon.rail);
+		place(t, 1.5, 0.5);
+		run(game, 2);
+		expect(t.special).toBe(Weapon.rail);
+		expect([s.item[1], s.droppedRounds[1]]).toEqual([weaponItem(Weapon.aurora), 387.5]);
+		place(t, 2.5, 0.5);
+		run(game, 1);
+		place(t, 1.5, 0.5);
+		run(game, 2);
+		expect([t.special, t.rounds]).toEqual([Weapon.aurora, 387.5]);
+		expect([s.item[1], s.droppedRounds[1]]).toEqual([weaponItem(Weapon.rail), WEAPONS[Weapon.rail]!.ammo]);
 	});
 
 	it('announces an actual temporary boost or permanent upgrade by its item id', () => {

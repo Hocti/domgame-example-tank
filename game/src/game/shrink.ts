@@ -65,6 +65,7 @@ function collapse(s: TanksState, c: TanksConst, ring: number): void {
 		s.tile[cell] = Tile.gone;
 		s.hp[cell] = 0;
 		s.item[cell] = Item.none;
+		delete s.droppedRounds[cell];
 		s.cd[cell] = 0;
 	}
 	ev(s, 'collapse', c.w / 2, c.h / 2, ring);
