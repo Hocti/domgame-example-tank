@@ -5,6 +5,15 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## Tank! 0.22.16 level editor
+
+- Added a shared-edge wall eraser and a directed teleporter cycle in placement order.
+- The campaign enemy panel saves enemy type, spawn conditions, HP, weapon, attack power,
+  objective status and respawn per marker. Versus CPU behaviour is a separate level option.
+- Typecheck, 816 tests including matchLab and pad reachability, Web build, and Chromium
+  mouse editing passed. Room protocol is v20. Deployment needs explicit owner approval.
+- Next: review the editor on a physical pad, then deploy the verified Web build.
+
 ## Tank! 0.22.15 campaign and combat
 
 - Stage 10 hand lasers warn, fire parallel lanes and stagger starts. The robot's missile

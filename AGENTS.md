@@ -451,12 +451,11 @@ enemies, and from Versus (`Levels by` › `My levels`, then the level) as a free
 `levelShelves()` is the list of whose levels can be played; online, each player in a room will
 add a shelf.
 
-A level's own rules (`LevelDef.options`, `levelOptions`), set in the editor's menu, apply in
-single player only:
+The editor menu changes level-wide settings (`LevelDef.options`, `levelOptions`):
 
 | Option | Effect | Where |
 |---|---|---|
-| Enemies act: Sandbags | Enemies never drive, shoot or pick things up, and come back at their corner `RESPAWN_FRAMES` after each wreck. Only those there from the start take part (a sandbag never stays down, so a reinforcement would never come). The match is not won | `PlayerSetup.sandbag`, `hurtTank` |
+| Versus CPU behaviour | Fight or stand still as sandbags. Applies to CPU seats only, with the match's regular victory and lives rules | `options.versusSandbag` |
 | Armory in the pause menu | The pause menu has Weapon / Special weapon / Bomb / Tyres rows; resuming hands them out through `TankInput.weaponPick` / `.tirePick`, which `MatchConfig.armory` lets grant gear not owned. A pick waits until its tank is alive and the match is in play (not the countdown) | `PausePanel.armory`, `GameScreen.takeArmoryChoice`, `armory` |
 | Developer panel | **F1 in the pause menu, offline only** (owner, 2026-12-15; `cheats.ts`'s `onF1`): the armory rows on the seat of whoever paused, in any match, plus Endless HP and Endless special. They travel as `TankInput.dev` (the `Dev` bits, wire byte 6) into `TankState.dev`: `Dev.armory` lets the picks grant anything, `Dev.hp` makes `hurtTank` do nothing, `Dev.rounds` refills the special weapon when its last round is spent (the aurora then pours only while held). It stays open for the rest of the match | `PausePanel.armory`, `GameScreen.gearSeat`, `Dev` |
 | Starting coins | 0 / 30 / 100 / 999 | `PlayerSetup.money` |
@@ -465,8 +464,15 @@ The editor holds no `domgameui` controls: the grid has its own cursor, read in `
 a pad draws alone — d-pad moves, confirm paints (held, it draws a line), cancel erases, the
 shoulder buttons pick the brush, `info` the kind of brush, escape opens the menu. A mouse or a
 finger presses cells and palette buttons. Rails (`+`, `X`) and enemy starts (`E`) are brushes
-too; track that is not part of a whole station-to-station line plays as floor (`levelMap`'s
-`keepWholeLines`).
+too. The wall eraser clears the four shared edges. Teleporter arrows follow placement order
+and close the loop; older maps without an order use reading order. A lone pad is floor.
+Track that is not part of a whole station-to-station line plays as floor.
+
+Placing or confirming a campaign enemy marker opens `EditorEnemyPanel`. The same cell is its
+spawn and respawn point. The enemy can wait for elapsed play time and permanent defeats. Its
+type, HP, weapon, damage and victory role travel in `foes`, with an optional respawn for foes
+that are not required. Bosses use their own attacks. Legacy stage files can still define foes
+outside the grid. Versus takes its player and CPU seats from the join screen.
 
 The menu's **Export JSON** downloads the level in the stage file's layout (and puts it on the
 clipboard); **Import JSON** replaces the level with a file. The level list's **Copy that stage**
@@ -603,7 +609,7 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
   Replacing a local controller keeps the simulation seat and peer ownership intact.
 - **Tank's desktop shell uses WebRTC.** Pong's Steam lobby adapter is the reference for Tank's
   future native Steam transport.
-- Bump `ONLINE_GAME_ID` (v19 now) when the wire changes (`TankInput`, `MatchConfig`, `RoomSetup`, the
+- Bump `ONLINE_GAME_ID` (v20 now) when the wire changes (`TankInput`, `MatchConfig`, `RoomSetup`, the
   simulation's rules): two builds that would desync then stop seeing each other's rooms. The balance files
   need no bump: rooms are listed under `ONLINE_GAME_ID.<tuningFingerprint()>`, and F5 does
   nothing while this machine is online.

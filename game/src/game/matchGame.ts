@@ -142,6 +142,12 @@ const matchConfigCodec: ValueCodec<MatchConfig> = {
 				!optional(p.power, finite) ||
 				!optional(p.grade, whole) ||
 				!optional(p.after, whole) ||
+				!optional(p.delaySec, (v) => whole(v) && v >= 0) ||
+				!optional(
+					p.spawnCell,
+					(v) => whole(v) && v >= 0 && isRecord(value.level) &&
+						whole(value.level.w) && whole(value.level.h) && v < value.level.w * value.level.h
+				) ||
 				!optional(p.sandbag, (v) => typeof v === 'boolean') ||
 				!optional(p.boss, (v) => typeof v === 'boolean') ||
 				!optional(p.robot, (v) => typeof v === 'boolean') ||

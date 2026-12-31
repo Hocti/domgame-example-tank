@@ -59,9 +59,9 @@ export const CELL_NAMES: Record<string, string> = {
 	v: t2('Conveyor, down'),
 	'<': t2('Conveyor, left'),
 	'@': t2('Turret'),
-	O: t2('Teleporter (place two)'),
+	O: t2('Teleporter (leads to the next pad in placement order)'),
 	$: t2('Shop stall (lay an item on it to sell)'),
-	E: t2('Enemy start (single player)'),
+	E: t2('Campaign enemy (place or edit)'),
 	'+': t2('Rail (a line runs station to station)'),
 	X: t2('Station (one at each end of a rail line)'),
 };

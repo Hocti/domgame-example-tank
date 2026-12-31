@@ -1,5 +1,5 @@
 // Everything the level editor does that is not drawing: test, rename, resize, choose the
-// enemies and the level's rules, scatter loot, delete, leave.
+// versus CPU behaviour and the level's rules, scatter loot, delete, leave.
 import { AlertPanel, register, html } from 'domgameui';
 import { NO, type Input } from 'controlwrap';
 import { randomSeed } from 'utils/rng';
@@ -9,7 +9,6 @@ import { icon } from '../icons';
 import { nav } from '../app';
 import { TextPrompt } from '../components/TextPrompt';
 import { LEVEL_SIZES, STARTING_COINS, levelOptions, resizeLevel, scatterLoot, type LevelOptions } from '../game/levels';
-import { FOE_PRESETS } from '../game/maps';
 import { levelConfig } from '../game/matchSetup';
 import { deleteLevel } from '../store/levels';
 import { exportLevel, importLevel } from '../levelFile';
@@ -70,19 +69,13 @@ export class EditorMenu extends AnimPanel {
 		this.editor.changed();
 	};
 
-	private onFoes = (): void => {
-		const preset = FOE_PRESETS.find((p) => t(p.name) === this.chosen('foes'));
-		if (preset) this.editor.level.foes = preset.foes.map((f) => ({ ...f }));
-		this.editor.changed();
-	};
-
 	private setOption(change: Partial<LevelOptions>): void {
 		const level = this.editor.level;
 		level.options = { ...levelOptions(level), ...change };
 		this.editor.changed();
 	}
 
-	private onFoeMode = (): void => this.setOption({ sandbag: this.chosen('foe-mode') === t('Sandbags') });
+	private onFoeMode = (): void => this.setOption({ versusSandbag: this.chosen('foe-mode') === t('Sandbags') });
 	private onArmory = (event: CustomEvent<boolean>): void => {
 		this.setOption({ armory: event.detail });
 		this.requestUpdate();
@@ -110,7 +103,7 @@ export class EditorMenu extends AnimPanel {
 			(read) => {
 				if (!read) return;
 				const level = this.editor.level;
-				Object.assign(level, structuredClone({ ...read, id: level.id }));
+				this.editor.level = structuredClone({ ...read, id: level.id });
 				this.editor.changed();
 				this.requestUpdate();
 				sfx('pickup');
@@ -135,8 +128,6 @@ export class EditorMenu extends AnimPanel {
 
 	render() {
 		const level = this.editor.level;
-		const foes = JSON.stringify(level.foes);
-		const preset = FOE_PRESETS.find((p) => JSON.stringify(p.foes) === foes) ?? FOE_PRESETS[0]!;
 		const rules = levelOptions(level);
 		return html`<div class="flex h-full w-[34rem] max-w-[86vw] flex-col">
 			<h2 class="mb-4 flex-none truncate text-center text-[1.8rem] font-black">${level.name}</h2>
@@ -145,7 +136,7 @@ export class EditorMenu extends AnimPanel {
 					<app-btn name="draw" @callback=${this.back}>${t('Back to drawing')}</app-btn>
 					<app-btn
 						name="test"
-						help=${t2('Play the level against its enemies, then come back here.')}
+						help=${t2('Test the campaign version of this level, then return to drawing.')}
 						@callback=${this.test}
 						>▶ ${t('Test play')}</app-btn
 					>
@@ -161,20 +152,12 @@ export class EditorMenu extends AnimPanel {
 						>${t('Size')}</app-select
 					>
 					<app-select
-						name="foes"
-						options=${FOE_PRESETS.map((p) => t(p.name)).join(',')}
-						value=${t(preset.name)}
-						help=${t2('Who the level is played against in single player. Tougher enemies roll out as the first fall.')}
-						@callback=${this.onFoes}
-						>${t('Enemies')}</app-select
-					>
-					<app-select
 						name="foe-mode"
 						options=${[t('Fight'), t('Sandbags')].join(',')}
-						value=${rules.sandbag ? t('Sandbags') : t('Fight')}
-						help=${t2('Sandbags never move or shoot and come back at their corner when destroyed: targets for trying weapons. Only the enemies there from the start take part.')}
+						value=${rules.versusSandbag ? t('Sandbags') : t('Fight')}
+						help=${t2('Versus CPU seats can fight or stand still as sandbags. Campaign enemies are set on the map.')}
 						@callback=${this.onFoeMode}
-						>${t('Enemies act')}</app-select
+						>${t('Versus CPU behaviour')}</app-select
 					>
 					<app-toggle
 						name="armory"

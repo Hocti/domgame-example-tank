@@ -97,7 +97,11 @@ export function buildConst(config: MatchConfig, given?: MapDef): TanksConst {
 			if (ch === 'X' || ch === '+') track.add(cell);
 		}
 	});
-	if (teleports.length % 2) throw new Error(`map "${map.id}": teleporters come in pairs`);
+	if (!map.teleporterCycle && teleports.length % 2) throw new Error(`map "${map.id}": teleporters come in pairs`);
+	const route = map.teleporterCycle ?? teleports;
+	const teleportTo = new Map(route.map((cell, i) => [
+		cell, route[map.teleporterCycle ? (i + 1) % route.length : i ^ 1]!,
+	]));
 	const corners: number[] = [];
 	const foeSpawns: number[] = [];
 	map.rows.forEach((row, y) => {
@@ -116,6 +120,8 @@ export function buildConst(config: MatchConfig, given?: MapDef): TanksConst {
 		stalls,
 		lines,
 		teleports,
+		teleportTo,
+		versusSandbag: !config.solo && config.level?.options?.versusSandbag === true,
 		turrets,
 		corners,
 		foeSpawns,
@@ -377,10 +383,10 @@ export function buildState(c: TanksConst): TanksState {
 	let boss = 0;
 	let foes = 0;
 	// A stage with enemy starts (`E`) puts its players in its four corners in order, P1 in `1`.
-	const order = c.foeSpawns.length ? [0, 1, 2, 3] : SPAWN_ORDER;
-	// The enemy starts an enemy does not name go round in turn, those another one names left out.
-	const named = new Set(c.config.players.flatMap((p) => (p.cpu && p.spawn !== undefined ? [p.spawn] : [])));
-	const free = c.foeSpawns.filter((_, k) => !named.has(k));
+	const order = c.foeSpawns.length && (c.config.solo || !c.config.level) ? [0, 1, 2, 3] : SPAWN_ORDER;
+	// Unnamed enemies rotate through markers not assigned to another enemy.
+	const named = new Set(c.config.players.flatMap((p) => p.cpu ? [p.spawnCell ?? c.foeSpawns[p.spawn ?? -1]] : []));
+	const free = c.foeSpawns.filter((cell) => !named.has(cell));
 	const nextFree = (): number => (free.length ? free : c.foeSpawns)[foes++ % (free.length || c.foeSpawns.length)]!;
 	const tanks = c.config.players.map((p, i) => {
 		if (p.boss && !p.cpu) {
@@ -391,26 +397,24 @@ export function buildState(c: TanksConst): TanksState {
 			t.rounds = 0;
 			return t;
 		}
+		const reserve = Boolean(p.after || p.delaySec);
 		// A boss faces the first corner: the player's.
 		if (p.boss) {
-			const spawn = c.foeSpawns[boss];
+			const spawn = p.spawnCell ?? c.foeSpawns[p.spawn ?? boss];
 			const home = spawn !== undefined ? inside(c, spawn) : bossHome(c, boss, bosses, corners);
 			boss++;
 			const [fx, fy] = cellCenter(c, corners[0] ?? home);
-			return newTank(c, i, 0, home, fx, fy);
+			const t = newTank(c, i, 0, home, fx, fy);
+			return reserve ? { ...t, alive: false, reserve } : t;
 		}
-		if (p.after)
+		if (reserve)
 			return {
-				...newTank(
-					c,
-					i,
-					0,
-					c.corners.find((cell) => cell !== undefined)!
-				),
+				...newTank(c, i, 0, p.spawnCell ?? c.corners.find((cell) => cell !== undefined)!),
 				alive: false,
-				reserve: true,
+				reserve,
 			};
-		const spawn = p.cpu && c.foeSpawns.length ? (c.foeSpawns[p.spawn ?? -1] ?? nextFree()) : undefined;
+		const spawn = p.cpu && (c.config.solo || !c.config.level) && c.foeSpawns.length
+			? (p.spawnCell ?? c.foeSpawns[p.spawn ?? -1] ?? nextFree()) : undefined;
 		const home = spawn ?? c.corners[order[starters++]!];
 		if (home === undefined) throw new Error(`map "${map.id}" has no spawn for seat ${i}`);
 		const t = newTank(c, i, livesOf(c) - 1, home);
@@ -447,7 +451,7 @@ export function buildState(c: TanksConst): TanksState {
 		winner: -1,
 		events: [],
 	};
-	for (const b of state.bosses) crush(state, c, b.tank, true);
+	for (const b of state.bosses) if (tanks[b.tank]!.alive) crush(state, c, b.tank, true);
 	return state;
 }
 
@@ -544,7 +548,7 @@ function stepFrame(s: TanksState, c: TanksConst, inputs: readonly TankInput[]): 
 	}
 	const frame = s.tanks.map((t, i) => {
 		const p = c.config.players[i]!;
-		if (!t.alive || p.sandbag || (p.boss && p.cpu)) return IDLE_INPUT;
+		if (!t.alive || p.sandbag || (p.cpu && (p.boss || c.versusSandbag))) return IDLE_INPUT;
 		return p.cpu || t.autopilot ? cpuInput(s, c, i) : (inputs[i] ?? IDLE_INPUT);
 	});
 	for (let i = 0; i < s.tanks.length; i++) if (s.tanks[i]!.alive && !isBoss(c, i)) stepTank(s, c, i, frame[i]!);
@@ -586,7 +590,7 @@ function respawn(s: TanksState, c: TanksConst, i: number): void {
 	const old = s.tanks[i]!;
 	const p = c.config.players[i]!;
 	const home =
-		c.config.score || (p.respawn && c.foeSpawns.length)
+		c.config.score || (p.respawn && p.spawnCell === undefined && c.foeSpawns.length)
 			? quietCorner(s, c, p.respawn)
 			: standingCell(s, c, old.home);
 	if (home < 0) {
@@ -594,6 +598,7 @@ function respawn(s: TanksState, c: TanksConst, i: number): void {
 		return;
 	}
 	const t = newTank(c, i, old.lives, home);
+	if (p.spawnCell !== undefined) t.home = old.home;
 	t.kills = old.kills;
 	t.score = old.score;
 	t.seenWeapons |= old.seenWeapons;
@@ -610,6 +615,11 @@ function respawn(s: TanksState, c: TanksConst, i: number): void {
 		if (old.tire !== Tire.wheels && (s.tile[home] !== Tile.water || TIRES[old.tire]!.water)) t.tire = old.tire;
 	}
 	s.tanks[i] = t;
+	if (p.boss) {
+		const boss = s.bosses.findIndex((b) => b.tank === i);
+		s.bosses[boss] = buildBosses(c)[boss]!;
+		crush(s, c, i);
+	}
 	ev(s, 'respawn', t.x, t.y, i);
 }
 
@@ -618,19 +628,25 @@ function respawn(s: TanksState, c: TanksConst, i: number): void {
  * corner farthest from every tank on the field, so it neither lands on its target nor on a friend.
  */
 function deploy(s: TanksState, c: TanksConst, i: number): void {
+	const p = c.config.players[i]!;
+	if (s.tick < TUNE.READY_FRAMES + (p.delaySec ?? 0) * FPS) return;
 	const team = teamOf(c, i);
 	let fallen = 0;
 	s.tanks.forEach((o, j) => {
 		if (teamOf(c, j) === team && !o.alive && !o.reserve && o.respawn === 0) fallen++;
 	});
-	const p = c.config.players[i]!;
 	if (fallen < (p.after ?? 0)) return;
-	const home = quietCorner(s, c, true);
+	const home = p.spawnCell === undefined && !p.boss
+		? quietCorner(s, c, true)
+		: standingCell(s, c, s.tanks[i]!.home);
 	if (home < 0) return;
-	const t = newTank(c, i, 0, home);
+	const { x: fx, y: fy } = s.tanks[0]!;
+	const t = p.boss ? newTank(c, i, 0, home, fx, fy) : newTank(c, i, 0, home);
+	if (p.spawnCell !== undefined) t.home = s.tanks[i]!.home;
 	t.shield = TUNE.RESPAWN_SHIELD;
 	if (p.kit) fitKit(t, p.kit);
 	s.tanks[i] = t;
+	if (p.boss) crush(s, c, i);
 	ev(s, 'respawn', t.x, t.y, i);
 }
 
@@ -671,7 +687,7 @@ function checkWinner(s: TanksState, c: TanksConst): void {
 		if (!t.alive && t.respawn === 0 && !t.reserve) continue;
 		const p = c.config.players[i]!;
 		const mine = teamOf(c, i);
-		if (p.respawn || (c.config.targets && p.cpu && !p.target)) {
+		if (p.respawn || (p.cpu && (p.target === false || (c.config.targets && !p.target)))) {
 			extra = mine;
 			continue;
 		}
@@ -973,7 +989,8 @@ function buy(s: TanksState, c: TanksConst, i: number, cell: number): void {
 }
 
 function warp(s: TanksState, c: TanksConst, t: TankState, cell: number): void {
-	const to = c.teleports[c.teleports.indexOf(cell) ^ 1]!;
+	const to = c.teleportTo.get(cell);
+	if (to === undefined) return;
 	[t.x, t.y] = cellCenter(c, to);
 	// Arriving is not entering: the far pad must not send the tank straight back.
 	t.cell = to;

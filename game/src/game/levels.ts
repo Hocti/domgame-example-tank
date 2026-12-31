@@ -5,7 +5,7 @@ import { Rng } from 'utils/rng';
 import { TUNE } from './constants';
 import { Item, itemKey, itemOfKey } from './items';
 import { loot } from './mapgen';
-import { FOE_PRESETS, type Foe, type MapDef } from './maps';
+import { type Foe, type MapDef } from './maps';
 import { Wall } from './types';
 
 export type LevelDef = {
@@ -20,7 +20,9 @@ export type LevelDef = {
 	/** `Wall` bits per cell. */
 	walls: number[];
 	foes: Foe[];
-	/** How the level plays in single player. Absent in a level saved before there were any. */
+	/** Placement order of the teleporters. Older levels use reading order. */
+	teleporterOrder?: number[];
+	/** Editor settings for campaign test play and versus CPU seats. */
 	options?: Partial<LevelOptions>;
 	/** How it is won and timed, and what the shop before it sells. Absent: the defaults (`levelRules`). */
 	rules?: Partial<LevelRules>;
@@ -63,10 +65,12 @@ export function levelRules(level: LevelDef, solo = true): LevelRules {
 	};
 }
 
-/** A drawn level's rules for single player — the editor's menu sets them. */
+/** The settings in the editor menu, plus legacy solo sandbags. */
 export type LevelOptions = {
-	/** The enemies stand still and come back at their corner when destroyed: targets for trying weapons. */
+	/** Legacy solo test mode for levels saved before per-cell enemy settings. */
 	sandbag: boolean;
+	/** CPU seats stand still in versus, with the usual match rules. */
+	versusSandbag: boolean;
 	/** The pause menu hands out any weapon, special weapon or tyre. */
 	armory: boolean;
 	/** Coins the player starts with. */
@@ -79,6 +83,7 @@ export function levelOptions(level: LevelDef): LevelOptions {
 	const o = level.options ?? {};
 	return {
 		sandbag: o.sandbag === true,
+		versusSandbag: o.versusSandbag === true,
 		armory: o.armory === true,
 		coins: typeof o.coins === 'number' && Number.isFinite(o.coins) ? Math.max(0, Math.floor(o.coins)) : 0,
 	};
@@ -120,7 +125,7 @@ const TILE_SET = new Set<string>([...LEVEL_TILES, ...SPAWN_CHARS]);
 /** Terrain nothing can lie on or hide in. */
 const BARE = new Set(['#', 'O', 'E', '+', 'X']);
 
-function isSpawn(ch: string): boolean {
+export function isPlayerStart(ch: string): boolean {
 	return ch >= '1' && ch <= '4';
 }
 
@@ -140,7 +145,7 @@ export function blankLevel(id: string, name: string, [w, h]: readonly [number, n
 		rows: toRows(cells, w),
 		items: new Array<string>(w * h).fill(''),
 		walls: new Array<number>(w * h).fill(0),
-		foes: FOE_PRESETS[0]!.foes.map((f) => ({ ...f })),
+		foes: [],
 		options: { sandbag: false, armory: false, coins: 0 },
 	};
 }
@@ -161,12 +166,26 @@ export function levelCells(level: LevelDef): string[] {
  */
 export function paintTile(level: LevelDef, cell: number, ch: string): void {
 	const cells = levelCells(level);
-	if (isSpawn(cells[cell]!) || !TILE_SET.has(ch)) return;
-	if (isSpawn(ch)) {
+	const old = cells[cell];
+	if (old === undefined || isPlayerStart(old) || old === ch || !TILE_SET.has(ch)) return;
+	if (old === 'E' || ch === 'E') {
+		const erased = old === 'E' ? enemyAt(level, cell) : undefined;
+		const start = cells.slice(0, cell).filter((tile) => tile === 'E').length;
+		level.foes = level.foes.flatMap((f) => {
+			if (f === erased) return [];
+			if (f.cell !== undefined || f.spawn === undefined || f.spawn < start) return [f];
+			return [{ ...f, spawn: f.spawn + (ch === 'E' ? 1 : -1) }];
+		});
+	}
+	if (old === 'O' || ch === 'O') {
+		level.teleporterOrder = orderedTeleporters(level, cells).filter((at) => at !== cell);
+		if (ch === 'O') level.teleporterOrder.push(cell);
+	}
+	if (isPlayerStart(ch)) {
 		const from = cells.indexOf(ch);
 		if (from >= 0) cells[from] = '.';
 	}
-	if (isSpawn(ch) || BARE.has(ch)) level.items[cell] = '';
+	if (isPlayerStart(ch) || BARE.has(ch)) level.items[cell] = '';
 	cells[cell] = ch;
 	level.rows = toRows(cells, level.w);
 }
@@ -174,7 +193,7 @@ export function paintTile(level: LevelDef, cell: number, ch: string): void {
 /** Lay an item in a cell ('' takes it away). Steel, a teleporter and a start corner hold none. */
 export function paintItem(level: LevelDef, cell: number, key: string): void {
 	const ch = level.rows[Math.floor(cell / level.w)]![cell % level.w]!;
-	if (!isSpawn(ch) && !BARE.has(ch)) level.items[cell] = key;
+	if (!isPlayerStart(ch) && !BARE.has(ch)) level.items[cell] = key;
 }
 
 export type WallSide = 'top' | 'left' | 'bottom' | 'right';
@@ -190,6 +209,51 @@ export function setWall(level: LevelDef, cell: number, side: WallSide, on: boole
 	if (!inside) return;
 	const bit = north ? Wall.north : Wall.west;
 	level.walls[at] = on ? level.walls[at]! | bit : level.walls[at]! & ~bit;
+}
+
+export function eraseWalls(level: LevelDef, cell: number): void {
+	for (const side of ['top', 'left', 'bottom', 'right'] as const) setWall(level, cell, side, false);
+}
+
+/** The layout and the editor share the same route, including for older level files. */
+export function orderedTeleporters(level: LevelDef, cells = levelCells(level)): number[] {
+	const order = (Array.isArray(level.teleporterOrder) ? level.teleporterOrder : []).filter((at) => cells[at] === 'O');
+	cells.forEach((ch, at) => {
+		if (ch === 'O') order.push(at);
+	});
+	return [...new Set(order)];
+}
+
+/** Find a placed enemy, including starters assigned to markers by older level files. */
+export function enemyAt(level: LevelDef, cell: number): Foe | undefined {
+	const placed = level.foes.find((f) => f.cell === cell);
+	if (placed) return placed;
+	const starts = levelCells(level).flatMap((ch, at) => ch === 'E' ? [at] : []);
+	const start = starts.indexOf(cell);
+	if (start < 0) return undefined;
+	const explicit = level.foes.find((f) => f.cell === undefined && f.spawn === start);
+	if (explicit) return explicit;
+	const named = new Set(level.foes.map((f) => f.cell ?? starts[f.spawn ?? -1]));
+	const free = starts.filter((at) => !named.has(at));
+	let next = 0;
+	let boss = 0;
+	return level.foes.find((f) => {
+		const bossCell = f.boss || f.robot ? starts[boss++] : undefined;
+		if (f.cell !== undefined || f.spawn !== undefined || f.after || f.delaySec) return false;
+		if (f.boss || f.robot) return bossCell === cell;
+		const available = free.length ? free : starts;
+		return available[next++ % available.length] === cell;
+	});
+}
+
+export function paintEnemy(level: LevelDef, cell: number, foe: Foe): void {
+	const old = enemyAt(level, cell);
+	paintTile(level, cell, 'E');
+	if (level.rows[Math.floor(cell / level.w)]?.[cell % level.w] !== 'E') return;
+	const placed = { ...foe, cell };
+	delete placed.spawn;
+	if (old) level.foes[level.foes.indexOf(old)] = placed;
+	else level.foes.push(placed);
 }
 
 /** The same drawing on a canvas of another size: what no longer fits is cut off. */
@@ -209,10 +273,33 @@ export function resizeLevel(level: LevelDef, [w, h]: readonly [number, number]):
 	SPAWN_CHARS.forEach((ch, k) => {
 		if (cells.includes(ch)) return;
 		const corner = cornerCell(k, w, h);
-		const cell = isSpawn(cells[corner]!) ? cells.findIndex((c) => !isSpawn(c)) : corner;
+		const cell = isPlayerStart(cells[corner]!) ? cells.findIndex((c) => !isPlayerStart(c)) : corner;
 		cells[cell] = ch;
 		items[cell] = '';
 	});
+	const moved = (cell: number): number | undefined => {
+		const x = cell % level.w;
+		const y = Math.floor(cell / level.w);
+		return x < w && y < h ? y * w + x : undefined;
+	};
+	const oldStarts = old.flatMap((ch, cell) => ch === 'E' ? [cell] : []);
+	const starts = cells.flatMap((ch, cell) => ch === 'E' ? [cell] : []);
+	level.foes = level.foes.flatMap((f) => {
+		const from = f.cell ?? oldStarts[f.spawn ?? -1];
+		if (from === undefined) return [f];
+		const cell = moved(from);
+		if (f.cell === undefined) {
+			const spawn = cell === undefined ? -1 : starts.indexOf(cell);
+			return spawn < 0 ? [{ ...f, spawn: undefined }] : [{ ...f, spawn }];
+		}
+		return cell !== undefined && cells[cell] === 'E' ? [{ ...f, cell }] : [];
+	});
+	if (level.teleporterOrder) {
+		level.teleporterOrder = level.teleporterOrder.flatMap((old) => {
+			const cell = moved(old);
+			return cell !== undefined && cells[cell] === 'O' ? [cell] : [];
+		});
+	}
 	Object.assign(level, { w, h, rows: toRows(cells, w), items, walls });
 }
 
@@ -257,15 +344,15 @@ function keepWholeLines(cells: string[], w: number): void {
 }
 
 /**
- * The level as a match reads it. A teleporter without a twin is left out, and so is anything
+ * The level as a match reads it. A lone teleporter is left out, and so is anything
  * this build cannot read — a level drawn elsewhere must never stop a match from starting.
  */
 export function levelMap(level: LevelDef): MapDef {
 	const cells = levelCells(level).map((ch) => (TILE_SET.has(ch) ? ch : '.'));
-	const pads = cells.flatMap((ch, cell) => (ch === 'O' ? [cell] : []));
-	if (pads.length % 2) cells[pads[pads.length - 1]!] = '.';
+	const pads = orderedTeleporters(level, cells);
+	if (pads.length === 1) cells[pads[0]!] = '.';
 	keepWholeLines(cells, level.w);
-	const items = cells.map((ch, cell) => (isSpawn(ch) ? Item.none : itemOfKey(level.items[cell] ?? '')));
+	const items = cells.map((ch, cell) => (isPlayerStart(ch) ? Item.none : itemOfKey(level.items[cell] ?? '')));
 	return {
 		id: `level:${level.id}`,
 		name: level.name,
@@ -274,6 +361,7 @@ export function levelMap(level: LevelDef): MapDef {
 		w: level.w,
 		h: level.h,
 		walls: level.walls,
+		teleporterCycle: pads.length > 1 ? pads : [],
 		items,
 	};
 }
@@ -308,7 +396,19 @@ export function parseLevel(v: unknown, where: string): LevelDef {
 		const foe = f as Record<string, unknown>;
 		if (typeof f !== 'object' || f === null || !whole(foe.level) || typeof foe.hp !== 'number' || !whole(foe.after))
 			fail(`foe ${k + 1} needs "level", "hp" and "after"`);
+		if (foe.cell !== undefined &&
+			(!whole(foe.cell) || foe.cell < 0 || foe.cell >= w * h ||
+				(rows as string[])[Math.floor(foe.cell / w)]![foe.cell % w] !== 'E'))
+			fail(`foe ${k + 1} needs a valid enemy cell`);
+		if (foe.power !== undefined && (typeof foe.power !== 'number' || !Number.isFinite(foe.power) || foe.power < 0))
+			fail(`foe ${k + 1} needs a non-negative attack multiplier`);
+		if (foe.delaySec !== undefined && (!whole(foe.delaySec) || foe.delaySec < 0))
+			fail(`foe ${k + 1} needs a non-negative appearance delay`);
 	});
+	const placed = (o.foes as Foe[]).flatMap((f) => f.cell === undefined ? [] : [f.cell]);
+	if (new Set(placed).size !== placed.length) fail('two enemies share a cell');
+	if (o.teleporterOrder !== undefined && (!Array.isArray(o.teleporterOrder) || !o.teleporterOrder.every(whole)))
+		fail('"teleporterOrder" must be a list of cell numbers');
 	for (const ch of SPAWN_CHARS) if (!(rows as string[]).some((r) => r.includes(ch))) fail(`no start "${ch}"`);
 	return v as LevelDef;
 }

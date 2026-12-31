@@ -133,6 +133,10 @@ export type PlayerSetup = {
 	target?: boolean;
 	/** The enemy start (`TanksConst.foeSpawns`) it begins on; absent: the next one round. */
 	spawn?: number;
+	/** Exact marker cell for an authored enemy. */
+	spawnCell?: number;
+	/** Seconds of active play before a reinforcement can appear. */
+	delaySec?: number;
 	/** Coins at the start. */
 	money?: number;
 	/**
@@ -637,6 +641,8 @@ export type TanksConst = {
 	lines: number[][];
 	/** Teleporter cells in reading order; cells 0↔1, 2↔3… are linked. */
 	teleports: number[];
+	teleportTo: ReadonlyMap<number, number>;
+	versusSandbag: boolean;
 	/** Per cell: the frame offset of an electric strip's cycle, or −1. */
 	zap: number[];
 	/** Every cell that starts as a turret. */

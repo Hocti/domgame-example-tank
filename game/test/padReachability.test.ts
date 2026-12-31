@@ -8,6 +8,7 @@ import { AIM_BUTTONS, BACK_BUTTONS, PLAY_BUTTONS, initInput } from '../src/input
 import { SOLO_CONTROLLER } from '../src/game/types';
 import { P2pLobby, type Rendezvous, type RendezvousHosting } from '@domgame-netkit/netlobby';
 import { TanksGame } from '../src/game/TanksGame';
+import { EditorEnemyPanel } from '../src/screens/EditorEnemyPanel';
 import { blankLevel } from '../src/game/levels';
 import { MAX_TANKS, campaignConfig, levelConfig, versusConfig } from '../src/game/matchSetup';
 import { NET_DEFAULTS, disconnect, encodeSetup, useLobby, type RoomSetup } from '../src/net/online';
@@ -356,7 +357,19 @@ describe('every control is reachable on a pad', () => {
 		const level = newLevel();
 		await expectNoIslands(await show('main', 'app-levels'), 5);
 		const editor = await show('main', 'app-editor', { levelId: level.id });
-		await expectNoIslands(await show('panel', 'app-editor-menu', { editor }), 13);
+		await expectNoIslands(await show('panel', 'app-editor-menu', { editor }), 12);
+		await UIMaster.instance.closeAllPanel();
+		const save = vi.fn();
+		await EditorEnemyPanel.edit(undefined, level, 18, save);
+		await settle();
+		const panel = document.querySelector<EditorEnemyPanel>('app-editor-enemy')!;
+		await expectNoIslands(panel, 9);
+		panel.querySelector('[name=target]')!.dispatchEvent(new CustomEvent('callback', { detail: false }));
+		await settle();
+		await expectNoIslands(panel, 10);
+		panel.querySelector('[name=respawn]')!.dispatchEvent(new CustomEvent('callback', { detail: true }));
+		panel.querySelector('[name=save]')!.dispatchEvent(new CustomEvent('callback'));
+		expect(save).toHaveBeenCalledWith(expect.objectContaining({ target: false, respawn: true }));
 	});
 
 	it('switches a disconnected local pad to a spare keyboard from Pause', async () => {

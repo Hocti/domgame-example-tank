@@ -15,7 +15,12 @@ import { ITEMS, Item, MADE_ITEMS, itemKey, itemOfKey } from '../game/items';
 import {
 	LEVEL_TILES,
 	SPAWN_CHARS,
+	enemyAt,
+	eraseWalls,
 	levelCells,
+	isPlayerStart,
+	orderedTeleporters,
+	paintEnemy,
 	paintItem,
 	paintTile,
 	setWall,
@@ -25,6 +30,7 @@ import {
 import { seatCss } from '../game/palette';
 import { Wall } from '../game/types';
 import { loadLevel, saveLevel } from '../store/levels';
+import { EditorEnemyPanel } from './EditorEnemyPanel';
 import { CELL_COLORS, CELL_ICONS, CELL_NAMES, SPAWN_SEAT } from './cellLook';
 import { AnimScreen } from './transitions';
 import '../components';
@@ -36,6 +42,7 @@ type Brush = {
 	/** Untranslated. */
 	name: string;
 	color?: string;
+	editEnemy?: boolean;
 	paint: (level: LevelDef, cell: number) => void;
 	erase: (level: LevelDef, cell: number) => void;
 };
@@ -46,6 +53,13 @@ const WALL_SIDES: readonly { side: WallSide; icon: string; name: string }[] = [
 	{ side: 'bottom', icon: 'ui-down', name: t2('Wall on the bottom edge') },
 	{ side: 'right', icon: 'ui-right', name: t2('Wall on the right edge') },
 ];
+
+const WALL_ERASER: Brush = {
+	icon: 'ui-trash',
+	name: t2('Delete all walls around this cell'),
+	paint: eraseWalls,
+	erase: eraseWalls,
+};
 
 const clearTile = (level: LevelDef, cell: number): void => paintTile(level, cell, '.');
 const clearItem = (level: LevelDef, cell: number): void => paintItem(level, cell, '');
@@ -58,6 +72,7 @@ const KINDS: readonly { name: string; brushes: readonly Brush[] }[] = [
 			icon: CELL_ICONS[ch],
 			name: CELL_NAMES[ch]!,
 			color: CELL_COLORS[ch],
+			editEnemy: ch === 'E',
 			paint: (level, cell) => paintTile(level, cell, ch),
 			erase: clearTile,
 		})),
@@ -79,12 +94,12 @@ const KINDS: readonly { name: string; brushes: readonly Brush[] }[] = [
 	},
 	{
 		name: t2('Walls'),
-		brushes: WALL_SIDES.map(({ side, icon, name }) => ({
+		brushes: [...WALL_SIDES.map(({ side, icon, name }): Brush => ({
 			icon,
 			name,
 			paint: (level, cell) => setWall(level, cell, side, true),
 			erase: (level, cell) => setWall(level, cell, side, false),
-		})),
+		})), WALL_ERASER],
 	},
 	{
 		name: t2('Start corners'),
@@ -144,14 +159,14 @@ export class EditorScreen extends AnimScreen {
 			const x = Math.max(0, Math.min(this.level.w - 1, (this.cursor % this.level.w) + dx));
 			const y = Math.max(0, Math.min(this.level.h - 1, Math.floor(this.cursor / this.level.w) + dy));
 			this.cursor = y * this.level.w + x;
-			if (pressing(ip, 'confirm')) this.apply('paint');
+			if (pressing(ip, 'confirm')) this.apply('paint', true);
 			else if (pressing(ip, 'cancel')) this.apply('erase');
 			else this.requestUpdate();
 		} else if (YES(ip)) this.apply('paint');
 		else if (CANCEL(ip)) this.apply('erase');
 		else if (tapOrRepeat(ip, 'nextTab', false)) this.pick(this.kind, this.picked[this.kind]! + 1);
 		else if (tapOrRepeat(ip, 'prevTab', false)) this.pick(this.kind, this.picked[this.kind]! - 1);
-		else if (tap(ip, 'info', false)) this.pick(this.kind + 1, -1);
+		else if (tap(ip, 'info', false)) this.pick(this.kind + 1);
 		return true;
 	}
 
@@ -160,16 +175,29 @@ export class EditorScreen extends AnimScreen {
 	}
 
 	/** Choose a brush; −1 keeps the one last used of that kind. Both wrap round. */
-	private pick(kind: number, brush: number): void {
+	private pick(kind: number, brush?: number): void {
 		this.kind = (kind + KINDS.length) % KINDS.length;
 		const count = KINDS[this.kind]!.brushes.length;
-		if (brush !== -1) this.picked[this.kind] = (brush + count) % count;
+		if (brush !== undefined) this.picked[this.kind] = (brush + count) % count;
 		sfx('select');
 		this.requestUpdate();
 	}
 
-	private apply(what: 'paint' | 'erase'): void {
-		this.brush()[what](this.level, this.cursor);
+	private apply(what: 'paint' | 'erase', dragging = false): void {
+		const brush = this.brush();
+		if (what === 'paint' && brush.editEnemy) {
+			const cell = this.cursor;
+			const ch = this.level.rows[Math.floor(cell / this.level.w)]![cell % this.level.w]!;
+			this.requestUpdate();
+			if (dragging || isPlayerStart(ch)) return;
+			this.dragging = -1;
+			void EditorEnemyPanel.edit(enemyAt(this.level, cell), this.level, cell, (foe) => {
+				paintEnemy(this.level, cell, foe);
+				this.changed();
+			});
+			return;
+		}
+		brush[what](this.level, this.cursor);
 		this.changed();
 	}
 
@@ -206,7 +234,7 @@ export class EditorScreen extends AnimScreen {
 		const cell = this.dragging < 0 ? -1 : this.cellOf(e);
 		if (cell < 0 || cell === this.cursor) return;
 		this.cursor = cell;
-		this.apply(this.dragging === 2 ? 'erase' : 'paint');
+		this.apply(this.dragging === 2 ? 'erase' : 'paint', true);
 	};
 
 	private onUp = (): void => {
@@ -218,7 +246,9 @@ export class EditorScreen extends AnimScreen {
 	private renderCell(ch: string, cell: number) {
 		const level = this.level;
 		const item = ITEMS[itemOfKey(level.items[cell]!)]!.icon;
-		const spawn = ch >= '1' && ch <= '4';
+		const spawn = isPlayerStart(ch);
+		const foe = ch === 'E' ? enemyAt(level, cell) : undefined;
+		const cellIcon = foe?.boss || foe?.robot ? 'ui-boss' : CELL_ICONS[ch];
 		const walls = level.walls[cell]!;
 		// Edge walls are laid over the cell, on the line it shares with its neighbour.
 		const edge = 'pointer-events-none absolute z-10 rounded bg-[#0b0d10]';
@@ -236,11 +266,35 @@ export class EditorScreen extends AnimScreen {
 							style="background:${seatCss(SPAWN_SEAT[Number(ch) - 1]!)}"
 							>${ch}</span
 						>`
-					: html`<span class="text-[0.72em]">${CELL_ICONS[ch] ? icon(CELL_ICONS[ch]) : ''}</span>`
+					: html`<span class="text-[0.72em]">${cellIcon ? icon(cellIcon) : ''}</span>`
 			}
 			${item ? html`<span class="absolute bottom-0 right-0 text-[0.42em] drop-shadow-[0_0_2px_#000]">${icon(item)}</span>` : ''}
 			${cell === this.cursor ? html`<span class="pointer-events-none absolute inset-0 ring-4 ring-inset ring-accent"></span>` : ''}
 		</div>`;
+	}
+
+	private renderTeleportRoutes(cells: string[], size: number) {
+		const { w } = this.level;
+		const pads = orderedTeleporters(this.level, cells);
+		if (pads.length < 2) return '';
+		return pads.map((from, i) => {
+			const to = pads[(i + 1) % pads.length]!;
+			const x = from % w;
+			const y = Math.floor(from / w);
+			const dx = (to % w) - x;
+			const dy = Math.floor(to / w) - y;
+			const angle = Math.atan2(dy, dx);
+			const length = Math.hypot(dx, dy);
+			const pitch = `(${size}rem + 1px)`;
+			// Parallel arrows stay apart when the two endpoints lead to one another.
+			return html`<div class="pointer-events-none absolute z-20 h-0 origin-left"
+				style="left:calc(${pitch} * ${x} + ${size / 2}rem);top:calc(${pitch} * ${y} + ${size / 2}rem);transform:rotate(${angle}rad)">
+				<span class="absolute block rounded bg-white shadow-[0_0_2px_1px_#381468]"
+					style="height:0.055em;top:0.13em;left:0.33em;width:calc(${pitch} * ${length} - 0.65em)">
+					<span class="absolute right-0 top-1/2 h-0 w-0 -translate-y-1/2 border-y-[0.13em] border-l-[0.2em] border-y-transparent border-l-white"></span>
+				</span>
+			</div>`;
+		});
 	}
 
 	private renderPalette() {
@@ -254,7 +308,7 @@ export class EditorScreen extends AnimScreen {
 						html`<button
 							type="button"
 							class="cursor-pointer rounded-lg border px-2 py-1 text-[0.9rem] font-bold ${k === this.kind ? 'border-accent bg-accent text-black' : 'border-white/20 bg-white/5 text-white/80 hover:bg-white/15'}"
-							@click=${() => this.pick(k, -1)}
+							@click=${() => this.pick(k)}
 						>
 							${t(kind.name)}
 						</button>`
@@ -296,10 +350,11 @@ export class EditorScreen extends AnimScreen {
 		const { w, h } = this.level;
 		// The grid takes what the palette leaves of a 16:9 screen, in whole cells.
 		const size = Math.min(76 / w, 48 / h);
+		const cells = levelCells(this.level);
 		return html`<div class="absolute inset-0 flex items-start justify-center gap-4 px-4 pt-4">
 			${this.renderPalette()}
 			<div
-				class="grid touch-none select-none gap-px bg-black/70 p-1"
+				class="relative grid touch-none select-none gap-px bg-black/70 p-1"
 				style="grid-template-columns:repeat(${w},${size}rem);grid-auto-rows:${size}rem;font-size:${size}rem"
 				@pointerdown=${this.onDown}
 				@pointermove=${this.onMove}
@@ -308,7 +363,10 @@ export class EditorScreen extends AnimScreen {
 				@pointerleave=${this.onUp}
 				@contextmenu=${(e: Event) => e.preventDefault()}
 			>
-				${levelCells(this.level).map((ch, cell) => this.renderCell(ch, cell))}
+				${cells.map((ch, cell) => this.renderCell(ch, cell))}
+				<div aria-hidden="true" class="pointer-events-none absolute inset-1">
+					${this.renderTeleportRoutes(cells, size)}
+				</div>
 			</div>
 		</div>`;
 	}

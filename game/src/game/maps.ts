@@ -5,7 +5,7 @@
 //   .  floor            T  tree           B  brick wall      R  rock
 //   ~  water            #  steel pillar   @  turret          $  shop stall (see `stalls`)
 //   I  ice              L  lava           %  mud             =  electric strip
-//   ^ > v <  conveyor   O  teleporter (pairs, in reading order)
+//   ^ > v <  conveyor   O  teleporter
 //   +  rail             X  station — a rail line is one unbroken run of `+` between two `X`
 //   1-4  spawn corners  E  where a stage's enemies start (a campaign stage, a drawn level)
 //   and a lowercase letter is an item lying on the ground (ITEM_CHARS).
@@ -26,6 +26,8 @@ export type MapDef = {
 	h: number;
 	/** `Wall` bits per cell; absent for a map with no edge walls. */
 	walls?: readonly number[];
+	/** Drawn pads lead to the next one in this order. Generated pads use pairs. */
+	teleporterCycle?: readonly number[];
 	/** The item in each cell; absent to read the lowercase letters of `rows` instead. */
 	items?: readonly number[];
 };
@@ -202,7 +204,13 @@ export type Foe = {
 	sight?: Sight;
 	/** Back at an enemy start every time it is destroyed. */
 	respawn?: boolean;
-	/** With the level's `rules.win` 'targets': the stage is won once every target is destroyed. */
+	/** Authored marker cell. Legacy foes may use an enemy start index instead. */
+	cell?: number;
+	/** Seconds of active play before this enemy can appear. */
+	delaySec?: number;
+	/** Damage multiplier before campaign difficulty. */
+	power?: number;
+	/** Whether this enemy is required for victory. Legacy defaults come from the level's rules. */
 	target?: boolean;
 	/** Which enemy start (`E`, counted in reading order from 0) it starts on; absent: the next one round. */
 	spawn?: number;

@@ -4,6 +4,11 @@ import { ITEMS, Item, Tire, Weapon, itemKey, itemOfKey, tireItem, weaponItem } f
 import {
 	LEVEL_SIZES,
 	blankLevel,
+	eraseWalls,
+	levelJson,
+	orderedTeleporters,
+	paintEnemy,
+	parseLevel,
 	levelCells,
 	levelMap,
 	paintItem,
@@ -16,7 +21,8 @@ import { levelConfig, versusConfig } from '../src/game/matchSetup';
 import { TanksGame } from '../src/game/TanksGame';
 import { Phase, Tile, Wall } from '../src/game/types';
 import { wallBetween } from '../src/game/world';
-import { run } from './helpers';
+import { destroy, place, run } from './helpers';
+import { FPS, TUNE } from '../src/game/constants';
 
 const fresh = () => blankLevel('a', 'Test', LEVEL_SIZES[0]);
 
@@ -79,6 +85,15 @@ describe('drawing a level', () => {
 		expect(level.walls[15]! & Wall.west).toBe(0);
 	});
 
+	it('erases each shared edge without touching a neighbouring wall', () => {
+		const level = fresh();
+		const cell = 14;
+		for (const side of ['top', 'left', 'bottom', 'right'] as const) setWall(level, cell, side, true);
+		setWall(level, 15, 'bottom', true);
+		eraseWalls(level, cell);
+		expect(level.walls.flatMap((bits, at) => bits ? [at] : [])).toEqual([15 + level.w]);
+	});
+
 	it('keeps all four starts when it is made smaller, and the drawing when made larger', () => {
 		const level = blankLevel('a', 'Test', LEVEL_SIZES[2]);
 		paintTile(level, 2, 'R');
@@ -104,34 +119,95 @@ describe('drawing a level', () => {
 });
 
 describe('playing a level', () => {
-	it('is read as a map: stalls sell the item laid on them, a lone teleporter is left out', () => {
+	it('sells the item on a stall and leaves out an unconnected pad', () => {
 		const level = fresh();
 		paintTile(level, 3, '$');
 		paintItem(level, 3, 'w.rail');
 		paintTile(level, 5, 'O');
-		paintTile(level, 6, 'O');
-		paintTile(level, 7, 'O');
 		const map = levelMap(level);
 		expect(map.stalls).toEqual([weaponItem(Weapon.rail)]);
-		expect(map.rows[0]).toBe('1..$.OO.....2');
-		const game = new TanksGame(levelConfig(level));
-		expect(game.fullConst.teleports).toEqual([5, 6]);
-		expect(game.fullState.tile[3]).toBe(Tile.stall);
+		expect(map.rows[0]).toBe('1..$........2');
+		expect(new TanksGame(levelConfig(level)).fullState.tile[3]).toBe(Tile.stall);
 	});
 
-	it('pits one player against the enemies the level names', () => {
+	it('warps to the next drawn pad and stays there until the tank enters another pad', () => {
 		const level = fresh();
-		const config = levelConfig(level);
-		expect(config.solo).toBe(true);
-		expect(config.players.slice(1).map((p) => p.hp)).toEqual(level.foes.map((f) => f.hp));
-		const game = new TanksGame(config);
-		run(game, 60 * 240);
-		expect(game.fullState.winner).toBe(1);
+		for (const cell of [6, 4, 8]) paintTile(level, cell, 'O');
+		paintEnemy(level, 45, { level: 1, hp: 80, after: 0 });
+		const saved = parseLevel(JSON.parse(levelJson(level, 'test', 'now')), 'test');
+		const game = new TanksGame(levelConfig(saved));
+		expect([...game.fullConst.teleportTo]).toEqual([[6, 4], [4, 8], [8, 6]]);
+		run(game, TUNE.READY_FRAMES);
+		const tank = game.fullState.tanks[0]!;
+		for (const [from, to] of game.fullConst.teleportTo) {
+			place(tank, from + 0.5, 0.5);
+			tank.cell = -1;
+			run(game, 2);
+			expect(tank.cell).toBe(to);
+		}
+		paintTile(saved, 4, '.');
+		resizeLevel(saved, LEVEL_SIZES[1]!);
+		expect(orderedTeleporters(saved)).toEqual([6, 8]);
+	});
+
+	it('uses enemy markers for both timed and kill-triggered deployment, and for respawn', () => {
+		const level = fresh();
+		paintEnemy(level, 20, { level: 1, hp: 45, power: 1.25, weapon: 'shotgun', after: 0, target: true });
+		paintEnemy(level, 44, { level: 2, hp: 70, after: 1, delaySec: 2, target: true });
+		paintEnemy(level, 70, { level: 1, hp: 20, after: 0, target: false, respawn: true });
+		const saved = parseLevel(JSON.parse(levelJson(level, 'test', 'now')), 'test');
+		const game = new TanksGame(levelConfig(saved));
+		expect(game.fullState.tanks[1]).toMatchObject({ home: 20, hp: 45, weapon: Weapon.shotgun, power: 1.25 });
+		expect(game.fullState.tanks[2]).toMatchObject({ alive: false, reserve: true });
+		run(game, TUNE.READY_FRAMES);
+		destroy(game, 3, 0);
+		run(game, 2 * FPS + 1);
+		expect(game.fullState.tanks[2]!.alive).toBe(false);
+		destroy(game, 1, 0);
+		run(game, 1);
+		expect(game.fullState.tanks[2]).toMatchObject({ home: 44, hp: 70, alive: true });
+		run(game, TUNE.RESPAWN_FRAMES);
+		expect(game.fullState.tanks[3]).toMatchObject({ home: 70, hp: 20, alive: true });
+		game.fullState.tanks[2]!.shield = 0;
+		destroy(game, 2, 0);
+		run(game, 1);
+		expect(game.fullState.winner).toBe(0);
+	});
+
+	it('keeps enemy settings with the cell on edits and removes them with the cell', () => {
+		const level = fresh();
+		paintEnemy(level, 20, { level: 1, hp: 50, after: 0 });
+		paintEnemy(level, 20, { level: 3, hp: 100, after: 0 });
+		resizeLevel(level, LEVEL_SIZES[1]!);
+		expect(level.foes).toMatchObject([{ cell: 24, level: 3, hp: 100 }]);
+		paintTile(level, 24, 'T');
+		expect(level.foes).toEqual([]);
+	});
+
+	it('applies versus sandbags only to versus CPU seats, with ordinary lives', () => {
+		const level = fresh();
+		level.options = { versusSandbag: true };
+		paintEnemy(level, 40, { level: 1, hp: 50, after: 0, target: true });
+		const stage = new TanksGame(levelConfig(level));
+		expect(stage.fullConst.versusSandbag).toBe(false);
+		const versus = new TanksGame(versusConfig('meadow', 0, [
+			{ kind: 'pad', controllerIndex: 0 },
+			{ kind: 'cpu', level: 3 },
+		], 1, level));
+		const cpu = versus.fullState.tanks[1]!;
+		const start = [cpu.x, cpu.y];
+		run(versus, TUNE.READY_FRAMES + 120);
+		expect([cpu.x, cpu.y]).toEqual(start);
+		destroy(versus, 1);
+		run(versus, 1);
+		expect(cpu.respawn).toBe(0);
+		expect(versus.fullState.winner).toBe(0);
 	});
 
 	it('is an arena for a free-for-all too', () => {
 		const level = fresh();
 		paintTile(level, 20, 'B');
+		paintEnemy(level, 40, { level: 1, hp: 50, after: 0, target: true });
 		const game = new TanksGame(
 			versusConfig(
 				'meadow',
@@ -145,6 +221,7 @@ describe('playing a level', () => {
 			)
 		);
 		expect(game.fullConst.w).toBe(13);
+		expect(game.fullState.tanks.map((tank) => tank.home)).toEqual([0, 116]);
 		expect(game.fullState.tile[20]).toBe(Tile.brick);
 		run(game, 60 * 150);
 		expect(game.fullState.phase).toBe(Phase.over);

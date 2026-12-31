@@ -4,7 +4,7 @@ import { t2 } from '../i18n';
 import { levelOptions, levelRules, type LevelDef } from './levels';
 import { CPU_LEVEL_MAX } from './ai';
 import { TUNE } from './constants';
-import { WEAPONS, WEAPON_KEYS, Weapon, type WeaponKey } from './items';
+import { WEAPONS, WEAPON_KEYS, isSpecial, type WeaponKey } from './items';
 import { foeGrade, type Foe } from './maps';
 import { campaignStages } from './stages';
 import {
@@ -68,6 +68,14 @@ function weaponOf(key: string | undefined): number {
  */
 function enemySeat(f: Foe, k: number, bosses: number, strength: number, sandbag: boolean): PlayerSetup {
 	const color = 1 + (k % 3);
+	const placement = {
+		after: f.after,
+		...(f.delaySec ? { delaySec: f.delaySec } : {}),
+		...(f.target !== undefined ? { target: f.target } : {}),
+		...(f.respawn && f.target !== true ? { respawn: true } : {}),
+		...(f.cell !== undefined ? { spawnCell: f.cell } : {}),
+		...(f.spawn !== undefined ? { spawn: f.spawn } : {}),
+	};
 	if (f.boss || f.robot) {
 		const hp = f.hp > 0 ? f.hp : f.robot ? TUNE.ROBOT_HP : bosses > 1 ? TUNE.BOSS_GROUP_HP : TUNE.BOSS_HP;
 		return {
@@ -77,30 +85,27 @@ function enemySeat(f: Foe, k: number, bosses: number, strength: number, sandbag:
 			color,
 			hp: hp * strength,
 			armor: 0,
-			power: TUNE.BOSS_POWER * strength,
+			power: (f.power ?? TUNE.BOSS_POWER) * strength,
 			boss: true,
 			...(f.robot ? { robot: true } : {}),
-			...(f.target ? { target: true } : {}),
+			...placement,
 		};
 	}
 	const grade = foeGrade(f.level);
 	const weapon = weaponOf(f.weapon);
-	const special = f.special ? weaponOf(f.special) : weapon === Weapon.flame ? weapon : -1;
+	const special = f.special ? weaponOf(f.special) : weapon >= 0 && isSpecial(weapon) ? weapon : -1;
 	return {
 		controllerIndex: -1,
 		cpu: f.level,
 		team: 1,
 		color,
-		hp: f.hp * strength,
+		hp: (f.hp > 0 ? f.hp : 20) * strength,
 		grade: Math.max(1, Math.min(3, f.level)),
 		armor: grade.armor * strength,
-		power: grade.power * strength,
-		after: f.after,
+		power: (f.power ?? grade.power) * strength,
+		...placement,
 		...(sandbag ? { sandbag } : {}),
 		...(f.sight === 'line' || f.sight === 'circle' ? { sight: f.sight } : {}),
-		...(f.respawn ? { respawn: true } : {}),
-		...(f.target ? { target: true } : {}),
-		...(typeof f.spawn === 'number' ? { spawn: f.spawn } : {}),
 		...(weapon >= 0 || special >= 0
 			? { kit: { weapon, special, rounds: special >= 0 ? WEAPONS[special]!.ammo : 0, tire: -1 } }
 			: {}),
@@ -119,7 +124,7 @@ function levelPlayers(
 	sandbag: boolean,
 	asBoss: boolean
 ): PlayerSetup[] {
-	const foes = sandbag ? level.foes.filter((f) => !f.after) : level.foes;
+	const foes = sandbag ? level.foes.filter((f) => !f.after && !f.delaySec) : level.foes;
 	const bosses = foes.filter((f) => f.boss || f.robot).length;
 	return [...humanSeats(seats, starts, asBoss), ...foes.map((f, k) => enemySeat(f, k, bosses, strength, sandbag))];
 }
@@ -157,18 +162,19 @@ export function levelConfig(
 	seats: readonly number[] = [SOLO_CONTROLLER]
 ): MatchConfig {
 	const o = levelOptions(level);
+	const sandbag = o.sandbag && !level.foes.some((f) => f.cell !== undefined);
 	const rules = levelRules(level);
 	return {
 		mapId: '',
 		level,
-		players: levelPlayers(level, seats, [{ money: o.coins }], enemyStrength(difficulty), o.sandbag, false),
+		players: levelPlayers(level, seats, [{ money: o.coins }], enemyStrength(difficulty), sandbag, false),
 		// Sandbags are for trying things out: nothing ends such a match, the clock included.
-		timeLimitSec: o.sandbag ? 0 : rules.timeLimitSec,
+		timeLimitSec: sandbag ? 0 : rules.timeLimitSec,
 		seed: randomSeed(),
 		solo: true,
 		difficulty,
 		...(o.armory ? { armory: true } : {}),
-		...(rules.win === 'targets' && !o.sandbag ? { targets: true } : {}),
+		...(rules.win === 'targets' && !sandbag ? { targets: true } : {}),
 	};
 }
 
