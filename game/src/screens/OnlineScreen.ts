@@ -436,8 +436,8 @@ export class OnlineScreen extends AnimScreen {
 	}
 
 	private renderActions(ready: boolean) {
-		return html`<div class="h-full min-h-0 min-w-0">
-			<app-scroll class="text-[1.15rem]">
+		return html`<app-list class="flex h-full min-h-0 min-w-0 flex-col text-[1.15rem]">
+			<div class="min-h-0 flex-1"><app-scroll>
 				${ready && previousRoomId() ? html`<app-btn name="previous" @callback=${() => void this.returnToRoom()}>${t('Return to room')}</app-btn>` : ''}
 				<app-btn
 					name="create"
@@ -468,9 +468,9 @@ export class OnlineScreen extends AnimScreen {
 					@callback=${this.manual}
 					>${t('Manual connection')}</app-btn
 				>
-				<app-btn name="back" @callback=${this.back}>${t('Back')}</app-btn>
-			</app-scroll>
-		</div>`;
+			</app-scroll></div>
+			<app-btn name="back" @callback=${this.back}>${t('Back')}</app-btn>
+		</app-list>`;
 	}
 
 	private renderRooms(ready: boolean) {

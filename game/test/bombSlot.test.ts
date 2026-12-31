@@ -101,7 +101,7 @@ describe('the flamethrower', () => {
 		expect(health(b!)).toBeLessThan(FULL);
 		run(game, 3, { aim: RIGHT, special: true });
 		expect(b!.burn).toBeGreaterThan(0);
-		expect(a!.rounds).toBe(100 - TUNE.FLAME_IGNITE_FRAMES - 2);
+		expect(a!.rounds).toBe(WEAPONS[Weapon.flame]!.ammo - TUNE.FLAME_IGNITE_FRAMES - 2);
 		expect(a!.mp).toBe(a!.maxMp);
 	});
 

@@ -70,11 +70,11 @@ export class ChoicePanel extends AnimPanel {
 						>${c.label}</app-btn
 					>`
 			)}
-			<app-btn name="cancel" @callback=${() => void this.pick(null)}>${t('Cancel')}</app-btn>
 		</app-list>`;
 		return html`<div class="flex h-full w-[24rem] max-w-full flex-col">
 			${this.heading ? html`<h2 class="mb-4 text-center text-[1.8rem] font-black">${this.heading}</h2>` : ''}
 			${this.choices.length > 7 ? html`<div class="min-h-0 flex-1"><app-scroll>${list}</app-scroll></div>` : list}
+			<app-btn name="cancel" @callback=${() => void this.pick(null)}>${t('Cancel')}</app-btn>
 		</div>`;
 	}
 }

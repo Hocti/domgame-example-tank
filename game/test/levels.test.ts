@@ -8,6 +8,7 @@ import {
 	levelJson,
 	orderedTeleporters,
 	paintEnemy,
+	paintFixedTurret,
 	parseLevel,
 	levelCells,
 	levelMap,
@@ -17,9 +18,11 @@ import {
 	scatterLoot,
 	setWall,
 } from '../src/game/levels';
-import { levelConfig, versusConfig } from '../src/game/matchSetup';
+import { levelConfig, levelVersusTestConfig, versusConfig } from '../src/game/matchSetup';
+import { cpuInput } from '../src/game/ai';
 import { TanksGame } from '../src/game/TanksGame';
-import { Phase, Tile, Wall } from '../src/game/types';
+import { BulletKind, Phase, Tile, Wall } from '../src/game/types';
+import { hitTile } from '../src/game/rules';
 import { wallBetween } from '../src/game/world';
 import { destroy, place, run } from './helpers';
 import { FPS, TUNE } from '../src/game/constants';
@@ -182,6 +185,99 @@ describe('playing a level', () => {
 		expect(level.foes).toMatchObject([{ cell: 24, level: 3, hp: 100 }]);
 		paintTile(level, 24, 'T');
 		expect(level.foes).toEqual([]);
+	});
+
+	it('assigns versus test seats to independent or paired teams and gives map enemies a hostile faction', () => {
+		const level = fresh();
+		paintEnemy(level, 20, { level: 3, hp: 50, after: 0, target: true });
+		expect(levelVersusTestConfig(level).players.map((p) => p.team)).toEqual([0, 1, 2, 3, 4]);
+		level.options = { versusTeams: 2 };
+		const game = new TanksGame(levelVersusTestConfig(level));
+		expect(game.fullConst.config.players.map((p) => p.team)).toEqual([0, 1, 0, 1, 4]);
+		expect(game.fullState.tanks[4]!.home).toBe(20);
+		expect(game.fullState.tanks[1]!.home).not.toBe(20);
+		const marker = game.fullState.tanks[4]!;
+		place(game.fullState.tanks[1]!, marker.x + 1, marker.y);
+		cpuInput(game.fullState, game.fullConst, 4);
+		expect(marker.ai.target).toBe(1);
+	});
+
+	it('tests with zero CPU players and warns before firing a fixed laser along its set direction', () => {
+		const level = fresh();
+		level.options = { testCpus: 0 };
+		paintFixedTurret(level, 16, { dir: 0, intervalSec: 2 });
+		paintItem(level, 16, itemKey(weaponItem(Weapon.aurora)));
+		const saved = parseLevel(JSON.parse(levelJson(level, 'test', 'now')), 'test');
+		const config = levelVersusTestConfig(saved);
+		expect(config.players).toHaveLength(1);
+		const game = new TanksGame(config);
+		const player = game.fullState.tanks[0]!;
+		place(player, 6.5, 1.5);
+		const before = player.hp + player.armor;
+		run(game, TUNE.READY_FRAMES + 2 * FPS - 1);
+		expect(game.fullState.turretBeams[0]).toMatchObject({ cell: 16, warning: true });
+		expect(player.hp + player.armor).toBe(before);
+		expect(game.fullState.aim[16]).toBe(0);
+		run(game, 2);
+		expect(game.fullState.turretBeams[0]).toMatchObject({ cell: 16, warning: false });
+		expect(player.hp + player.armor).toBeLessThan(before);
+		expect(game.fullState.tile[16]).toBe(Tile.turret);
+		const campaign = new TanksGame(levelConfig(saved));
+		hitTile(campaign.fullState, campaign.fullConst, 16, [0, 0, 0], 10000, 0);
+		place(campaign.fullState.tanks[0]!, 3.5, 1.5);
+		run(campaign, TUNE.READY_FRAMES + 1);
+		expect(campaign.fullState.tanks[0]!.special).toBe(Weapon.aurora);
+		resizeLevel(saved, LEVEL_SIZES[1]!);
+		expect(saved.fixedTurrets?.[20]).toEqual({ dir: 0, intervalSec: 2 });
+		paintTile(saved, 20, '.');
+		expect(saved.fixedTurrets).toEqual({});
+	});
+
+	it('fires the special weapon painted on a matching fixed turret and leaves that exact item as loot', () => {
+		const level = fresh();
+		level.options = { testCpus: 0 };
+		paintFixedTurret(level, 16, { dir: 0, intervalSec: 1 });
+		const weapon = weaponItem(Weapon.rockets);
+		paintItem(level, 16, itemKey(weapon));
+		const game = new TanksGame(levelVersusTestConfig(level));
+		run(game, TUNE.READY_FRAMES + FPS + 1);
+		expect(game.fullState.bullets.some((bullet) => bullet.owner === -1 && bullet.weapon === Weapon.rockets)).toBe(true);
+		hitTile(game.fullState, game.fullConst, 16, [0, 0, 0], 10000, 0);
+		expect(game.fullState.tile[16]).toBe(Tile.floor);
+		expect(game.fullState.item[16]).toBe(weapon);
+	});
+
+	it('plants its C4 and detonates it at the next firing interval', () => {
+		const level = fresh();
+		level.options = { testCpus: 0 };
+		paintFixedTurret(level, 16, { dir: 0, intervalSec: 1 });
+		paintItem(level, 16, itemKey(weaponItem(Weapon.c4)));
+		const game = new TanksGame(levelVersusTestConfig(level));
+		run(game, TUNE.READY_FRAMES + FPS + 1);
+		expect(game.fullState.bullets[0]).toMatchObject({ kind: BulletKind.c4, fixedTurret: 16 });
+		run(game, FPS);
+		expect(game.fullState.bullets).toHaveLength(0);
+		expect(game.fullState.events.some((e) => e.k === 'blast')).toBe(true);
+	});
+
+	it('swings an equipped melee weapon and lets the player collect it after breaking the turret', () => {
+		const level = fresh();
+		level.options = { testCpus: 0 };
+		paintFixedTurret(level, 16, { dir: 0, intervalSec: 1 });
+		paintItem(level, 16, itemKey(weaponItem(Weapon.axe)));
+		const game = new TanksGame(levelVersusTestConfig(level));
+		const tank = game.fullState.tanks[0]!;
+		place(tank, 4.5, 1.5);
+		const before = tank.hp + tank.armor;
+		run(game, TUNE.READY_FRAMES + FPS + 1);
+		expect(tank.hp + tank.armor).toBeLessThan(before);
+		expect(game.fullState.bullets).toHaveLength(0);
+		hitTile(game.fullState, game.fullConst, 16, [0, 0, 0], 10000, 0);
+		expect(game.fullState.item[16]).toBe(weaponItem(Weapon.axe));
+		run(game, TUNE.MELEE_STOP_FRAMES + 1);
+		place(tank, 3.5, 1.5);
+		run(game, 1);
+		expect(tank.weapons & (1 << Weapon.axe)).not.toBe(0);
 	});
 
 	it('applies versus sandbags only to versus CPU seats, with ordinary lives', () => {

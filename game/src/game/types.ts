@@ -209,6 +209,8 @@ export type MatchConfig = {
 	solo?: boolean;
 	/** Two-team versus, including when each team has only one seat. */
 	teamVersus?: boolean;
+	/** An editor test with no required opponents continues while the player is alive. */
+	practice?: boolean;
 	/** Tanks per seat; above 1 a destroyed tank comes back at its corner, with less HP each life. Default 1. */
 	lives?: number;
 	/** Won once every enemy marked `target` is destroyed, whatever else is left (`LevelRules.win`). */
@@ -427,6 +429,8 @@ export type Bullet = {
 	missile?: { age: number; lateral: number };
 	/** Heading, for a homing missile. */
 	dir: number;
+	/** Cell of the fixed turret that launched this weapon. */
+	fixedTurret?: number;
 	/** Things a giant shell may still break through before it is spent. */
 	pierce: number;
 };
@@ -617,6 +621,10 @@ export type TanksState = {
 	wallBore: number[];
 	tanks: TankState[];
 	bullets: Bullet[];
+	/** Active beams, warnings and melee effects from fixed map turrets. */
+	turretBeams: { cell: number; len: number; warning: boolean; weapon: number }[];
+	/** Active nuclear blast zones, with the impact frame as their clock. */
+	nukes: { x: number; y: number; radius: number; owner: number; start: number }[];
 	carts: Cart[];
 	/** One per boss, in seat order; empty in a match without one. */
 	bosses: BossState[];

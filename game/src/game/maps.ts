@@ -16,6 +16,11 @@ import { TUNE } from './constants';
 import { Item } from './items';
 import type { Sight } from './types';
 
+export type FixedTurret = {
+	dir: number;
+	intervalSec: number;
+};
+
 export type MapDef = {
 	id: string;
 	name: string;
@@ -26,6 +31,7 @@ export type MapDef = {
 	h: number;
 	/** `Wall` bits per cell; absent for a map with no edge walls. */
 	walls?: readonly number[];
+	fixedTurrets?: Record<number, FixedTurret>;
 	/** Drawn pads lead to the next one in this order. Generated pads use pairs. */
 	teleporterCycle?: readonly number[];
 	/** The item in each cell; absent to read the lowercase letters of `rows` instead. */

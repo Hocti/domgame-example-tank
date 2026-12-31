@@ -46,7 +46,7 @@ import {
 	type TanksConst,
 	type TanksState,
 } from './types';
-import { auroraPouring, autoAim, fireBomb, fireSpecial, fireWeapon, stepBullet } from './weapons';
+import { auroraPouring, autoAim, fireBomb, fireSpecial, fireWeapon, fireFixedTurret, stepBullet, stepNukes } from './weapons';
 import { blockHp, cellAt, cellCenter, clearShot, isBlock, isGround, stallOffer } from './world';
 
 /** Which corner each seat starts in: two players face each other across the diagonal. */
@@ -335,8 +335,8 @@ function maxHpFor(c: TanksConst): number {
 }
 
 /** Move exposed supplies in a drawn versus level into available destructible cover. */
-function hideLevelLoot(tiles: readonly number[], items: number[]): void {
-	const cover = tiles.flatMap((tile, cell) => (isBlock(tile) || tile === Tile.turret ? [cell] : []));
+function hideLevelLoot(c: TanksConst, tiles: readonly number[], items: number[]): void {
+	const cover = tiles.flatMap((tile, cell) => (isBlock(tile) || (tile === Tile.turret && !c.map.fixedTurrets?.[cell]) ? [cell] : []));
 	const destinations = [
 		...cover.filter((cell) => items[cell] === Item.none),
 		...cover.filter((cell) => ITEMS[items[cell]!]!.money > 0),
@@ -375,7 +375,7 @@ export function buildState(c: TanksConst): TanksState {
 		}
 	}
 	c.stalls.forEach((cell, k) => (item[cell] = map.stalls[k] ?? Item.none));
-	if (!c.config.solo && c.config.level) hideLevelLoot(tile, item);
+	if (!c.config.solo && c.config.level) hideLevelLoot(c, tile, item);
 
 	let starters = 0;
 	const bosses = c.config.players.filter((p) => p.boss && p.cpu).length;
@@ -413,8 +413,8 @@ export function buildState(c: TanksConst): TanksState {
 				alive: false,
 				reserve,
 			};
-		const spawn = p.cpu && (c.config.solo || !c.config.level) && c.foeSpawns.length
-			? (p.spawnCell ?? c.foeSpawns[p.spawn ?? -1] ?? nextFree()) : undefined;
+		const spawn = p.spawnCell ?? (p.cpu && (c.config.solo || !c.config.level) && c.foeSpawns.length
+			? c.foeSpawns[p.spawn ?? -1] ?? nextFree() : undefined);
 		const home = spawn ?? c.corners[order[starters++]!];
 		if (home === undefined) throw new Error(`map "${map.id}" has no spawn for seat ${i}`);
 		const t = newTank(c, i, livesOf(c) - 1, home);
@@ -433,7 +433,7 @@ export function buildState(c: TanksConst): TanksState {
 		cd: new Array<number>(n).fill(0),
 		aim: c.turrets.reduce((aim, cell) => {
 			const [x, y] = cellCenter(c, cell);
-			aim[cell] = dirOf(map.w / 2 - x, map.h / 2 - y);
+			aim[cell] = map.fixedTurrets?.[cell]?.dir ?? dirOf(map.w / 2 - x, map.h / 2 - y);
 			return aim;
 		}, new Array<number>(n).fill(0)),
 		walls: map.walls ? [...map.walls] : new Array<number>(n).fill(0),
@@ -443,6 +443,8 @@ export function buildState(c: TanksConst): TanksState {
 		wallBore: new Array<number>(n * 2).fill(0),
 		tanks,
 		bullets: [],
+		nukes: [],
+		turretBeams: [],
 		carts: c.lines.map(() => ({ at: 0, dir: 0, rider: -1, hit: 0 })),
 		bosses: buildBosses(c),
 		crown: buildCrown(c),
@@ -548,7 +550,7 @@ function stepFrame(s: TanksState, c: TanksConst, inputs: readonly TankInput[]): 
 	}
 	const frame = s.tanks.map((t, i) => {
 		const p = c.config.players[i]!;
-		if (!t.alive || p.sandbag || (p.cpu && (p.boss || c.versusSandbag))) return IDLE_INPUT;
+		if (!t.alive || p.sandbag || (p.cpu && (p.boss || (c.versusSandbag && p.spawnCell === undefined)))) return IDLE_INPUT;
 		return p.cpu || t.autopilot ? cpuInput(s, c, i) : (inputs[i] ?? IDLE_INPUT);
 	});
 	for (let i = 0; i < s.tanks.length; i++) if (s.tanks[i]!.alive && !isBoss(c, i)) stepTank(s, c, i, frame[i]!);
@@ -564,6 +566,7 @@ function stepFrame(s: TanksState, c: TanksConst, inputs: readonly TankInput[]): 
 	stepCarts(s, c);
 	// What is fired this frame starts flying next frame; while they fly every bullet stays in
 	// `s.bullets`, so a blast or a shot finds a bomb or a rocket whether it has moved yet or not.
+	stepNukes(s, c);
 	const flying = s.bullets.slice();
 	const spent = new Set(flying.filter((b) => !stepBullet(s, c, b)));
 	s.bullets = s.bullets.filter((b) => !spent.has(b));
@@ -572,7 +575,7 @@ function stepFrame(s: TanksState, c: TanksConst, inputs: readonly TankInput[]): 
 		if (c.config.score) stepScore(s, c);
 		else {
 			stepShrink(s, c);
-			checkWinner(s, c);
+			if (!c.config.practice || !s.tanks[0]!.alive) checkWinner(s, c);
 		}
 	} else if (--s.phaseTimer <= 0) {
 		s.phase = Phase.over;
@@ -907,10 +910,18 @@ export function turretWeapon(item: number): number {
 
 /** Every turret tracks the nearest tank it can see — whoever's it is — and fires when lined up. */
 function stepTurrets(s: TanksState, c: TanksConst): void {
+	s.turretBeams.length = 0;
 	for (const cell of c.turrets) {
 		if (s.tile[cell] !== Tile.turret) continue;
 		if (s.cd[cell]! > 0) s.cd[cell]!--;
 		const [x, y] = cellCenter(c, cell);
+		const fixed = c.map.fixedTurrets?.[cell];
+		if (fixed) {
+			const weapon = ITEMS[s.item[cell]!]!.weapon;
+			if (weapon !== undefined) fireFixedTurret(s, c, cell, weapon, fixed.intervalSec * FPS);
+			continue;
+		}
+
 		let target = -1;
 		let best = TUNE.TURRET_RANGE * TUNE.TURRET_RANGE;
 		s.tanks.forEach((t, j) => {
@@ -965,7 +976,7 @@ function touchCell(s: TanksState, c: TanksConst, i: number): void {
 	const entered = cell !== t.cell;
 	t.cell = cell;
 	const rounds = s.droppedRounds[cell];
-	if (item !== Item.none && isGround(tile) && (rounds === undefined || entered) && takes(c, i, item)) {
+	if (item !== Item.none && isGround(tile) && (rounds === undefined || entered) && takes(c, i, item, c.map.fixedTurrets?.[cell] !== undefined)) {
 		s.item[cell] = Item.none;
 		delete s.droppedRounds[cell];
 		collect(s, c, t, item, false, rounds);

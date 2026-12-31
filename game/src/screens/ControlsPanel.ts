@@ -234,10 +234,12 @@ export class ControlsPanel extends AnimPanel {
 							@callback=${this.onZoom}
 							>${t('Zoom')}</app-select
 						>
-						<app-btn name="back" class="mt-2 block" @callback=${this.done}>${t('Back')}</app-btn>
 					</app-list></app-scroll
 				>
 			</div>
+			<app-hori stretch class="mt-1 block shrink-0">
+				<app-btn name="back" class="mt-2 block" @callback=${this.done}>${t('Back')}</app-btn>
+			</app-hori>
 		</div>`;
 	}
 }

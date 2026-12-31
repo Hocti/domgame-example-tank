@@ -9,7 +9,7 @@ import { icon } from '../icons';
 import { nav } from '../app';
 import { TextPrompt } from '../components/TextPrompt';
 import { LEVEL_SIZES, STARTING_COINS, levelOptions, resizeLevel, scatterLoot, type LevelOptions } from '../game/levels';
-import { levelConfig } from '../game/matchSetup';
+import { levelConfig, levelVersusTestConfig } from '../game/matchSetup';
 import { deleteLevel } from '../store/levels';
 import { exportLevel, importLevel } from '../levelFile';
 import type { EditorScreen } from './EditorScreen';
@@ -52,6 +52,11 @@ export class EditorMenu extends AnimPanel {
 		nav.toGame(levelConfig(level, settings.get().difficulty), { kind: 'editor', levelId: level.id });
 	};
 
+	private testVersus = (): void => {
+		const level = this.editor.level;
+		nav.toGame(levelVersusTestConfig(level), { kind: 'editor', levelId: level.id });
+	};
+
 	private rename = (): void => {
 		void TextPrompt.ask({ heading: t('Name of the level'), value: this.editor.level.name, maxLength: 24 }).then(
 			(name) => {
@@ -86,6 +91,12 @@ export class EditorMenu extends AnimPanel {
 		scatterLoot(this.editor.level, randomSeed());
 		this.editor.changed();
 		sfx('pickup');
+	};
+
+	private clearItems = async (): Promise<void> => {
+		if (!await AlertPanel.confirm(html`${t('Clear every item from this level?')}`).catch(() => false)) return;
+		this.editor.level.items.fill('');
+		this.editor.changed();
 	};
 
 	/** A file of this level, in the shape a campaign stage file has: hand-edit it, or ship it as a stage. */
@@ -133,13 +144,13 @@ export class EditorMenu extends AnimPanel {
 			<h2 class="mb-4 flex-none truncate text-center text-[1.8rem] font-black">${level.name}</h2>
 			<div class="min-h-0 flex-1 text-[1.2rem]">
 				<app-scroll>
-					<app-btn name="draw" @callback=${this.back}>${t('Back to drawing')}</app-btn>
 					<app-btn
 						name="test"
 						help=${t2('Test the campaign version of this level, then return to drawing.')}
 						@callback=${this.test}
-						>▶ ${t('Test play')}</app-btn
+						>▶ ${t('Test campaign')}</app-btn
 					>
+					<app-btn name="test-versus" @callback=${this.testVersus}>▶ ${t('Test versus')}</app-btn>
 					<app-btn name="rename" help=${t2('Needs a keyboard.')} @callback=${this.rename}
 						>${t('Rename')}</app-btn
 					>
@@ -159,6 +170,18 @@ export class EditorMenu extends AnimPanel {
 						@callback=${this.onFoeMode}
 						>${t('Versus CPU behaviour')}</app-select
 					>
+					<app-select
+						name="versus-teams"
+						options=${[t('Free-for-all'), t('2 vs 2')].join(',')}
+						value=${rules.versusTeams === 2 ? t('2 vs 2') : t('Free-for-all')}
+						help=${t2('The versus test seats use these teams. Map enemies are hostile to every seat.')}
+						@callback=${() => this.setOption({ versusTeams: this.chosen('versus-teams') === t('2 vs 2') ? 2 : 0 })}
+						>${t('Versus test teams')}</app-select
+					>
+					<app-select name="test-cpus" options="0,1,2,3" value=${String(rules.testCpus)}
+						@callback=${() => this.setOption({ testCpus: Number(this.chosen('test-cpus')) })}>
+						${t('CPU players in versus test')}
+					</app-select>
 					<app-toggle
 						name="armory"
 						?checked=${rules.armory}
@@ -181,6 +204,7 @@ export class EditorMenu extends AnimPanel {
 						@callback=${this.scatter}
 						>${t('Fill the empty cells with loot')}</app-btn
 					>
+					<app-btn name="clear-items" danger @callback=${this.clearItems}>${t('Clear all items')}</app-btn>
 					<app-btn
 						name="export"
 						help=${t2('Save the level as a JSON file, the same shape as a campaign stage: edit it by hand, or put it in assets/stages.')}
@@ -196,11 +220,11 @@ export class EditorMenu extends AnimPanel {
 					<app-btn name="delete" danger @callback=${this.removeLevel}
 						>${icon('ui-trash')} ${t('Delete this level')}</app-btn
 					>
-					<app-btn name="done" help=${t2('Everything is already saved.')} @callback=${() => nav.toLevels()}
-						>${t('Done')}</app-btn
-					>
 				</app-scroll>
 			</div>
+			<app-hori stretch class="mt-1 block shrink-0"><app-btn name="draw" @callback=${this.back}>${t('Back to drawing')}</app-btn><app-btn name="done" help=${t2('Everything is already saved.')} @callback=${() => nav.toLevels()}
+						>${t('Done')}</app-btn
+					></app-hori>
 		</div>`;
 	}
 }

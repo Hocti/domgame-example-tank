@@ -225,13 +225,13 @@ export class ShopScreen extends AnimScreen {
 								</tbody>
 							</table>
 						</app-hori>
-						<app-btn name="start" @callback=${this.start}
-							>${t('Start stage {{n}}', { n: stage + 1 })}</app-btn
-						>
-						<app-btn name="back" @callback=${this.back}>${t('Stage select')}</app-btn>
 					</app-list>
 				</app-scroll>
 			</div>
+			<app-hori stretch class="block w-[94%] shrink-0" style=${`max-width:${this.seats.length * 20 + 2}rem`}><app-btn name="start" @callback=${this.start}
+							>${t('Start stage {{n}}', { n: stage + 1 })}</app-btn
+						>
+						<app-btn name="back" @callback=${this.back}>${t('Stage select')}</app-btn></app-hori>
 		</div>`;
 	}
 }

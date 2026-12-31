@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { TUNE } from '../src/game/constants';
+import { FPS, TUNE } from '../src/game/constants';
 import { CHARGED_SHOTS, Item, STARTING_SPECIAL, WEAPONS, Weapon, weaponItem } from '../src/game/items';
 import { BulletKind, Tile, Wall } from '../src/game/types';
+import { loadSpecial } from '../src/game/pickups';
 import { auroraWidth } from '../src/game/weapons';
 import { DOWN, EAST, FULL, RIGHT, arm, health, human, load, place, run, startGame } from './helpers';
 
@@ -19,6 +20,20 @@ describe('the special slot', () => {
 		run(game, 1, special);
 		expect(game.fullState.bullets).toHaveLength(0);
 		expect(game.fullState.events.some((e) => e.k === 'deny')).toBe(true);
+	});
+
+	it('adds every new load to the same special without capping ammunition', () => {
+		const game = startGame(open, [human(0), human(1)]);
+		const tank = game.fullState.tanks[0]!;
+		for (let i = 0; i < 4; i++) loadSpecial(tank, Weapon.gatling);
+		expect(tank.rounds).toBe(480);
+		expect(WEAPONS[Weapon.gatling]!.damage).toBe(3.75);
+		expect(WEAPONS[Weapon.rockets]!.damage).toBe(20);
+		loadSpecial(tank, Weapon.flame);
+		run(game, 8 * FPS - 1, special);
+		expect(tank.rounds).toBe(1);
+		run(game, 1, special);
+		expect(tank.special).toBe(-1);
 	});
 
 	it('fans each barrel of a rocket pod while using a single round for the salvo', () => {

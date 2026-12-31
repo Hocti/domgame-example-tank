@@ -23,9 +23,9 @@ import { cellAt, owns } from './world';
  * An enemy of a stage takes by its grade: an ordinary one nothing, a
  * seasoned one weapons but no special weapon, an elite everything but money.
  */
-export function takes(c: TanksConst, i: number, item: number): boolean {
+export function takes(c: TanksConst, i: number, item: number, turretLoot = false): boolean {
 	const def = ITEMS[item]!;
-	if ((c.config.solo || c.config.score) && def.weapon !== undefined && SHOP_ONLY.includes(def.weapon)) return false;
+	if (!turretLoot && (c.config.solo || c.config.score) && def.weapon !== undefined && SHOP_ONLY.includes(def.weapon)) return false;
 	const grade = c.config.players[i]!.grade;
 	if (!grade) return true;
 	if (grade === 1) return false;
@@ -97,11 +97,10 @@ export function collect(
 
 /**
  * A special weapon goes in the one special slot, replacing whatever was there. The same weapon
- * again tops its rounds up instead, to twice a full load at most.
+ * again adds its rounds to the current supply.
  */
 export function loadSpecial(t: TankState, weapon: number, rounds = WEAPONS[weapon]!.ammo): void {
-	const capacity = WEAPONS[weapon]!.ammo * 2;
-	t.rounds = t.special === weapon ? Math.max(t.rounds, Math.min(capacity, t.rounds + rounds)) : rounds;
+	t.rounds = t.special === weapon ? t.rounds + rounds : rounds;
 	if (t.special !== weapon) t.auroraT = 0;
 	t.special = weapon;
 	t.seenWeapons |= 1 << weapon;

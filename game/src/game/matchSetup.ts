@@ -178,6 +178,26 @@ export function levelConfig(
 	};
 }
 
+/** One controller and up to three CPU seats, with the drawn enemies on their own hostile faction. */
+export function levelVersusTestConfig(level: LevelDef): MatchConfig {
+	const options = levelOptions(level);
+	const config = versusConfig('', 180, versusSeats([SOLO_CONTROLLER], options.testCpus, 2), 1, level);
+	const foes = level.foes.filter((foe) => foe.cell !== undefined);
+	const bosses = foes.filter((foe) => foe.boss || foe.robot).length;
+	config.teamVersus = options.versusTeams === 2;
+	config.players.forEach((player, i) => {
+		player.team = config.teamVersus ? i % 2 : i;
+	});
+	config.players.push(...foes.map((foe, i) => ({ ...enemySeat(foe, i, bosses, 1, false), team: MAX_TANKS })));
+	if (options.testCpus === 0 && foes.every((foe) => foe.target === false || (foe.respawn && !foe.target))) {
+		config.practice = true;
+		config.timeLimitSec = 0;
+	}
+	if (options.armory) config.armory = true;
+	config.players[0]!.money = options.coins;
+	return config;
+}
+
 /** How a versus match is decided, as its setup screens hold it: the last tank standing, or points. */
 export type VersusRules = {
 	mode: 'last' | 'score';

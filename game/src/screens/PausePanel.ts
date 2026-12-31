@@ -220,13 +220,14 @@ export class PausePanel extends AnimPanel {
 			: nav.matchOrigin().kind === 'editor'
 				? t('Back to the editor')
 				: t('Quit to menu');
-		const rows = html`<app-btn
+		const resume = html`<app-btn
 				name="resume"
 				?lock=${!!online && !online.mayResume}
 				lockhelp=${t2('The player who paused, or the host, resumes — once everyone is ready.')}
 				@callback=${this.resumeMatch}
 				>${t('Resume')}</app-btn
-			>
+			>`;
+		const rows = html`
 			${this.game.gearSeat >= 0 ? this.armory() : ''}
 			${nav.matchOrigin().kind === 'campaign' ? html`<app-btn name="settings" @callback=${() => nav.openSettings(true)}>${t('Settings')}</app-btn>` : ''}
 			${this.game.maySwitchControllers ? html`<app-btn name="switch" @callback=${() => ControllerPanel.open(this.game)}>${t('Switch controllers')}</app-btn>` : ''}
@@ -258,8 +259,8 @@ export class PausePanel extends AnimPanel {
 			}
 			${!this.game.session && nav.matchOrigin().kind === 'campaign'
 				? html`<app-btn name="stage-select" @callback=${this.stageSelect}>${t('Stage select')}</app-btn>`
-				: ''}
-			<app-btn name="quit" @callback=${this.quit}>${quit}</app-btn>`;
+				: ''}`;
+		const quitButton = html`<app-btn name="quit" @callback=${this.quit}>${quit}</app-btn>`;
 		const heading = html`<h2 class="mb-5 flex-none text-[2rem] font-black">
 				${this.game.watching && !online ? t('Watching') : t('Paused')}
 			</h2>
@@ -268,10 +269,11 @@ export class PausePanel extends AnimPanel {
 			return html`<div class="flex h-full w-[34rem] max-w-[86vw] flex-col text-center">
 				${heading}
 				<div class="min-h-0 flex-1 text-[1.4rem]"><app-scroll>${rows}</app-scroll></div>
+				<app-hori stretch class="mt-1 block shrink-0 text-[1.4rem]">${resume}${quitButton}</app-hori>
 			</div>`;
 		return html`<div class="text-center">
 			${heading}
-			<app-list class="mx-auto block w-[20rem] text-[1.4rem]">${rows}</app-list>
+			<app-list class="mx-auto block w-[20rem] text-[1.4rem]">${resume}${rows}${quitButton}</app-list>
 		</div>`;
 	}
 }

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { TUNE } from '../src/game/constants';
+import { FPS, TUNE } from '../src/game/constants';
 import { ITEMS, Item, WEAPONS, Weapon } from '../src/game/items';
 import { DIR_X, DIR_Y, dirOf, wrapDir } from '../src/game/tables';
 import { BulletKind, Tile, Wall } from '../src/game/types';
@@ -262,14 +262,21 @@ describe('heavy weapons', () => {
 		expect(a!.x).toBe(0.5);
 	});
 
-	it('flattens rock with a nuke, and does not spare the tank that fired it', () => {
-		const game = startGame(['1.R.', '....', '3..4'], [human(0), human(1)]);
+	it('flattens rock on impact and deals 100 damage per second for three seconds, including to its owner', () => {
+		const game = startGame(['1.R.....', '........', '3......4'], [{ ...human(0), hp: 500, armor: 0 }, human(1)]);
 		const t = game.fullState.tanks[0]!;
 		load(t, Weapon.nuke);
 		run(game, 1, special);
-		run(game, 30);
+		while (!game.fullState.nukes.length && game.fullState.tick < TUNE.READY_FRAMES + 30) run(game, 1);
 		expect(game.fullState.tile[2]).toBe(Tile.floor);
-		expect(health(t)).toBe(FULL - WEAPONS[Weapon.nuke]!.damage);
+		expect(t.hp).toBe(500);
+		for (let n = 1; n <= 3; n++) {
+			run(game, FPS);
+			expect(t.hp).toBe(500 - 100 * n);
+		}
+		expect(game.fullState.nukes).toHaveLength(0);
+		run(game, FPS);
+		expect(t.hp).toBe(200);
 	});
 
 	it('lobs a mortar over a wall onto a tank behind it', () => {

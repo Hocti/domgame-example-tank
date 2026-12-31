@@ -182,9 +182,11 @@ export class SavedRoomsPanel extends AnimPanel {
 								>
 							</app-hori>`
 					)}
-					<app-btn name="back" @callback=${() => void this.close()}>${t('Back')}</app-btn>
 				</app-scroll>
 			</div>
+			<app-hori stretch class="mt-1 block shrink-0">
+				<app-btn name="back" @callback=${() => void this.close()}>${t('Back')}</app-btn>
+			</app-hori>
 		</div>`;
 	}
 }

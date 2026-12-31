@@ -197,12 +197,13 @@ export function hurtTank(
 	dmg: number,
 	by: number,
 	quiet = false,
-	from?: readonly [number, number]
+	from?: readonly [number, number],
+	fixedDamage = false
 ): void {
 	const t = s.tanks[j]!;
 	if (!t.alive || t.shield > 0 || t.riding || t.dev & Dev.hp) return;
 	const attacker = s.tanks[by];
-	const dealt = attacker ? damageShare(attacker) : 1;
+	const dealt = attacker && !fixedDamage ? damageShare(attacker) : 1;
 	const origin = from ?? (attacker ? ([attacker.x, attacker.y] as const) : undefined);
 	const boss = isBoss(c, j);
 	const weak = boss && weakSpot(s, c, j, origin);
@@ -425,7 +426,8 @@ export function blast(
 	tileDmg: readonly [number, number, number],
 	by: number,
 	spareOwner = false,
-	square = false
+	square = false,
+	terrainOnly = false
 ): void {
 	const team = teamOf(c, by);
 	const reach = Math.ceil(r);
@@ -441,7 +443,7 @@ export function blast(
 	}
 	shootDown(s, by, x, y, r, undefined, true, square);
 	hitRobotHands(s, c, by, x, y, r, dmg, true, square);
-	for (let j = 0; j < s.tanks.length; j++) {
+	for (let j = 0; !terrainOnly && j < s.tanks.length; j++) {
 		const t = s.tanks[j]!;
 		if (!t.alive || t.air > 0 || (j !== by && team >= 0 && teamOf(c, j) === team)) continue;
 		if (j === by && (spareOwner || isBoss(c, j))) continue;

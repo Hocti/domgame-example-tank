@@ -193,10 +193,12 @@ export class EditorEnemyPanel extends AnimPanel {
 								>`
 							: ''
 					}
-					<app-btn name="save" @callback=${this.commit}>${t('Save')}</app-btn>
-					<app-btn name="cancel" @callback=${() => void this.close()}>${t('Cancel')}</app-btn>
 				</app-scroll>
 			</div>
+			<app-hori stretch class="mt-1 block shrink-0">
+				<app-btn name="save" @callback=${this.commit}>${t('Save')}</app-btn>
+					<app-btn name="cancel" @callback=${() => void this.close()}>${t('Cancel')}</app-btn>
+			</app-hori>
 		</div>`;
 	}
 }

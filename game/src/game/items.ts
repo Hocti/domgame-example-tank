@@ -137,7 +137,7 @@ const WEAPON_LOOKS: Record<WeaponKey, WeaponLook> = {
 	},
 	flame: {
 		name: t2('Flamethrower'),
-		help: t2('Special weapon, 100 rounds. Sets tanks alight and burns trees down at short range.'),
+		help: t2('Special weapon with eight seconds of fuel. Sets tanks alight and burns trees down at short range.'),
 		kind: 'flame',
 	},
 	rail: {
@@ -198,7 +198,7 @@ const WEAPON_LOOKS: Record<WeaponKey, WeaponLook> = {
 	nuke: {
 		name: t2('Nuke shell'),
 		help: t2(
-			'Special weapon, 1 round. Flattens everything near where it lands, rock and owner included; the recoil freezes you.'
+			'Special weapon, 2 rounds. Flattens terrain and leaves a glowing blast zone that deals 100 damage per second for three seconds.'
 		),
 		kind: 'shell',
 	},

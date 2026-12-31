@@ -43,7 +43,7 @@ import {
 	whirlDuration,
 } from './robot';
 import { bossResource, iconTexture } from './iconTextures';
-import { CHARGED_SHOTS, ITEMS, Item, TIRES, Tire, WEAPONS, Weapon, gearKind, type GearKind } from './items';
+import { CHARGED_SHOTS, ITEMS, Item, TIRES, Tire, WEAPONS, Weapon, gearKind, isTool, type GearKind } from './items';
 import { SEAT_COLORS } from './palette';
 import { DRIFT_ANGLE } from './movement';
 import { DIRS, DIR_X, DIR_Y, dirDelta, dirOf, wrapDir } from './tables';
@@ -1997,6 +1997,37 @@ export class TanksRenderer {
 			}
 		}
 		this.gWarn.clear();
+		for (const { cell, len, warning, weapon } of state.turretBeams) {
+			const x = (cell % w + 0.5) * PX;
+			const y = (Math.floor(cell / w) + 0.5) * PX;
+			const dir = state.aim[cell]!;
+			if (isTool(weapon)) {
+				const angle = dir * Math.PI * 2 / DIRS;
+				const sweep = Math.PI / 5;
+				this.gWarn.arc(x, y, len * PX, angle - sweep, angle + sweep)
+					.stroke({ color: 0xffe1a1, width: 5, alpha: 0.82 });
+				continue;
+			}
+			const endX = x + DIR_X[dir]! * len * PX;
+			const endY = y + DIR_Y[dir]! * len * PX;
+			const color = weapon === Weapon.flame ? 0xff9c42 : 0x54bfff;
+			const width = weapon === Weapon.beam ? PX * 0.2 : PX * 0.9;
+			this.gWarn.moveTo(x, y).lineTo(endX, endY)
+				.stroke({ color: warning ? 0xff4d72 : color, width: warning ? 3 : width, alpha: warning ? 0.65 : 0.5 });
+			if (!warning) this.gWarn.moveTo(x, y).lineTo(endX, endY)
+				.stroke({ color: 0xe8fcff, width: width * 0.4, alpha: 0.93 });
+		}
+		for (const zone of state.nukes) {
+			const age = state.tick - zone.start;
+			const flash = Math.max(0, 1 - age / 18);
+			const pulse = 0.5 + 0.5 * Math.cos(age * 0.21);
+			const x = zone.x * PX;
+			const y = zone.y * PX;
+			const r = zone.radius * PX;
+			this.gWarn.circle(x, y, r * 1.035).fill({ color: 0xffb63a, alpha: 0.13 + flash * 0.3 });
+			this.gWarn.circle(x, y, r).fill({ color: 0xffed9c, alpha: 0.16 + flash * 0.55 + pulse * 0.08 });
+			this.gWarn.circle(x, y, r).stroke({ color: 0xfff7bd, width: 3 + flash * 6, alpha: 0.65 + pulse * 0.3 });
+		}
 		const ring = state.shrinking ? nextRing(this.cnst, state.tick) : -1;
 		if (ring < 0) return;
 		const left = collapseTick(this.cnst, ring) - state.tick;
@@ -2045,7 +2076,8 @@ export class TanksRenderer {
 				.rect(-bw / 2, by, bw * share, 8)
 				.fill({ color: share > 0.35 ? 0xffa94d : 0xff4d4d });
 			// A turret that fires something other than its cannon shows what, on its base.
-			const w = turretWeapon(state.item[view.cell]!);
+			const fixed = this.cnst.map.fixedTurrets?.[view.cell];
+			const w = fixed ? (ITEMS[state.item[view.cell]!]!.weapon ?? Weapon.cannon) : turretWeapon(state.item[view.cell]!);
 			if (w === Weapon.cannon) continue;
 			const mark = this.sprite(WEAPONS[w]!.icon, 0.42);
 			mark.position.set(
@@ -2394,11 +2426,11 @@ export class TanksRenderer {
 				this.gShots.circle(x, y, 45 * pulse).fill({ color: 0xf783ac, alpha: 0.3 });
 				this.gShots.circle(x, y, 30).fill({ color: 0xf06595 }).stroke({ color: 0xffffff, width: 6 });
 				this.gShots.circle(x, y, 13.5).fill({ color: 0xffffff });
-			} else if (b.weapon === Weapon.missile && b.owner >= 0) {
+			} else if (b.weapon === Weapon.missile && (b.owner >= 0 || b.fixedTurret !== undefined)) {
 				const sprite = this.sprite('w-missile', 0.5);
 				sprite.position.set(x, y);
 				sprite.rotation = (b.dir / DIRS) * Math.PI * 2 + Math.PI / 4;
-			} else if ((b.weapon === Weapon.rockets || b.weapon === Weapon.rocket) && b.owner >= 0) {
+			} else if ((b.weapon === Weapon.rockets || b.weapon === Weapon.rocket) && (b.owner >= 0 || b.fixedTurret !== undefined)) {
 				const a = Math.atan2(b.vy, b.vx);
 				const ux = Math.cos(a);
 				const uy = Math.sin(a);
@@ -2411,11 +2443,11 @@ export class TanksRenderer {
 					.lineTo(x + ux * 9, y + uy * 9)
 					.stroke({ color: 0xdee2e6, width: 7 });
 				this.gShots.circle(x + ux * 9, y + uy * 9, 3.5).fill({ color: 0xe03131 });
-			} else if (b.weapon === Weapon.money && b.owner >= 0) {
+			} else if (b.weapon === Weapon.money && (b.owner >= 0 || b.fixedTurret !== undefined)) {
 				const sprite = this.sprite('i-coin', 0.42);
 				sprite.position.set(x, y);
 				sprite.scale.x *= Math.cos(state.tick * 0.5);
-			} else if (b.weapon === Weapon.nuke && b.owner >= 0) {
+			} else if (b.weapon === Weapon.nuke) {
 				const sprite = this.sprite('w-nuke', 0.55);
 				sprite.position.set(x, y);
 				sprite.rotation = state.tick * 0.15;

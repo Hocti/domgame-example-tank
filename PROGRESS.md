@@ -5,6 +5,27 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## Tank! 0.22.17 editor and mobile modal actions
+
+- Versus tests allow 0–3 CPU seats. An empty test arena stays open for hazard testing.
+- The item palette groups brushes by type and includes an eraser. The editor menu can clear
+  the entire item layer with confirmation.
+- Fixed turrets save a direction and interval. They fire and drop the weapon item on their cell,
+  including special weapons, explosives and melee tools. An aurora turret warns before its pulse.
+- Scrollable menus keep Back, Done, Save and Cancel visible. Chromium verified the editor
+  controls at both scroll extremes in portrait and landscape touch layouts.
+- Typecheck, 823 tests and Web build passed.
+
+## Tank! 0.22.17 versus test and special weapons
+
+- The editor can test campaign or versus. Versus test uses four seats in free-for-all or 2 vs 2,
+  and placed enemies form their own faction that targets CPU seats as well as humans.
+- Flamethrower fuel lasts eight seconds, gatling has 120 rounds and 50% more damage, rocket pod
+  damage doubled, and repeat special pickups have no ammunition cap.
+- Nukes clear terrain on impact and leave a glowing zone with three one-second damage pulses.
+  Typecheck, 818 Tank tests, and Web build passed. Room protocol v21. Next: view the blast in
+  a live match and release when requested.
+
 ## Tank! 0.22.16 level editor
 
 - Added a shared-edge wall eraser and a directed teleporter cycle in placement order.

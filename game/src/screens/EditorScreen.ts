@@ -11,7 +11,7 @@ import { sfx } from '../audio/sfx';
 import { t, t2 } from '../i18n';
 import { icon } from '../icons';
 import { nav } from '../app';
-import { ITEMS, Item, MADE_ITEMS, itemKey, itemOfKey } from '../game/items';
+import { ITEMS, Item, MADE_ITEMS, WEAPONS, Weapon, itemKey, itemOfKey, weaponItem } from '../game/items';
 import {
 	LEVEL_TILES,
 	SPAWN_CHARS,
@@ -21,6 +21,7 @@ import {
 	isPlayerStart,
 	orderedTeleporters,
 	paintEnemy,
+	paintFixedTurret,
 	paintItem,
 	paintTile,
 	setWall,
@@ -30,6 +31,7 @@ import {
 import { seatCss } from '../game/palette';
 import { Wall } from '../game/types';
 import { loadLevel, saveLevel } from '../store/levels';
+import { EditorTurretPanel } from './EditorTurretPanel';
 import { EditorEnemyPanel } from './EditorEnemyPanel';
 import { CELL_COLORS, CELL_ICONS, CELL_NAMES, SPAWN_SEAT } from './cellLook';
 import { AnimScreen } from './transitions';
@@ -43,6 +45,8 @@ type Brush = {
 	name: string;
 	color?: string;
 	editEnemy?: boolean;
+	editTurret?: boolean;
+	group?: string;
 	paint: (level: LevelDef, cell: number) => void;
 	erase: (level: LevelDef, cell: number) => void;
 };
@@ -62,35 +66,53 @@ const WALL_ERASER: Brush = {
 };
 
 const clearTile = (level: LevelDef, cell: number): void => paintTile(level, cell, '.');
-const clearItem = (level: LevelDef, cell: number): void => paintItem(level, cell, '');
+const clearItem = (level: LevelDef, cell: number): void => { level.items[cell] = ''; };
+
+const ITEM_GROUPS = [
+	{ name: t2('Currency'), has: (k: number) => ITEMS[k]!.money > 0 },
+	{ name: t2('Recovery'), has: (k: number) => k === Item.heart || k === Item.battery },
+	{ name: t2('Temporary boosts'), has: (k: number) => ITEMS[k]!.frames > 0 },
+	{ name: t2('Upgrades'), has: (k: number) => [Item.regenUp, Item.mpUp, Item.hpUp, Item.cannonUp, Item.atkUp, Item.armorUp].some((id) => id === k) },
+	{ name: t2('Weapons'), has: (k: number) => WEAPONS[ITEMS[k]!.weapon ?? -1]?.slot === 'attack' },
+	{ name: t2('Special weapons'), has: (k: number) => WEAPONS[ITEMS[k]!.weapon ?? -1]?.slot === 'special' },
+	{ name: t2('Bombs'), has: (k: number) => WEAPONS[ITEMS[k]!.weapon ?? -1]?.slot === 'bomb' },
+	{ name: t2('Melee weapons'), has: (k: number) => WEAPONS[ITEMS[k]!.weapon ?? -1]?.slot === 'melee' },
+	{ name: t2('Tyres'), has: (k: number) => ITEMS[k]!.tire !== undefined },
+	{ name: t2('Other items'), has: () => true },
+];
+function itemBrushes(): Brush[] {
+const groupedItems = ITEM_GROUPS.map((): Brush[] => []);
+ITEMS.forEach((item, k) => {
+	if (k === Item.none || MADE_ITEMS.includes(k)) return;
+	const group = ITEM_GROUPS.findIndex(({ has }) => has(k));
+	groupedItems[group]!.push({
+		icon: item.icon,
+		name: item.name,
+		group: ITEM_GROUPS[group]!.name,
+		paint: (level, cell) => paintItem(level, cell, itemKey(k)),
+		erase: clearItem,
+	});
+});
+return [{ name: t2('Clear item'), icon: 'ui-trash', paint: clearItem, erase: clearItem }, ...groupedItems.flat()];
+}
 
 /** The palette: each kind of brush, and the brushes of that kind. */
-const KINDS: readonly { name: string; brushes: readonly Brush[] }[] = [
+const makeKinds = (): readonly { name: string; brushes: readonly Brush[] }[] => [
 	{
 		name: t2('Terrain'),
-		brushes: LEVEL_TILES.map((ch) => ({
+		brushes: [...LEVEL_TILES.map((ch): Brush => ({
 			icon: CELL_ICONS[ch],
 			name: CELL_NAMES[ch]!,
 			color: CELL_COLORS[ch],
 			editEnemy: ch === 'E',
 			paint: (level, cell) => paintTile(level, cell, ch),
 			erase: clearTile,
-		})),
+		})), { name: t2('Fixed turret'), icon: 'o-turret', editTurret: true,
+			paint: () => {}, erase: clearTile }],
 	},
 	{
 		name: t2('Items'),
-		brushes: ITEMS.flatMap((item, k): Brush[] =>
-			k === Item.none || MADE_ITEMS.includes(k)
-				? []
-				: [
-						{
-							icon: item.icon,
-							name: item.name,
-							paint: (level, cell) => paintItem(level, cell, itemKey(k)),
-							erase: clearItem,
-						},
-					]
-		),
+		brushes: itemBrushes(),
 	},
 	{
 		name: t2('Walls'),
@@ -122,7 +144,8 @@ export class EditorScreen extends AnimScreen {
 	private cursor = 0;
 	private kind = 0;
 	/** The brush last used of each kind. */
-	private picked = KINDS.map(() => 0);
+	private kinds = makeKinds();
+	private picked = this.kinds.map(() => 0);
 	/** The pointer button a drag across the grid is painting with, or −1. */
 	private dragging = -1;
 
@@ -171,13 +194,13 @@ export class EditorScreen extends AnimScreen {
 	}
 
 	private brush(): Brush {
-		return KINDS[this.kind]!.brushes[this.picked[this.kind]!]!;
+		return this.kinds[this.kind]!.brushes[this.picked[this.kind]!]!;
 	}
 
 	/** Choose a brush; −1 keeps the one last used of that kind. Both wrap round. */
 	private pick(kind: number, brush?: number): void {
-		this.kind = (kind + KINDS.length) % KINDS.length;
-		const count = KINDS[this.kind]!.brushes.length;
+		this.kind = (kind + this.kinds.length) % this.kinds.length;
+		const count = this.kinds[this.kind]!.brushes.length;
 		if (brush !== undefined) this.picked[this.kind] = (brush + count) % count;
 		sfx('select');
 		this.requestUpdate();
@@ -185,12 +208,21 @@ export class EditorScreen extends AnimScreen {
 
 	private apply(what: 'paint' | 'erase', dragging = false): void {
 		const brush = this.brush();
-		if (what === 'paint' && brush.editEnemy) {
+		if (what === 'paint' && (brush.editEnemy || brush.editTurret)) {
 			const cell = this.cursor;
 			const ch = this.level.rows[Math.floor(cell / this.level.w)]![cell % this.level.w]!;
 			this.requestUpdate();
 			if (dragging || isPlayerStart(ch)) return;
 			this.dragging = -1;
+			if (brush.editTurret) {
+				const oldWeapon = ITEMS[itemOfKey(this.level.items[cell] ?? '')]!.weapon ?? Weapon.cannon;
+				void EditorTurretPanel.edit(this.level.fixedTurrets?.[cell], oldWeapon, (turret, weapon) => {
+					paintFixedTurret(this.level, cell, turret);
+					if (weapon !== oldWeapon) paintItem(this.level, cell, weapon === Weapon.cannon ? '' : itemKey(weaponItem(weapon)));
+					this.changed();
+				});
+				return;
+			}
 			void EditorEnemyPanel.edit(enemyAt(this.level, cell), this.level, cell, (foe) => {
 				paintEnemy(this.level, cell, foe);
 				this.changed();
@@ -198,6 +230,8 @@ export class EditorScreen extends AnimScreen {
 			return;
 		}
 		brush[what](this.level, this.cursor);
+		if (what === 'paint' && brush.icon === 'o-turret' && this.level.fixedTurrets)
+			delete this.level.fixedTurrets[this.cursor];
 		this.changed();
 	}
 
@@ -248,6 +282,7 @@ export class EditorScreen extends AnimScreen {
 		const item = ITEMS[itemOfKey(level.items[cell]!)]!.icon;
 		const spawn = isPlayerStart(ch);
 		const foe = ch === 'E' ? enemyAt(level, cell) : undefined;
+		const fixed = ch === '@' ? level.fixedTurrets?.[cell] : undefined;
 		const cellIcon = foe?.boss || foe?.robot ? 'ui-boss' : CELL_ICONS[ch];
 		const walls = level.walls[cell]!;
 		// Edge walls are laid over the cell, on the line it shares with its neighbour.
@@ -268,6 +303,8 @@ export class EditorScreen extends AnimScreen {
 						>`
 					: html`<span class="text-[0.72em]">${cellIcon ? icon(cellIcon) : ''}</span>`
 			}
+			${fixed ? html`<span class="pointer-events-none absolute left-0 top-0 text-[0.42em] text-white"
+				style="transform:rotate(${fixed.dir * 360 / 256}deg)">${icon('ui-right')}</span>` : ''}
 			${item ? html`<span class="absolute bottom-0 right-0 text-[0.42em] drop-shadow-[0_0_2px_#000]">${icon(item)}</span>` : ''}
 			${cell === this.cursor ? html`<span class="pointer-events-none absolute inset-0 ring-4 ring-inset ring-accent"></span>` : ''}
 		</div>`;
@@ -303,7 +340,7 @@ export class EditorScreen extends AnimScreen {
 		return html`<div class="flex max-h-[calc(100%-1rem)] w-[24rem] flex-col gap-2 rounded-xl bg-black/50 p-3">
 			<div class="shrink-0 truncate text-[1.2rem] font-black">${this.level.name}</div>
 			<div class="grid shrink-0 grid-cols-2 gap-1">
-				${KINDS.map(
+				${this.kinds.map(
 					(kind, k) =>
 						html`<button
 							type="button"
@@ -315,9 +352,11 @@ export class EditorScreen extends AnimScreen {
 				)}
 			</div>
 			<div class="brushes flex min-h-0 flex-wrap content-start gap-1 overflow-y-auto p-1">
-				${KINDS[this.kind]!.brushes.map(
-					(b, k) =>
-						html`<button
+				${this.kinds[this.kind]!.brushes.map(
+					(b, k, brushes) =>
+						html`${b.group && b.group !== brushes[k - 1]?.group
+							? html`<div class="mt-1 w-full text-sm font-bold text-white/85">${t(b.group)}</div>` : ''}
+						<button
 							type="button"
 							title=${t(b.name)}
 							class="grid h-[2.9rem] w-[2.9rem] shrink-0 cursor-pointer place-items-center rounded-md text-[1.5rem] leading-none ${k === this.picked[this.kind] ? 'picked ring-4 ring-accent' : 'ring-1 ring-white/20 hover:ring-white/60'}"

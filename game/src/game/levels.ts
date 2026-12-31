@@ -5,7 +5,7 @@ import { Rng } from 'utils/rng';
 import { TUNE } from './constants';
 import { Item, itemKey, itemOfKey } from './items';
 import { loot } from './mapgen';
-import { type Foe, type MapDef } from './maps';
+import { type Foe, type MapDef, type FixedTurret } from './maps';
 import { Wall } from './types';
 
 export type LevelDef = {
@@ -22,6 +22,7 @@ export type LevelDef = {
 	foes: Foe[];
 	/** Placement order of the teleporters. Older levels use reading order. */
 	teleporterOrder?: number[];
+	fixedTurrets?: Record<number, FixedTurret>;
 	/** Editor settings for campaign test play and versus CPU seats. */
 	options?: Partial<LevelOptions>;
 	/** How it is won and timed, and what the shop before it sells. Absent: the defaults (`levelRules`). */
@@ -71,6 +72,8 @@ export type LevelOptions = {
 	sandbag: boolean;
 	/** CPU seats stand still in versus, with the usual match rules. */
 	versusSandbag: boolean;
+	versusTeams: 0 | 2;
+	testCpus: number;
 	/** The pause menu hands out any weapon, special weapon or tyre. */
 	armory: boolean;
 	/** Coins the player starts with. */
@@ -84,6 +87,8 @@ export function levelOptions(level: LevelDef): LevelOptions {
 	return {
 		sandbag: o.sandbag === true,
 		versusSandbag: o.versusSandbag === true,
+		versusTeams: o.versusTeams === 2 ? 2 : 0,
+		testCpus: [0, 1, 2, 3].includes(o.testCpus ?? -1) ? o.testCpus! : 3,
 		armory: o.armory === true,
 		coins: typeof o.coins === 'number' && Number.isFinite(o.coins) ? Math.max(0, Math.floor(o.coins)) : 0,
 	};
@@ -168,6 +173,7 @@ export function paintTile(level: LevelDef, cell: number, ch: string): void {
 	const cells = levelCells(level);
 	const old = cells[cell];
 	if (old === undefined || isPlayerStart(old) || old === ch || !TILE_SET.has(ch)) return;
+	if (old === '@' && level.fixedTurrets) delete level.fixedTurrets[cell];
 	if (old === 'E' || ch === 'E') {
 		const erased = old === 'E' ? enemyAt(level, cell) : undefined;
 		const start = cells.slice(0, cell).filter((tile) => tile === 'E').length;
@@ -188,6 +194,23 @@ export function paintTile(level: LevelDef, cell: number, ch: string): void {
 	if (isPlayerStart(ch) || BARE.has(ch)) level.items[cell] = '';
 	cells[cell] = ch;
 	level.rows = toRows(cells, level.w);
+}
+
+export function paintFixedTurret(level: LevelDef, cell: number, turret: FixedTurret): void {
+	paintTile(level, cell, '@');
+	if (level.rows[Math.floor(cell / level.w)]?.[cell % level.w] === '@')
+		(level.fixedTurrets ??= {})[cell] = turret;
+}
+
+/** Only valid settings on actual turrets enter the simulation. */
+function fixedTurrets(level: LevelDef, cells: readonly string[]): Record<number, FixedTurret> {
+	const result: Record<number, FixedTurret> = {};
+	cells.forEach((ch, cell) => {
+		const turret = level.fixedTurrets?.[cell];
+		if (ch === '@' && turret && Number.isInteger(turret.dir) && turret.dir >= 0 && turret.dir < 256 &&
+			Number.isInteger(turret.intervalSec) && turret.intervalSec >= 1 && turret.intervalSec <= 120) result[cell] = turret;
+	});
+	return result;
 }
 
 /** Lay an item in a cell ('' takes it away). Steel, a teleporter and a start corner hold none. */
@@ -300,6 +323,14 @@ export function resizeLevel(level: LevelDef, [w, h]: readonly [number, number]):
 			return cell !== undefined && cells[cell] === 'O' ? [cell] : [];
 		});
 	}
+	if (level.fixedTurrets) {
+		const turrets: Record<number, FixedTurret> = {};
+		for (const [at, turret] of Object.entries(fixedTurrets(level, old))) {
+			const cell = moved(Number(at));
+			if (cell !== undefined && cells[cell] === '@') turrets[cell] = turret;
+		}
+		level.fixedTurrets = turrets;
+	}
 	Object.assign(level, { w, h, rows: toRows(cells, w), items, walls });
 }
 
@@ -362,6 +393,7 @@ export function levelMap(level: LevelDef): MapDef {
 		h: level.h,
 		walls: level.walls,
 		teleporterCycle: pads.length > 1 ? pads : [],
+		fixedTurrets: fixedTurrets(level, cells),
 		items,
 	};
 }
@@ -409,6 +441,12 @@ export function parseLevel(v: unknown, where: string): LevelDef {
 	if (new Set(placed).size !== placed.length) fail('two enemies share a cell');
 	if (o.teleporterOrder !== undefined && (!Array.isArray(o.teleporterOrder) || !o.teleporterOrder.every(whole)))
 		fail('"teleporterOrder" must be a list of cell numbers');
+	if (o.fixedTurrets !== undefined) {
+		const turrets = o.fixedTurrets;
+		if (!turrets || typeof turrets !== 'object' || Array.isArray(turrets) ||
+			Object.keys(turrets).length !== Object.keys(fixedTurrets(v as LevelDef, (rows as string[]).join('').split(''))).length)
+			fail('"fixedTurrets" must contain valid settings on turret cells');
+	}
 	for (const ch of SPAWN_CHARS) if (!(rows as string[]).some((r) => r.includes(ch))) fail(`no start "${ch}"`);
 	return v as LevelDef;
 }
