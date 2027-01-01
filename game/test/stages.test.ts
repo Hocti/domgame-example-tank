@@ -18,14 +18,16 @@ const stages = campaignStages();
 const ids = stages.map((_, i) => [i + 1, i] as const);
 
 describe('the campaign files', () => {
-	it('are fifteen stages: twelve line-ups, then one boss, three at once, the giant robot', () => {
+	it('are fifteen stages: a boss encounter every fifth stage', () => {
 		expect(stages.length).toBe(15);
-		expect(stages.slice(0, 12).every((s) => stageKind(s).bosses === 0)).toBe(true);
-		expect(stages.slice(-3).map((s) => [stageKind(s).bosses, stageKind(s).robot])).toEqual([
-			[1, false],
-			[3, false],
-			[1, true],
-		]);
+		expect(stages.flatMap((s, i) => (stageKind(s).bosses ? [i + 1] : []))).toEqual([5, 10, 15]);
+		expect(stages.filter((s) => stageKind(s).bosses).map((s) => [stageKind(s).bosses, stageKind(s).robot])).toEqual(
+			[
+				[1, false],
+				[3, false],
+				[1, true],
+			]
+		);
 	});
 
 	it.each(ids)('stage %i seats four players side by side, apart from where its enemies start', (_, i) => {
@@ -63,16 +65,16 @@ describe('the campaign files', () => {
 			'w.axe',
 			't.legs',
 			't.racing',
-			'w.ricochet',
+			'w.gatling',
 			't.hover',
 			'w.drillAxe',
 			't.spiked',
 			'w.c4',
-			'w.rail',
+			'w.nuke',
 			'w.missile',
 			'w.beam',
-			'w.nuke',
-			'w.money',
+			'w.ricochet',
+			'w.rockets',
 			'w.aurora',
 		];
 		const previous = new Set<string>();
@@ -98,10 +100,19 @@ describe('the campaign files', () => {
 			if (!key) return;
 			const id = itemOfKey(key);
 			expect(id).toBeGreaterThan(0);
-			if (gearKind(id)) expect(['@', '$']).toContain(cells[cell]);
+			if (gearKind(id) && !(stageKind(level).bosses && ['hpUp', 'mpUp', 'armorUp', 'regenUp'].includes(key)))
+				expect(['@', '$']).toContain(cells[cell]);
 			if (cells[cell] === '@') expect(ITEMS[id]!.weapon).toBeDefined();
-			if (cells[cell] === '.') expect(ITEMS[id]!.money).toBeGreaterThan(0);
+			if (cells[cell] === '$') expect(ITEMS[id]!.price).toBeGreaterThan(0);
 		});
+		expect(cells.filter((ch) => ch === '$').length).toBeGreaterThanOrEqual(2);
+		for (const key of ['heart', 'battery', 'power'])
+			expect(level.items.filter((k) => k === key).length).toBeGreaterThanOrEqual(2);
+		if (stageKind(level).bosses)
+			cells.forEach((ch, k) => {
+				if (ch === '.') expect(level.items[k]).toBeTruthy();
+			});
+		else expect(level.foes.length).toBeGreaterThanOrEqual(6);
 		for (const foe of level.foes) if (foe.weapon || foe.special) expect(foe.level).toBeGreaterThanOrEqual(2);
 	});
 
@@ -109,15 +120,15 @@ describe('the campaign files', () => {
 		for (const [ch, stage] of Object.entries({
 			'=': 3,
 			'%': 4,
-			$: 4,
+			$: 1,
 			'@': 4,
 			I: 5,
 			'~': 6,
-			R: 7,
+			R: 5,
 			'>': 8,
 			L: 9,
-			X: 10,
-			O: 11,
+			X: 6,
+			O: 10,
 		})) {
 			expect(stages.findIndex((s) => s.rows.join('').includes(ch)) + 1).toBe(stage);
 		}
@@ -154,7 +165,10 @@ describe('the campaign files', () => {
 			}
 		}
 		for (const cell of c.foeSpawns) expect(distance.has(cell), 'marker ' + cell).toBe(true);
-		if ([1, 4, 6, 8, 9, 11].includes(i))
+		for (const cell of c.stalls) {
+			expect(distance.has(cell + c.w) && !wallBetween(s, c, cell, cell + c.w), 'shop ' + cell).toBe(true);
+		}
+		if ([1, 3, 6, 8, 11, 12, 13].includes(i))
 			expect(Math.max(...c.foeSpawns.map((cell) => distance.get(cell)!))).toBeGreaterThan(40);
 	});
 
@@ -171,11 +185,35 @@ describe('the campaign files', () => {
 		}
 	});
 
+	it('protects the starting bay and pairs each northbound battery with triple shot', () => {
+		const game = new TanksGame({ ...campaignConfig(12), seed: 'ice' });
+		const { fullState: s, fullConst: c } = game;
+		expect(c.turrets).toHaveLength(24);
+		for (let y = 72; y >= 9; y -= 9) {
+			expect(c.map.rows[y]!.slice(4, 9)).toBe('@I@I@');
+			expect(stages[12]!.items[(y + 5) * c.w + 6]).toBe('tripleShot');
+		}
+		for (let tick = 0; tick < 600; tick++) game.processFrame([IDLE_INPUT]);
+		for (const cell of c.turrets) expect(s.tile[cell]).toBe(Tile.turret);
+		expect(s.tanks[0]!.armor).toBe(s.tanks[0]!.maxArmor);
+	});
+
+	it('rewards an elite kill with an attack upgrade', () => {
+		const game = new TanksGame({ ...campaignConfig(11), seed: 'elite' });
+		const { fullState: s, fullConst: c } = game;
+		const elite = c.config.players.findIndex((p) => p.grade === 3);
+		expect(s.item).not.toContain(itemOfKey('atkUp'));
+		destroyTank(s, c, elite, 0);
+		expect(s.item).toContain(itemOfKey('atkUp'));
+	});
+
 	it('has a stage with more than one cart, on lines that turn', () => {
 		const lines = stages.map(
 			(level) => new TanksGame({ ...campaignConfig(stages.indexOf(level)), seed: 'r' }).fullConst.lines
 		);
-		const yard = lines.find((l) => l.length > 1)!;
+		expect(TUNE.CART_FARE).toBe(1);
+		const yard = lines[5]!;
+		expect(yard).toHaveLength(6);
 		expect(yard).toBeDefined();
 		const w = stages[lines.indexOf(yard)]!.w;
 		for (const line of yard) {
@@ -224,7 +262,7 @@ describe('the campaign files', () => {
 		expect(s.winner).toBe(0);
 		const first = levelRules(stages[i]!).shop[0];
 		if (first) expect(s.tanks[0]!.money).toBeGreaterThanOrEqual(shopPrice(freshSeat(), itemOfKey(first)));
-		if (i === 0) expect(s.tanks[0]!.money).toBe(56);
+		expect(s.tanks[0]!.money).toBeGreaterThanOrEqual(stageKind(stages[i]!).bosses ? 240 : 120);
 	});
 
 	it('has a stage won on a target while the rest keep coming back', () => {

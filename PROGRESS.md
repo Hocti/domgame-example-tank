@@ -5,6 +5,15 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## Tank! 0.22.19 campaign
+
+- Added field shops, denser patrols, supplies and higher payouts. Bosses now occupy
+  stages 5, 10 and 15. See [the campaign](AGENTS.md#the-campaign). Room protocol v23.
+- Fixed crowded arenas suppressing loot. Verified routes, shop doors, minimum solo
+  payouts, elite drops and the 24-turret ice run. Typecheck, all 897 tests and Web build passed.
+- Chromium loaded stages 4, 6, 10, 13 and 14 on desktop and 15 in both phone orientations.
+- Next: check co-op income, money cannon damage and labyrinth pacing in a human playthrough.
+
 ## Tank! 0.22.18 campaign
 
 - Rebuilt all 15 maps with authored patrols, waves, black walls, optional shortcuts,

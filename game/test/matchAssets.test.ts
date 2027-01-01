@@ -20,11 +20,11 @@ it('keeps the same boss through the shop, then releases its graphics and sound b
 	const report = vi.fn();
 	await prepareMatch(campaignConfig(0), report);
 	expect(() => bossResource('core.json')).toThrow();
-	await prepareMatch(campaignConfig(12), report);
+	await prepareMatch(campaignConfig(4), report);
 	const core = bossResource('core.json');
 	const prow = bossResource('prow.svg');
 	const calls = vi.mocked(Assets.load).mock.calls.length;
-	await prepareMatch(campaignConfig(13), report);
+	await prepareMatch(campaignConfig(9), report);
 	expect(Assets.load).toHaveBeenCalledTimes(calls);
 	expect(Assets.unload).not.toHaveBeenCalled();
 	expect(bossResource('prow.svg')).toBe(prow);

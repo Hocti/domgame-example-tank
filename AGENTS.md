@@ -64,7 +64,7 @@ Run it: `pnpm shell -F shell-web -Game tanks` (web), `pnpm play steam -G tanks` 
 | `stages.ts` | the campaign: the stage files once read (`campaignStages`), what kind of enemies a stage has (`stageKind`) |
 | `shop.ts` | the shop between two stages: repair, the stage file's offers, the upgrades, selling back |
 | `items.ts` | weapons, tyres, items: what each one is (icon, name, help, kind). Their numbers come from the CSVs |
-| `boss.ts` | the bosses of stages 13–15: their attacks (`BossMove`), their wind-ups, their bulk (crushing, trampling, keeping off each other); the player's own boss (`hero`) |
+| `boss.ts` | the bosses of stages 5, 10 and 15: their attacks (`BossMove`), their wind-ups, their bulk (crushing, trampling, keeping off each other); the player's own boss (`hero`) |
 | `robot.ts` | the giant robot of stage 15: its moves (punch, sweep, stomp, rain, whirl), its fists in flight, its gatling eyes |
 | `constants.ts` | FPS, the collision sizes, and `TUNE` — the numbers of `objects.csv` |
 | `tuning.ts` | reads and checks the four CSVs, puts their numbers in play, `tuningFingerprint()` |
@@ -155,7 +155,7 @@ Rules a change here must keep — they are what lets this match run online throu
 | Ice | No grip: the stick only nudges momentum, and the tank never drops below a crawl | `slip` |
 | Lava | 50 frames on it sets the tank alight; the fire outlasts the lava | `stepGround` |
 | Conveyor | Pushes whatever stands on it | `driveTank` (`BELT`) |
-| Rails | Driving onto a station boards the cart for a fare, or calls it over. **Nothing hurts a tank riding the cart** (`hurtTank`; fire and a live strip wait until it gets off). The cart runs over any tank on the track, but not one on a platform | `enterStation`, `stepCarts` |
+| Rails | Driving onto a station boards the cart for $1, or calls it over. **Nothing hurts a tank riding the cart** (`hurtTank`; fire and a live strip wait until it gets off). The cart runs over any tank on the track, but not one on a platform | `enterStation`, `stepCarts` |
 | Teleporter | Entering one pad puts the tank on its twin | `warp` |
 
 ## The score match
@@ -179,7 +179,7 @@ CPUs go for a crown before anything else (`ai.ts`'s `itemValue`).
 
 ## The bosses
 
-Stage 13 has one tank with `BOSS_HP` (2000) in the centre of Matador. Stage 14 has three
+Stage 5 has one tank with `BOSS_HP` (2000) in the centre of Matador. Stage 10 has three
 with `BOSS_GROUP_HP` (1000) each in separate corners of Three Crowns. Their hulls span three
 cells (`PlayerSetup.boss`, `BOSS_HALF`). Stage 15 has the giant robot (below).
 Each is a `TankState` like any other, so shells, blasts, blows and auto-aim find it through the
@@ -249,7 +249,7 @@ A cheat (owner, 2026-12-13): **hold F1 while picking a campaign stage, or hold t
 5 s** (a touch screen has no F1; `src/cheats.ts`'s `playAsBoss` and `bossHold`, a red bar fills
 from the second second) and the player's seat is a boss (`campaignConfig`'s `asBoss`: `HERO_HP`
 1000, `HERO_ARMOR` 100 that grows back like a tank's, `BOSS_POWER`, no coins or kit) against the
-stage as it is — on stages 13–15, boss against boss. It takes hits as every boss does: 1× from the
+stage as it is — on stages 5, 10 and 15, boss against boss. It takes hits as every boss does: 1× from the
 front, `BOSS_REAR_TAKEN` on its back. **A stage cleared as a boss leads to the next one as a boss**
 (the result panel's Next stage). It starts a cell in from its own corner. It is the same tank and
 the same moves as the CPU's boss (`boss.ts`'s `hero`, `isHero`), driven by its `TankInput`:
@@ -503,11 +503,13 @@ played. What a file holds beyond a drawn level:
 
 Each clear stocks a new counter for the next stage first. Show that stage's `meta.note` in
 the shop and at selection. Keep names and notes in the locale CSV when extracting dynamic keys.
-Stages 1–4 teach breaching, tools, timed strips and fire. Stages 5–8 layer ice, water,
-quarry seams and conveyors over winding routes. Stages 9–12 combine marked targets, fire
-and water, two rail lines, directed pads, fixed fire lanes and reserves. See the bosses above.
-Keep a free route from spawn to every marker. Gear comes from shops, armed turrets or
-grade 2–3 enemies. Mark bends with coins and keep temporary supplies under cover.
+Stages 1–4 teach breaching, tools, timed strips and the eastbound mud sprint.
+Stages 6–9 layer six river rail lines, quarry seams, conveyors and lava. Stages 11–14
+combine portals, ambushes, a northbound triple-shot ice run and a 63-room maze.
+Every fifth stage is a boss arena packed with supplies. Keep a free route to every
+marker and shop door. Floor supplies include repairs, MP and timed boosts. Weapons
+and tyres come from stalls, turrets and armed foes. Non-respawning elites drop attack
+upgrades. Campaign wrecks may replace consumables when there is no empty ground.
 `test/stages.test.ts` checks the route, economy, waves and editor round trip.
 
 **Together** (Stage select › Players: together; not on a phone): the stage opens `JoinScreen`
@@ -652,7 +654,7 @@ allowlisted for TURN on the Vercel signalling server. See the
 The legacy R2 Worker remains available for browser saves tied to its origin.
 
 `pnpm --filter tanks typecheck` and `pnpm --filter tanks test`, then play it: campaign stage 1 to
-a win, stage 13 (the boss) through each of its attacks, a four-tank versus match joined from two controllers, pause and resume from both a keyboard and a pad — and once with
+a win, stage 5 (the boss) through each of its attacks, a four-tank versus match joined from two controllers, pause and resume from both a keyboard and a pad — and once with
 the title screen *clicked* and the match played on a pad. Draw a level on a pad alone, test it,
 and play it from both Stage select and Versus. Check a phone-sized touch screen: the whole screen
 must be visible with the browser's bars showing (the web shell sizes itself in `dvh`). A new screen or panel goes into

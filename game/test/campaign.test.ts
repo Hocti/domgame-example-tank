@@ -521,11 +521,11 @@ describe('the tag over a tank', () => {
 	it('reads TARGET over what a stage is won by, BOSS over a boss, nothing over the rest, CPU in versus', () => {
 		const all = campaignConfig(0);
 		expect(all.players.slice(1).every((_, k) => seatTag(all, k + 1) === 'TARGET')).toBe(true);
-		const five = campaignConfig(4);
-		five.players.forEach((p, i) => {
-			if (p.cpu) expect(seatTag(five, i)).toBe(p.target ? 'TARGET' : '');
+		const firebreak = campaignConfig(8);
+		firebreak.players.forEach((p, i) => {
+			if (p.cpu) expect(seatTag(firebreak, i)).toBe(p.target ? 'TARGET' : '');
 		});
-		const boss = campaignConfig(12);
+		const boss = campaignConfig(4);
 		expect(seatTag(boss, 1)).toBe('BOSS');
 		expect(seatTag({ mapId: 'meadow', players: [human(0), cpu(1)], timeLimitSec: 0 }, 1)).toBe('CPU');
 	});

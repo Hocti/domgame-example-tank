@@ -35,7 +35,8 @@ describe('CPU', () => {
 			expect(game.fullState.tanks[0]!.alive).toBe(false);
 			run(game, 60 * 5);
 			expect(game.fullState.winner).toBe(1);
-		}
+		},
+		30_000 // Simulate all nine minutes of the labyrinth, including collapse.
 	);
 
 	it.each(RECIPES.map((m) => m.id))('finishes a four-way free-for-all on %s', (mapId) => {

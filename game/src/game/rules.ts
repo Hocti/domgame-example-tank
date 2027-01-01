@@ -301,6 +301,7 @@ export function destroyTank(s: TanksState, c: TanksConst, j: number, by: number)
 			? TUNE[`FOE${Math.max(1, Math.min(3, grade)) as 1 | 2 | 3}_REWARD`]
 			: TUNE.KILL_REWARD;
 	const gear = gearOf(t, keepWeapon, keepTires, versus);
+	if (c.config.stage !== undefined && grade === 3 && !c.config.players[j]!.respawn) gear.push(Item.atkUp);
 	dropLoot(s, c, j, c.config.score ? 0 : reward + loot, gear);
 	if (versus) {
 		if (!keepWeapon) t.weapon = Weapon.cannon;
@@ -370,6 +371,15 @@ function dropLoot(s: TanksState, c: TanksConst, j: number, value: number, gear: 
 		const from = items.length ? items : gear;
 		if (!from.length) return;
 		if (s.item[cell] === Item.none) lay(cell, from.shift()!);
+	}
+	// Packed campaign arenas still need room for bounties and equipment.
+	if (c.config.stage !== undefined) {
+		for (const cell of reach) {
+			if (!items.length && !gear.length) return;
+			const id = s.item[cell]!;
+			if (id === Item.heart || id === Item.battery || ITEMS[id]!.frames > 0)
+				lay(cell, (items.length ? items : gear).shift()!);
+		}
 	}
 	// On ground still covered in loot, gear takes the place of the nearest coins rather than be lost.
 	for (const cell of reach) {
@@ -462,8 +472,11 @@ function blastReaches(dx: number, dy: number, radius: number, body: number, squa
 /** A bomb ticking on the ground, or a rocket or a homing missile in flight: a hit sets it off at once. */
 function isFragile(b: Bullet): boolean {
 	if (b.kind === BulletKind.bomb) return true;
-	return b.kind === BulletKind.shell && b.owner >= 0 &&
-		(b.weapon === Weapon.rockets || b.weapon === Weapon.rocket || b.weapon === Weapon.missile);
+	return (
+		b.kind === BulletKind.shell &&
+		b.owner >= 0 &&
+		(b.weapon === Weapon.rockets || b.weapon === Weapon.rocket || b.weapon === Weapon.missile)
+	);
 }
 
 /**

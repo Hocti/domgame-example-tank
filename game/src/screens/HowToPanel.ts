@@ -200,7 +200,7 @@ export class HowToPanel extends AnimPanel {
 						this.row(
 							'ui-boss',
 							t(
-								'Stage 13 has one giant tank and Stage 14 has three. Hit their backs for fivefold damage. In Stage 15, target the robot’s chest during a sweep or stomp.'
+								'Stage 5 has one giant tank and Stage 10 has three. Hit their backs for fivefold damage. In Stage 15, target the robot’s chest during a sweep or stomp.'
 							)
 						),
 						this.row(

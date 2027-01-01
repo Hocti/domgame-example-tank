@@ -62,9 +62,9 @@ describe('enemy grades', () => {
 		expect(foeGrade(3).power).toBe(1);
 	});
 
-	it('keeps elites for the last two stages before the boss', () => {
-		const first = campaignStages().findIndex((stage) => stage.foes.some((f) => f.level === 3));
-		expect(first).toBe(campaignStages().filter((stage) => !stageKind(stage).bosses).length - 2);
+	it('keeps elites for the stages after the second boss', () => {
+		const first = campaignStages().findIndex((stage) => stage.foes.some((f) => !f.boss && f.level === 3));
+		expect(first).toBe(10);
 	});
 });
 
