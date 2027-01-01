@@ -96,35 +96,22 @@ export class CampaignScreen extends AnimScreen {
 		const cleared = settings.get().campaign.cleared;
 		return campaignStages().map((stage, i) => {
 			const kind = stageKind(stage);
-			const note = stage.meta?.note;
+			const note =
+				stage.meta?.note ||
+				(levelRules(stage).win === 'targets'
+					? t2('Destroy the marked enemies. The others keep coming back.')
+					: t2(
+							'Destroy every enemy tank in time. What you finish with — coins, gear, HP — goes with you to the next stage.'
+						));
 			const hold = bossHold(() => {
 				if (i <= cleared) this.play(i, true);
 			});
 			return html`<app-btn
 				name=${`stage-${i}`}
-				class="relative block touch-none select-none [-webkit-touch-callout:none]"
+				class="relative block touch-pan-y select-none [-webkit-touch-callout:none]"
 				?lock=${i > cleared}
 				lockhelp=${t2('Beat the stage before it first.')}
-				help=${
-					kind.robot
-						? t2(
-								'The giant robot has 7,000 HP. Destroy its hands to disable their attacks. Its exposed chest takes triple damage during the eye sweep and stomp.'
-							)
-						: kind.bosses > 1
-							? t2(
-									'Three bosses at once, one from each corner. Do not let them pin you down between them.'
-								)
-							: kind.bosses
-								? t2(
-										'The boss, alone: three cells across and slow to turn. Its back is its weak point — get behind it.'
-									)
-								: note ||
-									(levelRules(stage).win === 'targets'
-										? t2('Destroy the marked enemies. The others keep coming back.')
-										: t2(
-												'Destroy every enemy tank in time. What you finish with — coins, gear, HP — goes with you to the next stage.'
-											))
-				}
+				help=${note}
 				.onContext=${() => void this.options(i)}
 				.contextByInfo=${true}
 				.contextByTouch=${true}
@@ -173,10 +160,10 @@ export class CampaignScreen extends AnimScreen {
 	render() {
 		const compact = this.tab === 0 ? campaignStages().length > 7 : myLevels().length > 6;
 		return html`<div
-			class="absolute inset-0 flex flex-col items-center justify-center ${compact ? 'gap-1 pb-28' : 'gap-4 pb-20'}"
+			class="absolute inset-0 flex flex-col items-center justify-center ${compact ? 'gap-1 pb-32' : 'gap-4 pb-20'}"
 		>
 			<h2 class="${compact ? 'text-[2rem]' : 'text-[2.4rem]'} font-black">${t('Stage select')}</h2>
-			<app-list class="block w-[44rem] ${compact ? 'text-[1rem]' : 'text-[1.3rem]'}">
+			<app-list stretch class="block min-h-0 w-[44rem] flex-1 ${compact ? 'text-[1rem]' : 'text-[1.3rem]'}">
 				<app-hori class="tank-tab-row block" role="tablist">
 					${TABS.map(
 						(name, k) =>
@@ -189,20 +176,22 @@ export class CampaignScreen extends AnimScreen {
 							>`
 					)}
 				</app-hori>
-				<div class="tank-tab-content" role="tabpanel">
-					${
-					this.tab === 0 && !isMobileDevice()
-						? html`<app-btn
-								name="coop"
-								class="block flex-1"
-								help=${t2('Play the stages alone, or together at this machine: up to four players, each on their own controller.')}
-								@callback=${this.toggleCoop}
-								>${icon('o-tank')}
-								${this.coop() ? t('Players: together') : t('Players: alone')}</app-btn
-							>`
-						: ''
-				}
-					${this.tab === 0 ? this.renderStages() : this.renderLevels()}
+				<div class="tank-tab-content min-h-0 flex-1" role="tabpanel">
+					<app-scroll>
+						${
+						this.tab === 0 && !isMobileDevice()
+							? html`<app-btn
+									name="coop"
+									class="block flex-1"
+									help=${t2('Play the stages alone, or together at this machine: up to four players, each on their own controller.')}
+									@callback=${this.toggleCoop}
+									>${icon('o-tank')}
+									${this.coop() ? t('Players: together') : t('Players: alone')}</app-btn
+								>`
+							: ''
+					}
+						${this.tab === 0 ? this.renderStages() : this.renderLevels()}
+					</app-scroll>
 				</div>
 				<app-btn name="back" @callback=${() => nav.toMenu()}>${t('Back')}</app-btn>
 			</app-list>

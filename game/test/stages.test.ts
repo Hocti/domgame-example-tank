@@ -5,18 +5,22 @@ import { describe, it, expect } from 'vitest';
 import { levelCells, levelJson, levelMap, levelRules, parseLevel } from '../src/game/levels';
 import { campaignConfig } from '../src/game/matchSetup';
 import { campaignStages, stageKind } from '../src/game/stages';
-import { shopItems } from '../src/game/shop';
+import { ITEMS, gearKind, itemOfKey } from '../src/game/items';
+import { shopItems, shopPrice } from '../src/game/shop';
+import { destroyTank } from '../src/game/rules';
+import { TUNE } from '../src/game/constants';
 import { TanksGame } from '../src/game/TanksGame';
-import { SOLO_CONTROLLER } from '../src/game/types';
-import { cellCenter } from '../src/game/world';
+import { freshSeat } from '../src/store/campaign';
+import { IDLE_INPUT, Phase, SOLO_CONTROLLER, Tile } from '../src/game/types';
+import { cellCenter, wallBetween } from '../src/game/world';
 
 const stages = campaignStages();
 const ids = stages.map((_, i) => [i + 1, i] as const);
 
 describe('the campaign files', () => {
-	it('are ten stages: seven line-ups, then one boss, three at once, the giant robot', () => {
-		expect(stages.length).toBe(10);
-		expect(stages.slice(0, 7).every((s) => stageKind(s).bosses === 0)).toBe(true);
+	it('are fifteen stages: twelve line-ups, then one boss, three at once, the giant robot', () => {
+		expect(stages.length).toBe(15);
+		expect(stages.slice(0, 12).every((s) => stageKind(s).bosses === 0)).toBe(true);
 		expect(stages.slice(-3).map((s) => [stageKind(s).bosses, stageKind(s).robot])).toEqual([
 			[1, false],
 			[3, false],
@@ -54,32 +58,117 @@ describe('the campaign files', () => {
 		}
 	});
 
-	it.each(ids)('stage %i lists the correct number of valid shop offers', (_, i) => {
-		const shop = levelRules(stages[i]!).shop;
-		const count = i === stages.length - 1 ? 0 : i === 8 ? 2 : i === 2 ? 4 : 3;
-		expect(shopItems(shop)).toHaveLength(count);
-		expect(shop).toHaveLength(count);
-		if (i === 8) expect(shop).toEqual(['w.aurora', 'w.money']);
+	it('previews a new counter before every stage after the starting rocket pod', () => {
+		const counters = [
+			'w.axe',
+			't.legs',
+			't.racing',
+			'w.ricochet',
+			't.hover',
+			'w.drillAxe',
+			't.spiked',
+			'w.c4',
+			'w.rail',
+			'w.missile',
+			'w.beam',
+			'w.nuke',
+			'w.money',
+			'w.aurora',
+		];
+		const previous = new Set<string>();
+		stages.forEach((level, i) => {
+			const { shop } = levelRules(level);
+			expect(level.meta?.note).toBeTruthy();
+			if (i === stages.length - 1) return expect(shop).toEqual([]);
+			expect(shop[0]).toBe(counters[i]);
+			expect(previous.has(shop[0]!)).toBe(false);
+			expect(shopItems(shop)).toHaveLength(shop.length);
+			expect(new Set(shop).size).toBe(shop.length);
+			for (const key of shop) {
+				expect(shopPrice(freshSeat(), itemOfKey(key))).toBeGreaterThan(0);
+				previous.add(key);
+			}
+		});
 	});
 
-	it('brings in one new thing a stage: trees and walls, strips and tools, a shop, a river, boulders, turrets, rails', () => {
-		const has = (i: number, ch: string) => stages[i]!.rows.some((r) => r.includes(ch));
-		expect(stages[0]!.rows.join('').replace(/[.TB1234E]/g, '')).toBe('');
-		const firsts = [
-			['=', 1],
-			['$', 2],
-			['~', 3],
-			['R', 4],
-			['@', 5],
-			['+', 6],
-		] as const;
-		for (const [ch, at] of firsts) {
-			expect(has(at, ch)).toBe(true);
-			for (let k = 0; k < at; k++) expect(has(k, ch)).toBe(false);
+	it.each(ids)('stage %i gates gear behind combat or payment', (_, i) => {
+		const level = stages[i]!;
+		const cells = levelCells(level);
+		level.items.forEach((key, cell) => {
+			if (!key) return;
+			const id = itemOfKey(key);
+			expect(id).toBeGreaterThan(0);
+			if (gearKind(id)) expect(['@', '$']).toContain(cells[cell]);
+			if (cells[cell] === '@') expect(ITEMS[id]!.weapon).toBeDefined();
+			if (cells[cell] === '.') expect(ITEMS[id]!.money).toBeGreaterThan(0);
+		});
+		for (const foe of level.foes) if (foe.weapon || foe.special) expect(foe.level).toBeGreaterThanOrEqual(2);
+	});
+
+	it('introduces hazards in order and keeps the authored rail and turret settings', () => {
+		for (const [ch, stage] of Object.entries({
+			'=': 3,
+			'%': 4,
+			$: 4,
+			'@': 4,
+			I: 5,
+			'~': 6,
+			R: 7,
+			'>': 8,
+			L: 9,
+			X: 10,
+			O: 11,
+		})) {
+			expect(stages.findIndex((s) => s.rows.join('').includes(ch)) + 1).toBe(stage);
 		}
-		const tools = stages[1]!.items;
-		expect(tools).toContain('w.axe');
-		expect(tools).toContain('w.hammer');
+		for (const level of stages) {
+			const map = levelMap(level);
+			expect(map.rows).toEqual(level.rows);
+			expect(map.fixedTurrets).toEqual(level.fixedTurrets ?? {});
+		}
+		expect(stages.filter((s) => s.fixedTurrets)).toHaveLength(9);
+		expect(levelMap(stages[10]!).teleporterCycle).toHaveLength(4);
+	});
+
+	// Walk on stock wheels without buying, jumping, warping, riding or breaking steel.
+	// Only destructible cover may need to be cleared. Even an empty wallet must have a route.
+	it.each(ids)('stage %i has a free route to every enemy marker', (_, i) => {
+		const { fullState: s, fullConst: c } = new TanksGame({ ...campaignConfig(i), seed: 'route' });
+		const blocked = new Set<number>([
+			Tile.steel,
+			Tile.water,
+			Tile.rock,
+			Tile.stall,
+			Tile.turret,
+			Tile.station,
+			Tile.teleport,
+		]);
+		const queue = [c.corners[0]!];
+		const distance = new Map([[queue[0]!, 0]]);
+		for (const cell of queue) {
+			for (const next of [cell - 1, cell + 1, cell - c.w, cell + c.w]) {
+				if (next < 0 || next >= s.tile.length || Math.abs((next % c.w) - (cell % c.w)) > 1) continue;
+				if (distance.has(next) || blocked.has(s.tile[next]!) || wallBetween(s, c, cell, next)) continue;
+				distance.set(next, distance.get(cell)! + 1);
+				queue.push(next);
+			}
+		}
+		for (const cell of c.foeSpawns) expect(distance.has(cell), 'marker ' + cell).toBe(true);
+		if ([1, 4, 6, 8, 9, 11].includes(i))
+			expect(Math.max(...c.foeSpawns.map((cell) => distance.get(cell)!))).toBeGreaterThan(40);
+	});
+
+	it('keeps distant patrols in their sector and fixed guns armed before contact', () => {
+		const game = new TanksGame({ ...campaignConfig(11), seed: 'patrol' });
+		const { fullState: s, fullConst: c } = game;
+		for (let tick = 0; tick < 1200; tick++) game.processFrame([IDLE_INPUT]);
+		expect(s.phase).toBe(Phase.play);
+		expect(s.tanks[0]!.armor).toBe(s.tanks[0]!.maxArmor);
+		for (const cell of c.turrets) expect(s.tile[cell]).toBe(Tile.turret);
+		for (const t of s.tanks.slice(1).filter((t) => t.alive)) {
+			const [x, y] = cellCenter(c, t.home);
+			expect(Math.abs(t.x - x) + Math.abs(t.y - y)).toBeLessThan(6);
+		}
 	});
 
 	it('has a stage with more than one cart, on lines that turn', () => {
@@ -104,17 +193,38 @@ describe('the campaign files', () => {
 		}
 	});
 
-	it('starts an enemy that names an enemy start on it, and no other enemy there', () => {
-		const i = stages.findIndex((s) => s.foes.some((f) => typeof f.spawn === 'number'));
+	it.each(ids)('stage %i reserves distinct markers and can deploy every wave', (_, i) => {
 		const game = new TanksGame({ ...campaignConfig(i), seed: 'spawn' });
 		const c = game.fullConst;
-		stages[i]!.foes.forEach((f, k) => {
-			if (typeof f.spawn !== 'number') return;
+		const level = stages[i]!;
+		expect(level.foes.map((f) => f.cell).sort()).toEqual([...c.foeSpawns].sort());
+		let fallen = 0;
+		level.foes.forEach((f, k) => {
+			expect(f.after).toBeLessThanOrEqual(fallen);
+			if (!f.respawn) fallen++;
 			const t = game.fullState.tanks[1 + k]!;
-			expect([t.x, t.y]).toEqual(cellCenter(c, c.foeSpawns[f.spawn]!));
+			expect([t.x, t.y]).toEqual(cellCenter(c, f.cell!));
 		});
-		const starters = game.fullState.tanks.filter((t, k) => k > 0 && t.alive).map((t) => `${t.x},${t.y}`);
-		expect(new Set(starters).size).toBe(starters.length);
+	});
+
+	// Exercise the real reserve, win, wreck and coin sweep code. Take no turret bounties,
+	// sell no equipment and never farm a respawning escort.
+	it.each(ids)('stage %i can finish its waves and fund the next featured item solo', (_, i) => {
+		const game = new TanksGame({ ...campaignConfig(i), seed: 'payout' });
+		const { fullState: s, fullConst: c } = game;
+		for (let tick = 0; tick < TUNE.READY_FRAMES + 1200 && s.phase !== Phase.ended; tick++) {
+			if (s.phase === Phase.play) {
+				for (const [k, tank] of s.tanks.entries()) {
+					const p = c.config.players[k]!;
+					if (p.cpu && !p.respawn && tank.alive && tank.shield === 0) destroyTank(s, c, k, 0);
+				}
+			}
+			game.processFrame([IDLE_INPUT]);
+		}
+		expect(s.winner).toBe(0);
+		const first = levelRules(stages[i]!).shop[0];
+		if (first) expect(s.tanks[0]!.money).toBeGreaterThanOrEqual(shopPrice(freshSeat(), itemOfKey(first)));
+		if (i === 0) expect(s.tanks[0]!.money).toBe(56);
 	});
 
 	it('has a stage won on a target while the rest keep coming back', () => {

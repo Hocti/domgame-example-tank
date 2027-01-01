@@ -284,7 +284,7 @@ describe('every control is reachable on a pad', () => {
 	});
 
 	it('stage select: the campaign, locked stages included, and the drawn levels', async () => {
-		await expectNoIslands(await show('main', 'app-campaign'), 14);
+		await expectNoIslands(await show('main', 'app-campaign'), 19);
 		newLevel();
 		await expectNoIslands(await show('main', 'app-campaign', { tab: 1 }), 5);
 	});
@@ -351,7 +351,7 @@ describe('every control is reachable on a pad', () => {
 		expect([...root.querySelectorAll('[aria-label=Kills]')].map((cell) => cell.textContent?.trim().slice(-1))).toEqual(['2', '4']);
 		expect(root.querySelectorAll('td app-list')).toHaveLength(2);
 		expect(root.querySelector('[role=tablist]')).toBeNull();
-		await expectNoIslands(root, 18);
+		await expectNoIslands(root, 20);
 	});
 
 	it('level editor: the list of levels and the editor menu', async () => {

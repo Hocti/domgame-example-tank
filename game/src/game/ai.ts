@@ -163,8 +163,12 @@ function cellCost(s: TanksState, c: TanksConst, t: TankState, cell: number): num
 	return CLOSED;
 }
 
-/** Fills `dist` / `prev` with the cheapest route from `start` to every cell. */
-function route(s: TanksState, c: TanksConst, i: number, start: number): void {
+// A quiet campaign patrol holds its bend until provoked. Keep the search local on long maps.
+// Expand the search back to the tank when a chase has taken it outside that sector.
+const PATROL_RADIUS = 3; // **tuning** cells from the authored marker
+
+/** Fills `dist` and `prev` with the cheapest routes from the current cell. */
+function route(s: TanksState, c: TanksConst, i: number, start: number, patrol?: number): void {
 	const n = c.w * c.h;
 	if (dist.length !== n) {
 		dist = new Float64Array(n);
@@ -176,6 +180,8 @@ function route(s: TanksState, c: TanksConst, i: number, start: number): void {
 	done.fill(0);
 	dist[start] = 0;
 	const t = s.tanks[i]!;
+	const hx = t.home % c.w;
+	const hy = Math.floor(t.home / c.w);
 	const occupied = new Set<number>();
 	s.tanks.forEach((o, j) => {
 		if (j !== i && o.alive) occupied.add(cellAt(c, o.x, o.y));
@@ -211,6 +217,18 @@ function route(s: TanksState, c: TanksConst, i: number, start: number): void {
 			if (nx < 0 || ny < 0 || nx >= c.w || ny >= c.h) continue;
 			const to = ny * c.w + nx;
 			if (wallBetween(s, c, at, to)) continue;
+			if (patrol !== undefined) {
+				if (Math.abs(nx - hx) + Math.abs(ny - hy) > patrol) continue;
+				const tile = s.tile[to]!;
+				if (
+					isBlock(tile) ||
+					tile === Tile.teleport ||
+					tile === Tile.station ||
+					tile === Tile.lava ||
+					tile === Tile.zap
+				)
+					continue;
+			}
 			const cost = cellCost(s, c, t, to);
 			if (cost >= CLOSED) continue;
 			const total =
@@ -287,25 +305,28 @@ function watch(s: TanksState, c: TanksConst, i: number): boolean {
  * Somewhere to roam to: a reachable cell near a spot drawn afresh every `ROAM_FRAMES`, a little of
  * the way toward the nearest enemy — searching, so a patrol drifts the right way without knowing.
  */
-function roamGoal(s: TanksState, c: TanksConst, i: number, start: number): number {
+function roamGoal(s: TanksState, c: TanksConst, i: number, start: number, patrol?: number): number {
 	const t = s.tanks[i]!;
 	const team = c.config.players[i]!.team;
 	let near = Infinity;
 	let lean = [0, 0];
-	s.tanks.forEach((o, j) => {
-		if (!o.alive || c.config.players[j]!.team === team) return;
-		const d = Math.abs(o.x - t.x) + Math.abs(o.y - t.y);
-		if (d < near) {
-			near = d;
-			lean = [Math.round((o.x - t.x) * ROAM_LEAN), Math.round((o.y - t.y) * ROAM_LEAN)];
-		}
-	});
+	if (patrol === undefined)
+		s.tanks.forEach((o, j) => {
+			if (!o.alive || c.config.players[j]!.team === team) return;
+			const d = Math.abs(o.x - t.x) + Math.abs(o.y - t.y);
+			if (d < near) {
+				near = d;
+				lean = [Math.round((o.x - t.x) * ROAM_LEAN), Math.round((o.y - t.y) * ROAM_LEAN)];
+			}
+		});
 	const [ox, oy] = frameDraw(c.seed, Math.floor(s.tick / ROAM_FRAMES), `cpu:${i}`, 'roam', (r) => [
 		r.int(-ROAM_REACH, ROAM_REACH),
 		r.int(-ROAM_REACH, ROAM_REACH),
 	]);
-	const gx = (start % c.w) + ox! + lean[0]!;
-	const gy = Math.floor(start / c.w) + oy! + lean[1]!;
+	const origin = patrol === undefined ? start : t.home;
+	const returning = patrol !== undefined && patrol > PATROL_RADIUS;
+	const gx = (origin % c.w) + (returning ? 0 : ox! + lean[0]!);
+	const gy = Math.floor(origin / c.w) + (returning ? 0 : oy! + lean[1]!);
 	let goal = -1;
 	let best = Infinity;
 	const guarded = (cell: number): boolean =>
@@ -339,11 +360,19 @@ function plan(s: TanksState, c: TanksConst, i: number, lv: Level, hunting = true
 	const ai = t.ai;
 	const start = cellAt(c, t.x, t.y);
 	const team = c.config.players[i]!.team;
-	route(s, c, i, start);
+	const patrol =
+		!hunting && c.config.stage !== undefined && !s.shrinking
+			? Math.max(
+					PATROL_RADIUS,
+					Math.abs((start % c.w) - (t.home % c.w)) +
+						Math.abs(Math.floor(start / c.w) - Math.floor(t.home / c.w))
+				)
+			: undefined;
+	route(s, c, i, start, patrol);
 	if (!hunting) {
 		ai.target = -1;
 		ai.errand = true;
-		const goal = roamGoal(s, c, i, start);
+		const goal = roamGoal(s, c, i, start, patrol);
 		let step = goal;
 		while (step >= 0 && step !== start && prev[step] !== start) step = prev[step]!;
 		ai.step = step === start ? -1 : step;

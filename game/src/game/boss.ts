@@ -1,4 +1,4 @@
-// The bosses of the last two stages: tanks three cells across — one alone against the player,
+// The tank bosses before the final robot: tanks three cells across — one alone against the player,
 // then three at once.
 //
 // It is a `TankState` like any other — shells, blasts and blows find it through the same rules —

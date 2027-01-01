@@ -118,7 +118,7 @@ export class HowToPanel extends AnimPanel {
 			case 0:
 				return html`<p class="mb-4 text-[1.1rem] text-white/85">
 						${t(
-							'Be the last tank rolling. Every cell holds something: break the terrain, grab what is inside, and spend your coins in the shops.'
+							'In campaign, destroy the marked tanks. Break fixed turrets and hunt armed veterans for gear. Spend your coins before the next stage.'
 						)}
 					</p>
 					<div class="flex flex-col gap-2 text-[1.15rem]">
@@ -148,14 +148,14 @@ export class HowToPanel extends AnimPanel {
 					${[
 						this.row('o-tree', t('Tree — four cannon shells, or one swing of the axe.')),
 						this.row('o-brick', t('Brick wall — four cannon shells, or one swing of the hammer.')),
-						this.row('o-rock', t('Rock — shells bounce off. Drill through it.')),
+						this.row('o-rock', t('Rock — drill through or look for a brick seam.')),
 						this.row(
 							'w-axe',
 							t(
 								'Fire at a block from up close with the right tool in the boot, and the axe, hammer or drill axe swings by itself. Your weapon stays in hand.'
 							)
 						),
-						this.row('o-wall', t('Black wall — on the line between two cells. Nothing breaks it.')),
+						this.row('o-wall', t('Black walls block driving and gunfire. Jump a thin wall with spring legs or lob a mortar over it.')),
 						this.row(
 							'o-shop',
 							t('Shop — the door opens only if you can pay the price on the sign. Walking in is buying.')
@@ -171,7 +171,7 @@ export class HowToPanel extends AnimPanel {
 						this.row(
 							'o-mud',
 							t(
-								'Mud — slows a tank to 40% of its speed; the hover skirt glides over it. The best loot hides in the middle.'
+								'Mud slows most tyres to 40% speed. Hover skirts glide over it.'
 							)
 						),
 						this.row(
@@ -189,18 +189,18 @@ export class HowToPanel extends AnimPanel {
 								'Rails — pay the fare at a station to ride to the other end. Nothing can hurt you on the cart, and it runs over any tank on the track.'
 							)
 						),
-						this.row('o-teleport', t('Teleporter — drive in, come out at its twin.')),
+						this.row('o-teleport', t('Teleporter — a pad sends you to the next pad in its circuit.')),
 						this.row('o-tank', t('Tanks are no wall to each other: drive through, but slowly.')),
 						this.row(
 							'ui-clock',
 							t(
-								'Time limit — a stage lasts two minutes. In the last 30 seconds the arena blows up ring by ring from the outside; a tank on a ring that goes is destroyed.'
+								'Timed stages collapse from the outside in over the last 30 seconds. Leave a ring before it falls. Boss stages have no clock.'
 							)
 						),
 						this.row(
 							'ui-boss',
 							t(
-								'The boss — the last two stages: one, then three at once. Three cells across and slow to turn; its plating shrugs off most of a hit, so shoot the glowing core at its back. Everything it does shows on the ground first: get out of the red.'
+								'Stage 13 has one giant tank and Stage 14 has three. Hit their backs for fivefold damage. In Stage 15, target the robot’s chest during a sweep or stomp.'
 							)
 						),
 						this.row(

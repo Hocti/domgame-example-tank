@@ -115,6 +115,12 @@ class Table {
 		return this.lines[row]!;
 	}
 
+	/** Field stalls use price. Campaign shops can price the same gear against a different income. */
+	prices(row: number) {
+		const price = this.num(row, 'price', 0);
+		return { price, campaignPrice: this.str(row, 'campaign_price') ? this.num(row, 'campaign_price', 1) : price };
+	}
+
 	/** A number; a blank cell is 0. */
 	num(row: number, column: string, min = -Infinity): number {
 		const raw = this.rows[row]!.get(column) ?? '';
@@ -217,7 +223,7 @@ function readWeapons(text: string): { stats: WeaponStats[]; charged: ChargedShot
 			stun: tab.num(r, 'stun', 0),
 			recoil: tab.num(r, 'recoil', 0),
 			windup: tab.num(r, 'windup', 0),
-			price: tab.num(r, 'price', 0),
+			...tab.prices(r),
 		};
 	});
 	const charged: ChargedShot[] = [];
@@ -272,7 +278,7 @@ function readTires(text: string): TireStats[] {
 			mud: tab.num(r, 'mud', 0),
 			ram: tab.num(r, 'ram', 0),
 			dashCd: tab.num(r, 'dash_cd', 0),
-			price: tab.num(r, 'price', 0),
+			...tab.prices(r),
 		};
 	});
 }
@@ -284,7 +290,7 @@ function readItems(text: string): ItemStats[] {
 	const stats = keys.map((key) => {
 		const r = at.get(key)!;
 		return {
-			price: tab.num(r, 'price', 0),
+			...tab.prices(r),
 			money: tab.num(r, 'money', 0),
 			amount: tab.num(r, 'amount', 0),
 			frames: tab.num(r, 'frames', 0),
@@ -330,8 +336,11 @@ export function applyTuning(text: TuningText): void {
 	tires.forEach((stats, k) => Object.assign(TIRES[k]!, stats));
 	items.forEach((stats, k) => Object.assign(ITEMS[k + 1]!, stats));
 	for (const def of ITEMS) {
-		if (def.weapon !== undefined) def.price = WEAPONS[def.weapon]!.price;
-		if (def.tire !== undefined) def.price = TIRES[def.tire]!.price;
+		const gear = def.weapon !== undefined ? WEAPONS[def.weapon] : def.tire !== undefined ? TIRES[def.tire] : undefined;
+		if (gear) {
+			def.price = gear.price;
+			def.campaignPrice = gear.campaignPrice;
+		}
 	}
 	Object.assign(TUNE, objects);
 	fingerprint = hashOf(text);

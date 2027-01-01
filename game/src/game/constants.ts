@@ -11,7 +11,7 @@ export const SHELL_R = 0.09;
 export const BOSS_HALF = 1.4;
 /** The boss as a shot sees it: a circle round its middle. */
 export const BOSS_HIT_R = 1.4;
-/** Half the side of the giant robot (stage 10): five cells across. */
+/** Half the side of the giant robot (final stage): five cells across. */
 export const ROBOT_HALF = 2.4;
 export const ROBOT_HIT_R = 2.3;
 /** How close a shot must pass to a bomb or a rocket in flight to set it off. */

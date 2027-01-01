@@ -42,8 +42,8 @@ BACK_HOLD_FRAMES,30,Frames a step-back button (previous weapon / previous tyres)
 POD_STAGE_BONUS,3,Rounds the rocket pod gains at the start of a stage when it is carried from the stage before (they pile up)
 SHOP_REPAIR_PRICE,0.5,Coins per HP the shop between stages charges to repair
 SHOP_SELL_SHARE,0.5,Share of its price the shop between stages pays for gear sold
-PERM_UP_SCALE,1.5,Field pickups of strength added by each permanent upgrade and the price multiplier for the first level
-PERM_UP_PRICE_STEP,0.5,Extra units of the field item price per permanent level already bought
+PERM_UP_SCALE,1.5,Field pickups of strength added by each permanent upgrade
+PERM_UP_PRICE_STEP,0.4,Extra share of the first campaign price per upgrade level already bought
 PERM_UP_MAX,10,"Most permanent levels of each: hull, energy tank, generator, armour plating"
 # auto-aim (Settings › Controls): firing with nothing aiming turns the turret to the weakest enemy in a clear straight line
 AUTO_AIM_RANGE,9,Farthest enemy auto-aim turns to
@@ -194,7 +194,7 @@ HERO_PILLAR_COOLDOWN,900,Frames between two pillars of light (the special weapon
 HERO_CHARGE_WINDUP,15,Frames its spikes come out before the charge (dash); the CPU boss waits BOSS_CHARGE_WINDUP
 HERO_CHARGE_COOLDOWN,150,Frames between two charges
 HERO_RECOVER,12,Frames it stands after an attack (the CPU boss waits BOSS_RECOVER)
-# the giant robot of stage 10: five cells across, alone against the player, the BOSS_ rows for its plating, damage share, bulk and rage. Its eye shells are cannon shells
+# the giant robot of the final stage: five cells across, alone against the player, the BOSS_ rows for its plating, damage share, bulk and rage. Its eye shells are cannon shells
 ROBOT_HP,7000,
 ROBOT_HAND_HP,2000,HP per robot hand
 ROBOT_HAND_LASER_WINDUP,36,Frames to telegraph a finger laser attack

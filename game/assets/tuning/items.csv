@@ -3,22 +3,22 @@
 # amount: what one pick-up gives — HP for a repair kit, the permanent gain for an upgrade (atkUp: extra share of damage, 0.15 = +15%), the multiplier for overdrive and turbo.
 # twinShot / tripleShot: for frames, the gun in hand fires in four cardinal directions / three ways, amount headings apart (256 = full turn).
 # frames: how long a timed boost lasts (60 = one second); for the crown of a score match, how long it lies where its wearer fell (amount: the points for picking it up). max: how many of that upgrade one tank can stack (0 = no limit); past it, the pick-up is worth duplicate_refund coins instead.
-id,name,price,money,amount,frames,max
-coin,Coin,0,1,,,
-cash,Banknote,0,5,,,
-bag,Money bag,0,15,,,
-gem,Gem,0,40,,,
-heart,Repair kit,6,,25,,
-battery,Battery,4,,,,
-regenUp,Generator,15,,0.04,,5
-mpUp,Energy tank,12,,10,,5
-hpUp,Reinforced hull,12,,10,,5
-cannonUp,Cannon upgrade,18,,,,1
-power,Overdrive,8,,2,600,
-haste,Turbo,6,,1.5,600,
-barrier,Barrier,8,,,360,
-atkUp,Attack upgrade,15,,0.15,,3
-armorUp,Armour plating,12,,10,,3
-crown,Crown,,,2,600,
-twinShot,Four-way shot,8,,,600,
-tripleShot,Triple shot,8,,21,600,
+id,name,price,money,amount,frames,max,campaign_price
+coin,Coin,0,1,,,,
+cash,Banknote,0,5,,,,
+bag,Money bag,0,15,,,,
+gem,Gem,0,40,,,,
+heart,Repair kit,6,,25,,,
+battery,Battery,4,,,,,
+regenUp,Generator,15,,0.04,,5,45
+mpUp,Energy tank,12,,10,,5,25
+hpUp,Reinforced hull,12,,10,,5,35
+cannonUp,Cannon upgrade,18,,,,1,55
+power,Overdrive,8,,2,600,,
+haste,Turbo,6,,1.5,600,,
+barrier,Barrier,8,,,360,,
+atkUp,Attack upgrade,15,,0.15,,3,80
+armorUp,Armour plating,12,,10,,3,50
+crown,Crown,,,2,600,,
+twinShot,Four-way shot,8,,,600,,
+tripleShot,Triple shot,8,,21,600,,

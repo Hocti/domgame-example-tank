@@ -302,7 +302,7 @@ describe('the campaign, between stages', () => {
 		const before = seat.money;
 		expect(buy(seat, Item.hpUp)).toBe(true);
 		expect([seat.ups.hp, seat.hp]).toEqual([1, hp + ITEMS[Item.hpUp]!.amount * TUNE.PERM_UP_SCALE]);
-		expect(before - seat.money).toBe(Math.ceil(ITEMS[Item.hpUp]!.price * TUNE.PERM_UP_SCALE * 1.5));
+		expect(before - seat.money).toBe(ITEMS[Item.hpUp]!.campaignPrice);
 		const next = shopPrice(seat, Item.hpUp);
 		expect(next).toBeGreaterThan(before - seat.money);
 		const beforeSecond = seat.money;
@@ -317,11 +317,23 @@ describe('the campaign, between stages', () => {
 		expect(maxed.ups.regen).toBe(1);
 		const coins = seat.money;
 		const back = sellPrice(seat, 'weapon');
-		expect(back).toBe(Math.floor(ITEMS[weaponItem(Weapon.shotgun)]!.price * TUNE.SHOP_SELL_SHARE));
+		expect(back).toBe(Math.floor(ITEMS[weaponItem(Weapon.shotgun)]!.campaignPrice * TUNE.SHOP_SELL_SHARE));
 		expect(sell(seat, 'weapon')).toBe(true);
 		expect([seat.kit.weapon, seat.money]).toEqual(['cannon', coins + back]);
 		expect(sell(seat, 'weapon')).toBe(false);
 		expect(buy({ ...freshSeat(), money: 0 }, Item.mpUp)).toBe(false);
+	});
+
+	it('makes the opening purchase a choice and raises the cost of stacking attack', () => {
+		const seat = { ...freshSeat(), money: 56 };
+		expect(shopPrice(seat, Item.hpUp)).toBe(35);
+		expect(buy(seat, weaponItem(Weapon.hammer))).toBe(true);
+		expect(buy(seat, Item.hpUp)).toBe(false);
+		expect(buy(seat, weaponItem(Weapon.axe))).toBe(true);
+		expect(shopPrice(seat, Item.atkUp)).toBe(80);
+		seat.ups.atk = 1;
+		expect(shopPrice(seat, Item.atkUp)).toBe(112);
+		expect(ITEMS[weaponItem(Weapon.hammer)]!.price).toBe(8);
 	});
 
 	it('sells ten equal upgrade gains with a higher price at each level', () => {
@@ -513,7 +525,7 @@ describe('the tag over a tank', () => {
 		five.players.forEach((p, i) => {
 			if (p.cpu) expect(seatTag(five, i)).toBe(p.target ? 'TARGET' : '');
 		});
-		const boss = campaignConfig(7);
+		const boss = campaignConfig(12);
 		expect(seatTag(boss, 1)).toBe('BOSS');
 		expect(seatTag({ mapId: 'meadow', players: [human(0), cpu(1)], timeLimitSec: 0 }, 1)).toBe('CPU');
 	});

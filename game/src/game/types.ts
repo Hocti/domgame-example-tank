@@ -144,7 +144,7 @@ export type PlayerSetup = {
 	 * the middle of the arena; several take the corners the player does not.
 	 */
 	boss?: boolean;
-	/** With `boss`: the giant robot of stage 10 — five cells across, driven by `robot.ts`. */
+	/** With `boss`: the giant robot of the final stage — five cells across, driven by `robot.ts`. */
 	robot?: boolean;
 	/** What it starts with in hand instead of the starting kit: the gear carried over from the stage before. */
 	kit?: Kit;

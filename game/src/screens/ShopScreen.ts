@@ -188,11 +188,13 @@ export class ShopScreen extends AnimScreen {
 	render() {
 		const { stage, kills } = this.visit;
 		const stages = campaignStages();
-		if (!stages[stage]) return html``;
+		const next = stages[stage];
+		if (!next) return html``;
 		const cleared = stages[stage - 1];
 		const items = cleared ? shopItems(levelRules(cleared).shop) : [];
 		return html`<div class="absolute inset-0 flex flex-col items-center gap-2 pb-28 pt-3">
-			<h2 class="text-[1.9rem] font-black">${t('Stage {{n}}', { n: stage + 1 })} · ${t('Shop')}</h2>
+			<h2 class="text-[1.9rem] font-black">${t('Stage {{n}}', { n: stage + 1 })} · ${t(next.name)} · ${t('Shop')}</h2>
+			${next.meta?.note ? html`<p class="w-[90%] max-w-[56rem] text-center text-[1.05rem] text-white/85">${t(next.meta.note)}</p>` : ''}
 			<div class="min-h-0 w-[94%] flex-1" style=${`max-width:${this.seats.length * 20 + 2}rem`}>
 				<app-scroll>
 					<app-list class="block text-[1rem]">

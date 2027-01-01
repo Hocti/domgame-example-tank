@@ -97,6 +97,7 @@ export type WeaponStats = {
 	/** A blow weapon: frames from the press to the blow landing, on top of its cooldown. */
 	windup: number;
 	price: number;
+	campaignPrice: number;
 };
 
 /** `icon` names the weapon's picture, `assets/icons/<icon>.svg`. */
@@ -258,6 +259,7 @@ function unset(): WeaponStats {
 		recoil: 0,
 		windup: 0,
 		price: 0,
+		campaignPrice: 0,
 	};
 }
 
@@ -363,6 +365,7 @@ export type TireStats = {
 	ram: number;
 	dashCd: number;
 	price: number;
+	campaignPrice: number;
 };
 
 export type TireDef = TireLook & TireStats & { icon: string };
@@ -422,6 +425,7 @@ export const TIRES: readonly TireDef[] = TIRE_KEYS.map((k) => ({
 	ram: 0,
 	dashCd: 0,
 	price: 0,
+	campaignPrice: 0,
 }));
 export const TIRE_COUNT = TIRES.length;
 
@@ -437,6 +441,7 @@ type ItemLook = {
 /** One row of `items.csv`; a weapon's or a tyre's item is priced in that file instead. */
 export type ItemStats = {
 	price: number;
+	campaignPrice: number;
 	/** Coins and gems: what it is worth. */
 	money: number;
 	/** What one pick-up gives: HP, an upgrade's gain, a boost's multiplier. */
@@ -507,7 +512,7 @@ const BASIC_LOOKS: readonly ItemLook[] = [
 ];
 export const ITEM_KEYS_BASIC = Object.keys(Item) as ItemKey[];
 
-const noStats = (): ItemStats => ({ price: 0, money: 0, amount: 0, frames: 0, max: 0 });
+const noStats = (): ItemStats => ({ price: 0, campaignPrice: 0, money: 0, amount: 0, frames: 0, max: 0 });
 
 /** The item that grants weapon `w` (there is none for the cannon). */
 export function weaponItem(w: number): number {

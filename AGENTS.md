@@ -64,8 +64,8 @@ Run it: `pnpm shell -F shell-web -Game tanks` (web), `pnpm play steam -G tanks` 
 | `stages.ts` | the campaign: the stage files once read (`campaignStages`), what kind of enemies a stage has (`stageKind`) |
 | `shop.ts` | the shop between two stages: repair, the stage file's offers, the upgrades, selling back |
 | `items.ts` | weapons, tyres, items: what each one is (icon, name, help, kind). Their numbers come from the CSVs |
-| `boss.ts` | the bosses of stages 8–10: their attacks (`BossMove`), their wind-ups, their bulk (crushing, trampling, keeping off each other); the player's own boss (`hero`) |
-| `robot.ts` | the giant robot of stage 10: its moves (punch, sweep, stomp, rain, whirl), its fists in flight, its gatling eyes |
+| `boss.ts` | the bosses of stages 13–15: their attacks (`BossMove`), their wind-ups, their bulk (crushing, trampling, keeping off each other); the player's own boss (`hero`) |
+| `robot.ts` | the giant robot of stage 15: its moves (punch, sweep, stomp, rain, whirl), its fists in flight, its gatling eyes |
 | `constants.ts` | FPS, the collision sizes, and `TUNE` — the numbers of `objects.csv` |
 | `tuning.ts` | reads and checks the four CSVs, puts their numbers in play, `tuningFingerprint()` |
 | `ai.ts` | the CPU driver — runs inside the simulation, from state only |
@@ -111,17 +111,17 @@ Rules a change here must keep — they are what lets this match run online throu
 | Gear picked up | A first pickup can equip the weapon or tyre unless **Settings › Controls › Put on new gear** is off. Repeat pickups keep the selected main weapon and tyres. A different special from the field drops the old one with its remaining rounds. The same special refills. Field upgrades float their localized name above the tank | `collect` |
 | Turret | Points where the seat aims (`TankInput.aim`); with nothing aiming it faces the way the hull does. Aiming never fires | `stepTank` |
 | Waves | A solo match (`MatchConfig.solo`: a campaign stage or a drawn level) opens with a few weak enemies (`PlayerSetup.hp`) on the level's enemy starts (`E`, `TanksConst.foeSpawns`; `Foe.spawn` names one), the players on starts `1`–`4` in order. A reinforcement (`PlayerSetup.after`) waits as `TankState.reserve` until that many of its side are destroyed for good, then rolls out shielded at the enemy start farthest from every tank. The match is not won while one waits | `deploy`, `checkWinner` |
-| Enemy sight | An enemy of a stage with `Foe.sight` (`line`: a lane `SIGHT_LINE_n` long out of its hull, stopped by what stops a shell; `circle`: `SIGHT_CIRCLE_n` round it, through anything — n its grade) **roams and never fires until a player is in it** (or hits it). Then it hunts with its sight `SIGHT_GROW` (1.2×) longer, a line sight turning to follow, until nobody has been in it for `SIGHT_LOSE_FRAMES`. Roaming goals drift a little toward the nearest player and keep off turrets. Drawn: a faint lane or ring while roaming, a red mark while hunting. Bosses and versus CPUs always know (owner, 2026-12-14) | `ai.ts`'s `spots`, `watch`, `roamGoal`; `render.ts`'s `drawSights` |
-| Winning a stage | `rules.win` `all`: every enemy that does not `respawn`. `targets`: every enemy marked `target` (`MatchConfig.targets`); the others never hold their side in. A `respawn` enemy comes back at the quietest enemy start `RESPAWN_FRAMES` after each wreck, with its weapons. Lost when no player is left. A campaign clear collects the remaining map coins, including under cover, and divides the total among the winning seats | `checkWinner`, `collectVictoryCoins`, `respawn` |
-| Enemy grades | `Foe.level` is the CPU level and the grade (`PlayerSetup.grade`, `foeGrade`, `FOE*` rows of `objects.csv`): an ordinary enemy has no armour and does half a player's damage with the same weapon, a seasoned one a little armour and three quarters, an elite a player's armour and full damage. Elites wait for the last two stages. **An enemy of a stage never buys, and picks up by its grade**: ordinary nothing (coins and gear stay where they lie), seasoned weapons but no special weapon, elite everything but money. Its wreck is worth `FOEn_REWARD` (10 / 25 / 50). A versus CPU is always a player's equal | `soloPlayers`, `pickups.ts`'s `takes`, `buy` |
+| Enemy sight | An enemy of a stage with `Foe.sight` (`line`: a lane `SIGHT_LINE_n` long out of its hull, stopped by what stops a shell; `circle`: `SIGHT_CIRCLE_n` round it, through anything — n its grade) **roams and never fires until a player is in it** (or hits it). Then it hunts with its sight `SIGHT_GROW` (1.2×) longer, a line sight turning to follow, until nobody has been in it for `SIGHT_LOSE_FRAMES`. Before contact, campaign patrols guard their marker within three cells until the collapse. Drawn levels retain the roaming bias toward players. Drawn: a faint lane or ring while roaming, a red mark while hunting. Bosses and versus CPUs always know (owner, 2026-12-14) | `ai.ts`'s `spots`, `watch`, `roamGoal`; `render.ts`'s `drawSights` |
+| Winning a stage | `rules.win` `all`: every enemy that does not `respawn`. `targets`: every enemy marked `target` (`MatchConfig.targets`); the others never hold their side in. A `respawn` enemy comes back at its authored cell or, without one, the quietest enemy start `RESPAWN_FRAMES` after each wreck, with its weapons. Lost when no player is left. A campaign clear collects the remaining map coins, including under cover, and divides the total among the winning seats | `checkWinner`, `collectVictoryCoins`, `respawn` |
+| Enemy grades | `Foe.level` is the CPU level and the grade (`PlayerSetup.grade`, `foeGrade`, `FOE*` rows of `objects.csv`): an ordinary enemy has no armour and does half a player's damage with the same weapon, a seasoned one a little armour and three quarters, an elite a player's armour and full damage. Elites first appear in stage 11. **An enemy of a stage never buys, and picks up by its grade**: ordinary nothing (coins and gear stay where they lie), seasoned weapons but no special weapon, elite everything but money. Its wreck is worth `FOEn_REWARD` (10 / 25 / 50). A versus CPU is always a player's equal | `soloPlayers`, `pickups.ts`'s `takes`, `buy` |
 | Wrecks | A wreck leaves its reward plus half its coins in coin-based modes, and eligible gear in every mode. In versus, the points leader (crown wearer breaks a tie) in score mode or sole kill leader in survival drops all droppable gear; other tanks keep the held weapon, and tanks tied for last below another player also keep all tyres. Kept gear survives respawn. Wrecks never drop repairs or timed boosts. Coins already on the ground can give way to dropped gear. | `destroyTank`, `gearOf`, `dropLoot` |
 | Auto skirt | Driving into water with a hover skirt owned puts it on; clear of the water, the old tyre goes back on. While it is on by itself the stick keeps the old tyre's steering (`steeringTire`) | `autoTire` |
 | Tools (blow weapons) | The axe, hammer, drill axe and laser sword are **never held** (`isTool`, `isHeld`): no pick, swap or pick-up puts one in hand (owner, 2026-12-12). Firing at a tree / brick / rock right in front swings the owned one that breaks it best, if it beats the weapon in hand; **up against an enemy** (within a blow's reach, or overlapping) firing swings the owned one that hits a tank hardest. They are the `melee` slot of `weapons.csv`. **Each fights its own way** (owner, 2026-12-18): the axe swings fast; the hammer winds up `windup` frames (nothing freezes or knocks back its wielder meanwhile) and comes down for one huge blow on anything within its `splash`; the drill grinds every frame. A blow that lands freezes the enemy `MELEE_STOP_FRAMES`, and a drill holds it frozen as long as it grinds — so a tank with only a blow weapon wins a fight that starts one cell apart. A CPU with nothing better than the cannon charges in and dashes the last stretch (`ai.ts`'s `brawler`). A blow lands `MELEE_REACH` in front and reaches `MELEE_RADIUS` round that point (both 30% longer, owner 2026-12-13), and **reaches an enemy up to `MELEE_GAP` (one cell) off the hull within `MELEE_ARC` of the turret** — not only one touching (owner, 2026-12-14; `blowLands`). `weapon` never changes; `swingWith` is what the renderer draws; the HUD lists the owned tools in a strip of their own under the card, "Melee" (`renderTools`) | `toolFor` |
 | Lives | `MatchConfig.lives` (versus, last tank standing: 1–3; a score match does not count them). Every extra life costs `LIFE_HP_CUT` max HP. A destroyed tank with lives left returns to its corner after `RESPAWN_FRAMES` with the starting kit and a shield; it keeps kills and money, minus the half its wreck dropped | `hurtTank`, `respawn` |
-| Time limit | `MatchConfig.timeLimitSec`: `SOLO_TIME_LIMIT` (120 s) for a campaign stage and a drawn level (none for a sandbag level), the setup's choice in versus (a score match has the clock but no collapse — see The score match). Over its last `SHRINK_FRAMES` (30 s) the arena collapses ring by ring from the outside, the innermost ring as the time runs out. A collapsed cell is `Tile.gone`: nothing lies in it, no tank can drive its middle onto it, and a tank standing on a cell that goes is destroyed, shield or not. Nobody left is a draw — a stage lost. A respawn or a reinforcement lands on the nearest ground still there. CPUs leave doomed ground `FLEE_FRAMES` ahead | `shrink.ts`, `ai.ts`'s `doomed` |
+| Time limit | `MatchConfig.timeLimitSec`: 120–215 s for stages 1–12, unlimited for bosses, `SOLO_TIME_LIMIT` (120 s) by default for a drawn level (none for sandbags), the setup's choice in versus (a score match has the clock but no collapse — see The score match). Over its last `SHRINK_FRAMES` (30 s) the arena collapses ring by ring from the outside, the innermost ring as the time runs out. A collapsed cell is `Tile.gone`: nothing lies in it, no tank can drive its middle onto it, and a tank standing on a cell that goes is destroyed, shield or not. Nobody left is a draw — a stage lost. A respawn or a reinforcement lands on the nearest ground still there. CPUs leave doomed ground `FLEE_FRAMES` ahead | `shrink.ts`, `ai.ts`'s `doomed` |
 | Bomb slot | A weapon whose `slot` is `bomb` (bomb, C4, mortar, rocket) goes in a slot of its own (`TankState.bomb`) with **its own button** (`TankInput.bomb`: LB, X, the middle mouse button, a touch button; owner, 2026-12-14). It is never swapped to; one picked up replaces the one before. The slot has no rounds: each use costs its energy (`cost`) and waits its `cooldown` (`bombCd`). A bomb is dropped where the tank stands (`BOMBS_PER_TANK` at once), C4 is planted and, with `C4_PER_TANK` down, the next press sets them all off, a mortar shell is lobbed along the turret (`mortarMark` draws where it lands). The single rocket accelerates like a pod rocket and deals 60% of mortar damage. The four bomb-slot weapons explode across a two-tile square. | `fireBomb`, `loadBomb`, `ai.ts`'s `bombsAway` |
 | Carried from a stage | Clearing a stage records, per player, what the next one starts with (`settings.campaign.runs[next]`, the last clear): the coins, the gear that was **on** — weapon in hand, special weapon with its rounds, tyres, the bomb slot, every melee tool owned, by key — the HP left (at least 1, at most the carried maximum) and the permanent upgrades, attack and the charger (`Kit.hp`, `Kit.ups`; owner, 2026-12-14). **Losing a stage takes the bomb and the melee tools away** from that stage's record (`recordLoss`); the rest stays. Hull, energy tank, generator and armour picked up on the field last only that stage. The rest of what was owned is not carried. **The rocket pod's rounds pile up**: carried with any left, the next stage adds `POD_STAGE_BONUS` (3) to them, with no ceiling; an empty slot means the usual full pod. Bought special rounds carry and retry at the saved count. The shop between stages edits the same record | `store/campaign.ts`, `fitKit` |
-| The shop between stages | **Only after a stage is cleared** (owner, 2026-12-14): Next stage on the result panel opens `ShopScreen`; picking a stage at stage select starts it at once. In it: per player (all players share a table, each with their own column) repair for `SHOP_REPAIR_PRICE` coins an HP, as much as there is money for; the items the cleared stage's file sells (`rules.shop`); **the permanent upgrades** — hull, energy tank, armour plating, generator: each `PERM_UP_SCALE` (1.5) times a field pick-up's `amount` per level, up to `PERM_UP_MAX` (10). The upgrade prices are 50% higher, including the attack and cannon upgrades. Each seat can buy each upgrade once at that stage’s shop, even after reopening. The five-level saves convert to twice the levels to keep their strength; sell the weapon, special weapon or tyres back for `SHOP_SELL_SHARE` of the price. Nothing in it is random. Every sale is saved at once | `game/shop.ts`, `screens/ShopScreen.ts` |
+| The shop between stages | **Only after a stage is cleared** (owner, 2026-12-14): Next stage on the result panel opens `ShopScreen`; picking a stage at stage select starts it at once. In it: per player (all players share a table, each with their own column) repair for `SHOP_REPAIR_PRICE` coins an HP, as much as there is money for; the items the cleared stage's file sells (`rules.shop`); **the permanent upgrades** — hull, energy tank, armour plating, generator: each `PERM_UP_SCALE` (1.5) times a field pick-up's `amount` per level, up to `PERM_UP_MAX` (10). The three gear CSVs set `campaign_price` separately from the field stall price. Repeated levels including attack add `PERM_UP_PRICE_STEP` (40%) of the initial price per level. Each seat can buy each upgrade once at that stage’s shop, even after reopening. The five-level saves convert to twice the levels to keep their strength; sell the weapon, special weapon or tyres back for `SHOP_SELL_SHARE` of the price. Nothing in it is random. Every sale is saved at once | `game/shop.ts`, `screens/ShopScreen.ts` |
 | Dash | Each tyre's own move: lunge, nitro, two-cell jump (clear landing only), thrust, charge. **Spiked treads**: `CHARGE_WINDUP` frames dug in on the spot (the hull still turns), then `CHARGE_CELLS` cells straight ahead in `CHARGE_FRAMES`; a shockwave `CHARGE_WAVE` round the tank hurts each enemy once for `CHARGE_DAMAGE` and sets off bombs and rockets. **Hover skirt**: `BOOST_FRAMES` at `BOOST_MULT` × its speed; the stick steers, but let go and it carries on | `startDash`, `charge` |
 | Tank vs tank | Never a wall: driving through another tank slows the driver; a still tank is shoved aside; spiked treads hurt what they cross | `jostle` |
 | Tree, brick, rock | Each has `TREE_HP` / `BRICK_HP` / `ROCK_HP`, worn by a weapon's tree / brick / rock columns of `weapons.csv` (0 never dents it). The axe, hammer and drill axe each clear their block in one blow. A block shows its wear: leaves fall, bricks drop out, cracks open (`render.ts`'s `blockTexture`, `WEAR_STAGES`) | `hitTile`, `strike` |
@@ -179,10 +179,9 @@ CPUs go for a crown before anything else (`ai.ts`'s `itemValue`).
 
 ## The bosses
 
-Stages 8–10, the last three (`Stage.bosses`): the player against tanks **three cells across**
-(`PlayerSetup.boss`, `BOSS_HALF`) — stage 8 one of `BOSS_HP` (2000), in the middle of the `arena`
-recipe; stage 9 three of `BOSS_GROUP_HP` (1000) each, on the 25 × 25 `colosseum`, one in each
-corner the player does not start in (`bossHome`) — and stage 10 the giant robot (below).
+Stage 13 has one tank with `BOSS_HP` (2000) in the centre of Matador. Stage 14 has three
+with `BOSS_GROUP_HP` (1000) each in separate corners of Three Crowns. Their hulls span three
+cells (`PlayerSetup.boss`, `BOSS_HALF`). Stage 15 has the giant robot (below).
 Each is a `TankState` like any other, so shells, blasts, blows and auto-aim find it through the
 usual rules (`rules.ts`'s `bulk` is how much farther out its hit circle reaches) — but `boss.ts`
 drives it, not `TankInput`, and what it is doing is its entry of `TanksState.bosses`
@@ -213,9 +212,9 @@ the main gun. A new attack needs its sign before it needs its damage. All its nu
 `BOSS_POWER`. The stage has no time limit unless `BOSS_TIME_LIMIT` says so. The camera holds the
 player and the boss both.
 
-## The giant robot (stage 10)
+## The giant robot (stage 15)
 
-`robot.ts`, on the 25 × 21 `foundry` (`Stage.robot`, `PlayerSetup.robot`): **five cells across**
+`robot.ts`, on the 25 × 21 Heart Engine map (`Stage.robot`, `PlayerSetup.robot`): **five cells across**
 (`ROBOT_HALF`, `hullHalf` / `hitRadius` in `rules.ts`), `ROBOT_HP` (7000), the bosses' plating,
 damage share, bulk and rage. Its hull is its body, its turret its head. Every number is a `ROBOT_*`
 row of `objects.csv`. Between moves it walks at the player and, when the head is lined up, fires a
@@ -250,7 +249,7 @@ A cheat (owner, 2026-12-13): **hold F1 while picking a campaign stage, or hold t
 5 s** (a touch screen has no F1; `src/cheats.ts`'s `playAsBoss` and `bossHold`, a red bar fills
 from the second second) and the player's seat is a boss (`campaignConfig`'s `asBoss`: `HERO_HP`
 1000, `HERO_ARMOR` 100 that grows back like a tank's, `BOSS_POWER`, no coins or kit) against the
-stage as it is — on stages 8–10, boss against boss. It takes hits as every boss does: 1× from the
+stage as it is — on stages 13–15, boss against boss. It takes hits as every boss does: 1× from the
 front, `BOSS_REAR_TAKEN` on its back. **A stage cleared as a boss leads to the next one as a boss**
 (the result panel's Next stage). It starts a cell in from its own corner. It is the same tank and
 the same moves as the CPU's boss (`boss.ts`'s `hero`, `isHero`), driven by its `TankInput`:
@@ -489,7 +488,7 @@ puts a copy of a campaign stage on the shelf — draw on it, export it, drop it 
 
 ## The campaign
 
-Ten stage files in `game/assets/stages/` (owner, 2026-12-14: made once, then edited by hand — a
+Fifteen stage files in `game/assets/stages/` (owner, 2026-12-14: made once, then edited by hand — a
 stage never changes between plays). Each is a `LevelDef` laid out a map row to a line
 (`levelJson`); F5 reads them again. `parseLevel` checks a file, naming it, before anything is
 played. What a file holds beyond a drawn level:
@@ -502,15 +501,18 @@ played. What a file holds beyond a drawn level:
 | `rules` | `win` (`all` / `targets`), `timeLimitSec` (0 = none), `shop` — the item keys the shop after this stage is cleared sells (none after the last) |
 | `meta` | `format`, `game`, `note` (stage select's line), `author`, `exported`, `version` — for people |
 
-The course (owner, 2026-12-14) brings in one thing a stage: 1 trees and brick walls only; 2 a
-wall of trees, a wall of bricks, electric strips, and the axe and hammer for them; 3 a shop; 4 a
-river and the hover skirt; 5 rock and the drill axe, won on a commander while the others respawn;
-6 turrets that shoot everyone; 7 two carts on lines that turn. Early stages hold no strong weapon
-(`test/stages.test.ts`). Then the bosses: 8 one, 9 three, 10 the giant robot.
+Each clear stocks a new counter for the next stage first. Show that stage's `meta.note` in
+the shop and at selection. Keep names and notes in the locale CSV when extracting dynamic keys.
+Stages 1–4 teach breaching, tools, timed strips and fire. Stages 5–8 layer ice, water,
+quarry seams and conveyors over winding routes. Stages 9–12 combine marked targets, fire
+and water, two rail lines, directed pads, fixed fire lanes and reserves. See the bosses above.
+Keep a free route from spawn to every marker. Gear comes from shops, armed turrets or
+grade 2–3 enemies. Mark bends with coins and keep temporary supplies under cover.
+`test/stages.test.ts` checks the route, economy, waves and editor round trip.
 
 **Together** (Stage select › Players: together; not on a phone): the stage opens `JoinScreen`
 (`CoopSetup`) — fire to join, then Start — then the stage with every player on their own controller as one team, a HUD card each. The stage is lost only
-when every player is down. The shop after it has a tab per player.
+when every player is down. The shop after it has a column per player.
 
 **The match screen always has an on-screen pause button** — a touch player has no Start button,
 and a mouse player should not need the keyboard to stop.
@@ -618,12 +620,12 @@ works: [online-rooms.md](../multiplay-template/docs/online-rooms.md).
   Replacing a local controller keeps the simulation seat and peer ownership intact.
 - **Tank's desktop shell uses WebRTC.** Pong's Steam lobby adapter is the reference for Tank's
   future native Steam transport.
-- Bump `ONLINE_GAME_ID` (v21 now) when the wire changes (`TankInput`, `MatchConfig`, `RoomSetup`, the
+- Bump `ONLINE_GAME_ID` (v22 now) when the wire changes (`TankInput`, `MatchConfig`, `RoomSetup`, the
   simulation's rules): two builds that would desync then stop seeing each other's rooms. The balance files
   need no bump: rooms are listed under `ONLINE_GAME_ID.<tuningFingerprint()>`, and F5 does
   nothing while this machine is online.
 
-### Stage 10 robot hands
+### Stage 15 robot hands
 
 The robot tracks 2,000 HP per hand. Hits use the hand's simulated position, including in flight.
 Each lost hand stops its matching punch, finger laser, detached beam and whirl contact. The robot can
@@ -650,7 +652,7 @@ allowlisted for TURN on the Vercel signalling server. See the
 The legacy R2 Worker remains available for browser saves tied to its origin.
 
 `pnpm --filter tanks typecheck` and `pnpm --filter tanks test`, then play it: campaign stage 1 to
-a win, stage 8 (the boss) through each of its attacks, a four-tank versus match joined from two controllers, pause and resume from both a keyboard and a pad — and once with
+a win, stage 13 (the boss) through each of its attacks, a four-tank versus match joined from two controllers, pause and resume from both a keyboard and a pad — and once with
 the title screen *clicked* and the match played on a pad. Draw a level on a pad alone, test it,
 and play it from both Stage select and Versus. Check a phone-sized touch screen: the whole screen
 must be visible with the browser's bars showing (the web shell sizes itself in `dvh`). A new screen or panel goes into

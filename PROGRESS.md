@@ -5,6 +5,18 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## Tank! 0.22.18 campaign
+
+- Rebuilt all 15 maps with authored patrols, waves, black walls, optional shortcuts,
+  fixed batteries and gated gear. See [the campaign](AGENTS.md#the-campaign).
+- Campaign prices and buybacks use the gear CSVs' campaign_price column. The shop
+  previews the next stage in all five languages. Existing stage saves and the ten-clear
+  giant tank unlock are preserved. Room protocol v22.
+- Typecheck, 895 tests including matchLab and the production Web build passed.
+  Chromium checked stage selection with keyboard and touch, stages 5, 12 and 15,
+  buying aurora ammunition and an AI-driven stage 1 clear into the stage 2 shop.
+- Next: play through with human co-op seats to check shared income and late boss pacing.
+
 ## Tank! 0.22.17 editor and mobile modal actions
 
 - Versus tests allow 0–3 CPU seats. An empty test arena stays open for hazard testing.

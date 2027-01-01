@@ -25,13 +25,13 @@ export type LevelDef = {
 	fixedTurrets?: Record<number, FixedTurret>;
 	/** Editor settings for campaign test play and versus CPU seats. */
 	options?: Partial<LevelOptions>;
-	/** How it is won and timed, and what the shop before it sells. Absent: the defaults (`levelRules`). */
+	/** How it is won and timed, and what the shop after it sells. Absent: the defaults (`levelRules`). */
 	rules?: Partial<LevelRules>;
 	/** For people reading the file: what it is, who made it, what it teaches. The game reads only `note`. */
 	meta?: LevelMeta;
 };
 
-/** How a level is won and timed, and — a campaign stage — what the shop before it sells. */
+/** How a level is won and timed, and — a campaign stage — what the shop after it sells. */
 export type LevelRules = {
 	/** 'all': every enemy that does not `respawn` must fall. 'targets': every enemy marked `target`. */
 	win: 'all' | 'targets';

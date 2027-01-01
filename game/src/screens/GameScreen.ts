@@ -1222,7 +1222,7 @@ export class GameScreen extends AnimScreen {
 			? `${t('First to {{n}}', { n: score.target })} · ${name}`
 			: this.config.stage === undefined
 				? name
-				: `${t('Stage {{n}}', { n: this.config.stage + 1 })} · ${name}`;
+				: `${t('Stage {{n}}', { n: this.config.stage + 1 })} · ${t(name)}`;
 		const cards = this.cardSeats();
 		// A score match level on points when the time is up goes on: the next sole lead takes it.
 		const overtime = !!score && left === 0;

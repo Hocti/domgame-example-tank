@@ -1,24 +1,24 @@
-id,name,slot,ammo,cost,cooldown,damage,tree,brick,rock,speed,accel,life,shots,spread,pellets,parallel,jitter,burst,burst_gap,bounce,homing,splash,stun,recoil,charge,pierce,windup,price
-cannon,Cannon,attack,,7.5,18,8,1,1,1,0.24,,90,1,,1,,,1,,,,,,0.1,,,,
-cannon+1,Cannon charged 1,attack,,15,,20,4,4,4,0.28,,,,,,,,,,,,,,0.3,28,,,
-cannon+2,Cannon charged 2,attack,,33,,45,99,99,99,0.2,,,,,,,,,,,,,14,0.8,76,3,,
-burst,Burst,attack,,22.5,40,5,1,1,1,0.28,,90,1,,1,,,5,5,,,,,0.08,,,,15
-ricochet,Ricochet,attack,,10.5,24,10.5,1,1,1,0.24,,160,1,,1,,,1,,3,,,,0.1,,,,15
-shotgun,Shotgun,attack,,15,34,5,1,1,1,0.26,,24,3,14,3,,3,1,,,,,,0.35,,,,18
-beam,Beam,attack,,0.75,,0.5,0.25,0.15,0.5,,,25,1,,1,,,1,,,,,,,,,,22
-flame,Flamethrower,special,480,,,0.28,0.5,0.5,0.5,,,4.2,1,,1,,,1,,,,,,,,,,20
-money,Money cannon,attack,,,30,,1,1,,0.26,,90,1,,1,,,1,,,,,,0.2,,,,100
-mortar,Mortar,bomb,,22.5,60,26,99,99,99,,,6,1,,1,,,1,,,,1,,0.25,,,,25
-c4,C4,bomb,,18,20,80,99,99,1,,,,1,,1,,,1,,,,1,,,,,,15
-bomb,Bomb,bomb,,18,12,40,99,99,1,,,,1,,1,,,1,,,,1,,,,,,15
-axe,Axe,melee,,4.5,16,13,99,2,1,,,,1,,1,,,1,,,,,,,,,,8
-hammer,Hammer,melee,,7.5,45,90,2,99,1,,,,1,,1,,,1,,,,2,,,,,16,8
-drillAxe,Drill axe,melee,,0.35,,0.22,0.35,0.35,0.5,,,,1,,1,,,1,,,,,,,,,,12
-laserSword,Laser sword,melee,,6,16,25,99,99,99,,,,1,,1,,,1,,,,,,,,,,
-gatling,Gatling,special,120,,5,3.75,1,1,1,0.3,,32,1,,1,,9,1,,,,,,0.14,,,,40
-rail,Railgun,special,3,,60,45,99,99,99,,,,1,,1,,,1,,,,,20,1,,,,60
-missile,Homing missile,special,5,,40,26,1,1,1,0.2,,150,1,,1,,,1,,,3,1.2,,0.15,,,,35
-rockets,Rocket pod,special,3,,45,20,2,2,1,0.04,0.012,70,1,,1,0.14,2,4,6,,,0.9,,0.1,,,,20
-nuke,Nuke shell,special,2,,60,100,99,99,99,0.2,,120,1,,1,,,1,,,,2.6,45,1.5,,,,100
-aurora,Super aurora cannon,special,100,,,5,2,2,2,,,,1,,1,,,1,,,,,,,,,,120
-rocket,Rocket,bomb,,13.5,45,15.6,2,2,1,0.04,0.012,70,1,,1,,,1,,,,1,,0.1,,,,18
+id,name,slot,ammo,cost,cooldown,damage,tree,brick,rock,speed,accel,life,shots,spread,pellets,parallel,jitter,burst,burst_gap,bounce,homing,splash,stun,recoil,charge,pierce,windup,price,campaign_price
+cannon,Cannon,attack,,7.5,18,8,1,1,1,0.24,,90,1,,1,,,1,,,,,,0.1,,,,,
+cannon+1,Cannon charged 1,attack,,15,,20,4,4,4,0.28,,,,,,,,,,,,,,0.3,28,,,,
+cannon+2,Cannon charged 2,attack,,33,,45,99,99,99,0.2,,,,,,,,,,,,,14,0.8,76,3,,,
+burst,Burst,attack,,22.5,40,5,1,1,1,0.28,,90,1,,1,,,5,5,,,,,0.08,,,,15,35
+ricochet,Ricochet,attack,,10.5,24,10.5,1,1,1,0.24,,160,1,,1,,,1,,3,,,,0.1,,,,15,42
+shotgun,Shotgun,attack,,15,34,5,1,1,1,0.26,,24,3,14,3,,3,1,,,,,,0.35,,,,18,32
+beam,Beam,attack,,0.75,,0.5,0.25,0.15,0.5,,,25,1,,1,,,1,,,,,,,,,,22,85
+flame,Flamethrower,special,480,,,0.28,0.5,0.5,0.5,,,4.2,1,,1,,,1,,,,,,,,,,20,50
+money,Money cannon,attack,,,30,,1,1,,0.26,,90,1,,1,,,1,,,,,,0.2,,,,100,180
+mortar,Mortar,bomb,,22.5,60,26,99,99,99,,,6,1,,1,,,1,,,,1,,0.25,,,,25,72
+c4,C4,bomb,,18,20,80,99,99,1,,,,1,,1,,,1,,,,1,,,,,,15,54
+bomb,Bomb,bomb,,18,12,40,99,99,1,,,,1,,1,,,1,,,,1,,,,,,15,40
+axe,Axe,melee,,4.5,16,13,99,2,1,,,,1,,1,,,1,,,,,,,,,,8,18
+hammer,Hammer,melee,,7.5,45,90,2,99,1,,,,1,,1,,,1,,,,2,,,,,16,8,28
+drillAxe,Drill axe,melee,,0.35,,0.22,0.35,0.35,0.5,,,,1,,1,,,1,,,,,,,,,,12,52
+laserSword,Laser sword,melee,,6,16,25,99,99,99,,,,1,,1,,,1,,,,,,,,,,,
+gatling,Gatling,special,120,,5,3.75,1,1,1,0.3,,32,1,,1,,9,1,,,,,,0.14,,,,40,85
+rail,Railgun,special,3,,60,45,99,99,99,,,,1,,1,,,1,,,,,20,1,,,,60,80
+missile,Homing missile,special,5,,40,26,1,1,1,0.2,,150,1,,1,,,1,,,3,1.2,,0.15,,,,35,70
+rockets,Rocket pod,special,3,,45,20,2,2,1,0.04,0.012,70,1,,1,0.14,2,4,6,,,0.9,,0.1,,,,20,45
+nuke,Nuke shell,special,2,,60,100,99,99,99,0.2,,120,1,,1,,,1,,,,2.6,45,1.5,,,,100,130
+aurora,Super aurora cannon,special,100,,,5,2,2,2,,,,1,,1,,,1,,,,,,,,,,120,175
+rocket,Rocket,bomb,,13.5,45,15.6,2,2,1,0.04,0.012,70,1,,1,,,1,,,,1,,0.1,,,,18,55

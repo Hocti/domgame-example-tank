@@ -76,7 +76,7 @@ describe('the stage of three bosses', () => {
 });
 
 describe('the boss stage', () => {
-	it('is the stage before the last: one boss in the middle of the arena, facing the player, on ground it has flattened', () => {
+	it('starts with one boss in the middle of the arena, facing the player, on ground it has flattened', () => {
 		const stage = ONE_BOSS;
 		const game = new TanksGame({ ...campaignConfig(stage), seed: 'boss' });
 		const { fullState: s, fullConst: c } = game;

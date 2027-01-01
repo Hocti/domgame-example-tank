@@ -57,7 +57,7 @@ function sturdy(t: { hp: number; maxHp: number; armor: number; maxArmor: number 
 	t.armor = t.maxArmor = 0;
 }
 
-describe('stage 10: the giant robot', () => {
+describe('the final stage: the giant robot', () => {
 	it('is the last stage: the robot alone, ROBOT_HP, on the enemy start of the foundry, five cells across and flattening them', () => {
 		expect(ROBOT_STAGE).toBe(campaignStages().length - 1);
 		const game = new TanksGame({ ...campaignConfig(ROBOT_STAGE), seed: 'robot' });

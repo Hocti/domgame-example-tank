@@ -87,10 +87,10 @@ Back to the waiting room,Back to the waiting room,返回等候室,返回等候�
 Banknote,Banknote,鈔票,钞票,紙幣,지폐
 Barrier,Barrier,護盾,护盾,バリア,보호막
 Battery,Battery,電池,电池,バッテリー,배터리
-"Be the last tank rolling. Every cell holds something: break the terrain, grab what is inside, and spend your coins in the shops.","Be the last tank rolling. Every cell holds something: break the terrain, grab what is inside, and spend your coins in the shops.",成為最後一架坦克。每一格都藏有東西：破壞地形、拿取裡面的道具，再到商店花掉金幣。,成为最后一架坦克。每一格都藏有东西：破坏地形、拿取里面的道具，再到商店花掉金币。,最後のタンク圧延になります。すべてのセルは何かを保持します。地形を破り、内側にあるものをつかみ、ショップでコインを消費します。,"마지막 탱크 회전. 모든 세포는 무언가를 붙듭니다: 지형을 끊고, 안쪽으로 무슨을 붙잡고, 상점에 있는 당신의 동전을 보내십시오."
+"In campaign, destroy the marked tanks. Break fixed turrets and hunt armed veterans for gear. Spend your coins before the next stage.","In campaign, destroy the marked tanks. Break fixed turrets and hunt armed veterans for gear. Spend your coins before the next stage.",戰役中要擊破標記車。拆掉固定炮台、擊敗帶武器的老兵就能奪取裝備。下一關前可花錢整備。,战役中要击破标记车。拆掉固定炮台、击败带武器的老兵就能夺取装备。下一关前可花钱整备。,キャンペーンでは標的を倒そう。固定砲台や武装した古参兵から装備を奪い、次のステージの前に買い物をしよう。,캠페인에서는 표적을 파괴하세요. 고정 포탑과 무장한 숙련병에게서 장비를 얻고 다음 스테이지 전에 정비하세요.
 Beam,Beam,光柱,光柱,レーザー,레이저
 Beat the stage before it first.,Beat the stage before it first.,請先通過上一關。,请先通过上一关。,最初にステージを打つ。,첫 번째 앞에 무대를 이길 수 있습니다.
-Black wall — on the line between two cells. Nothing breaks it.,Black wall — on the line between two cells. Nothing breaks it.,黑牆：位於兩格之間的界線上，無法破壞。,黑墙：位于两格之间的界线上，无法破坏。,黒い壁 — 2つのセル間の線に。 何も壊れません。,검은 벽 - 두 셀 사이의 선에. 아무것도 그것을 깰.
+Black walls block driving and gunfire. Jump a thin wall with spring legs or lob a mortar over it.,Black walls block driving and gunfire. Jump a thin wall with spring legs or lob a mortar over it.,黑牆擋住行車和炮火。可用彈簧腳跳過薄牆，或用迫擊炮越牆攻擊。,黑墙挡住行车和炮火。可用弹簧脚跳过薄墙，或用迫击炮越墙攻击。,黒い壁は走行と砲撃を阻む。薄い壁はバネ脚で跳び越すか、迫撃砲で向こう側を撃とう。,검은 벽은 이동과 사격을 막습니다. 얇은 벽은 스프링 다리로 넘거나 박격포로 반대편을 공격하세요.
 Bomb,Bomb,炸彈,炸弹,爆弾,폭탄
 "Bomb button once to plant the charge, again to set it off — wherever you are by then. Costs energy.","Bomb button once to plant the charge, again to set it off — wherever you are by then. Costs energy.","炸彈按鈕一次是裝炸藥,一次是引爆炸彈——不管你在哪裡。消耗能量。","炸弹按钮一次是装炸药,一次是引爆炸弹——不管你在哪里。消耗能量。",充電を植えるには、再びそれをオフに設定します。どこにいても、エネルギーを消費します。,"한 번 충전을 심는 폭탄 버튼, 다시 설정 — 어디로 당신은 그 다음에 의해. 에너지 비용."
 Bomb button: drop it and get clear — it blows up everything around it. Up to four at once; a shot sets it off. Costs energy.,Bomb button: drop it and get clear — it blows up everything around it. Up to four at once; a shot sets it off. Costs energy.,"炸彈按鈕: 放下它,然後清除它。它一次炸掉四周的一切。一次炸掉四枚,一次炸掉它。消耗能量。","炸弹按钮: 放下它,然后清除它。它一次炸掉四周的一切。一次炸掉四枚,一次炸掉它。消耗能量。",爆弾ボタン:それをドロップし、クリアを取得する - それはそれの周りにすべてのものを爆破します。 一度に最大4つまで、ショットセットオフ。 エネルギーを削減します。,폭탄 단추: 그것을 떨어 뜨리고 명확하게 얻으십시오 — 그것의 주위에 모든을 불어넣습니다. 한 번에 4까지; 탄은 그것을 떨어져 놓습니다. 비용 에너지.
@@ -335,7 +335,7 @@ Move and resize each stick and button.,Move and resize each stick and button.,�
 Move stick,Move stick,移動搖桿,移动摇杆,棒の移動,이동 스틱
 Move this start corner here,Move this start corner here,把這個出發點移到這裡,把这个出发点移到这里,スタートコーナーはこちら,이 시작 코너를 이동
 Mud,Mud,泥漿,泥浆,ムード,팟캐스트
-Mud — slows a tank to 40% of its speed; the hover skirt glides over it. The best loot hides in the middle.,Mud — slows a tank to 40% of its speed; the hover skirt glides over it. The best loot hides in the middle.,泥漿：坦克只剩 40% 速度，氣墊不受影響。最好的寶物藏在正中央。,泥浆：坦克只剩 40% 速度，气垫不受影响。最好的宝物藏在正中央。,泥 — タンクを 40% に速度を低下させます。ホバーのスカートはそれを上回ります。最高のロートは途中で隠します。,진흙 — 그 속도의 40 %에 탱크를 느립니다. 호버 스커트는 그것을 통해 glides. 최고의 loot는 중간에 숨깁니다.
+Mud slows most tyres to 40% speed. Hover skirts glide over it.,Mud slows most tyres to 40% speed. Hover skirts glide over it.,泥地讓大部分輪胎的速度降至 40%，氣墊可滑過。,泥地让大部分轮胎的速度降至 40%，气垫可滑过。,泥地ではほとんどのタイヤが速度40%に。ホバーならそのまま進める。,진흙에서는 대부분의 타이어 속도가 40%로 줄어듭니다. 호버는 그대로 지나갑니다.
 Mute for everyone,Mute for everyone,對所有人靜音,对所有人静音,みんなのミュート,모든 분들
 Mute for you only,Mute for you only,只對你靜音,只对你静音,あなただけのミュート,당신만을 위한 분
 Muted for everyone,Muted for everyone,已對所有人靜音,已对所有人静音,みんなにミュート,모든 사람들을 위해 돌진
@@ -469,7 +469,7 @@ Ricochet,Ricochet,反彈彈,反弹弹,リコーチェット,팟캐스트
 Right,Right,右,右,ふるまい,(주)
 River Crossing,River Crossing,渡河,渡河,リバー・クロス,강 교차
 Rock,Rock,石頭,石头,ログイン,팟캐스트
-Rock — shells bounce off. Drill through it.,Rock — shells bounce off. Drill through it.,岩石 — 炮彈會被彈開。可用電鑽斧鑽穿。,岩石 — 炮弹会被弹开。可用电钻斧钻穿。,ロック — シェルはバウンスオフ。それを介してドリル。,Rock — shells bounce off. 교련 통해 그것.
+Rock — drill through or look for a brick seam.,Rock — drill through or look for a brick seam.,岩石可用電鑽斧鑽穿，也可以找磚牆缺口。,岩石可用电钻斧钻穿，也可以找砖墙缺口。,岩はドリルで掘るか、レンガの継ぎ目を探そう。,바위를 뚫거나 벽돌로 된 틈을 찾으세요.
 Rocket pod,Rocket pod,多管火箭,多管火箭,ロケットポッド,로켓 포드
 Rocket pods,Rocket pods,火箭艙,火箭舱,ロケットポッド,Rocket 팟
 Rockets,Rockets,飛彈,飞弹,ロゼット,Rockets의
@@ -495,7 +495,7 @@ Server,Server,伺服器,伺服器,サーバ,(주)
 Set the delay automatically,Set the delay automatically,自動設定延遲,自动设定延迟,遅延を自動的に設定する,지연을 자동으로 설정
 Set the prediction automatically,Set the prediction automatically,自動設定預測,自动设定预测,予測を自動的に設定する,예측을 자동으로 설정
 Set up a gamepad,Set up a gamepad,設定手把,设定手把,ゲームパッドの設定,gamepad 설정
-"Special weapon, 100 rounds. Sets tanks alight and burns trees down at short range.","Special weapon, 100 rounds. Sets tanks alight and burns trees down at short range.",特武，100 發。能在近距離點燃戰車和樹木。,特武，100 发。能在近距离点燃坦克和树木。,特殊武器、弾数 100。近距離にいる戦車や木に火をつけます。,"특수 무기, 탄약 100발. 가까운 전차와 나무에 불을 붙입니다."
+Special weapon with eight seconds of fuel. Sets tanks alight and burns trees down at short range.,Special weapon with eight seconds of fuel. Sets tanks alight and burns trees down at short range.,特武，燃料可用八秒。近距離點燃坦克、燒毀樹木。,特武，燃料可用八秒。近距离点燃坦克、烧毁树木。,特殊武器。燃料は8秒分。近距離で戦車に火をつけ、木を焼き払う。,특수 무기. 8초 분량의 연료로 근거리에서 전차와 나무에 불을 붙입니다.
 Settings,Settings,設定,设定,設定,설정
 Share,Share,分享,分享,シェアする,(주)대영
 "Sharing one keyboard can drop presses when several keys are held at once (key ghosting), unless it is a gaming keyboard.","Sharing one keyboard can drop presses when several keys are held at once (key ghosting), unless it is a gaming keyboard.",多人共用鍵盤、同時按住多個鍵時，可能有按鍵失效（鍵位衝突）。電競鍵盤不受影響。,多人共用键盘、同时按住多个键时，可能有按键失效（键位冲突）。电竞键盘不受影响。,1つのキーボードを共有すると、ゲームキーボードでなければ、複数のキーが一度(キーゴースト)で保持されると、プレスをドロップすることができます。,"키보드를 공유하면 몇 개의 키가 한 번에 열릴 수 있습니다 (키 유령), 게임 키보드가 아닌."
@@ -540,7 +540,7 @@ Tap to join.,Tap to join.,輕按加入。,轻按加入。,タップして参加�
 Tap when ready,Tap when ready,準備好就打,准备好就打,準備が整ったらタップ,준비할 때 탭
 TARGET,TARGET,目標,目标,ターゲット,팟캐스트
 Targets left,Targets left,左側目標,左侧目标,左のターゲット,대상 왼쪽
-"Teleporter — drive in, come out at its twin.","Teleporter — drive in, come out at its twin.",傳送點：駛入後會在另一個傳送點出現。,传送点：驶入后会在另一个传送点出现。,テレポーター — ドライブイン、そのツインで出ます。,"Teleporter - 드라이브에, 그것의 쌍둥이에서 옵니다."
+Teleporter — a pad sends you to the next pad in its circuit.,Teleporter — a pad sends you to the next pad in its circuit.,傳送台會把你送往環路的下一站。,传送台会把你送往环路的下一站。,転送床は経路上の次の床へ送る。,순간 이동 발판은 순서대로 다음 발판으로 보냅니다.
 Teleporter (place two),Teleporter (place two),傳送點（需放置兩個）,传送点（需放置两个）,テレポーター(2位),Teleporter (위 2)
 Terrain,Terrain,地形,地形,テライン,팟캐스트
 Test play,Test play,試玩,试玩,テストプレイ,시험 놀이
@@ -559,7 +559,7 @@ That room’s host did not answer. They may have just left.,That room’s host d
 The arena. A generated one is new every match; a numbered one is a level you drew.,The arena. A generated one is new every match; a numbered one is a level you drew.,戰場。隨機生成的戰場每場都不同；有編號的是你繪製的關卡。,战场。随机生成的战场每场都不同；有编号的是你绘制的关卡。,isna. 生成されたものはすべて新しいマッチです。 数えられたものは、あなたが書き込むレベルです。,isna. 생성 된 것은 새로운 모든 경기입니다. 숫자는 당신이 drew 수준입니다.
 The arena. Everyone starts in a corner; a generated one is new every match.,The arena. Everyone starts in a corner; a generated one is new every match.,戰場。每架坦克從角落出發；隨機生成的戰場每場都不同。,战场。每架坦克从角落出发；随机生成的战场每场都不同。,isna. 誰もがコーナーで始まります。生成されたものはすべて新しいマッチです。,arena. 모두가 코너에서 시작; 생성 된 것은 새로운 모든 경기입니다.
 "Bombs, C4, mortars and single rockets share the bomb slot and use energy. Each blast covers a two-by-two square.","Bombs, C4, mortars and single rockets share the bomb slot and use energy. Each blast covers a two-by-two square.",炸彈、C4、迫擊炮和單發火箭共用炸彈欄，使用時消耗能量。爆炸範圍為 2×2 格。,炸弹、C4、迫击炮和单发火箭共用炸弹栏，使用时消耗能量。爆炸范围为 2×2 格。,爆弾、C4、迫撃砲、単発ロケットは同じ枠を使い、エネルギーを消費します。爆発範囲は 2×2 マスです。,"폭탄, C4, 박격포, 단발 로켓은 폭탄 슬롯을 공유하며 에너지를 소모합니다. 폭발 범위는 2×2칸입니다."
-"The boss — the last two stages: one, then three at once. Three cells across and slow to turn; its plating shrugs off most of a hit, so shoot the glowing core at its back. Everything it does shows on the ground first: get out of the red.","The boss — the last two stages: one, then three at once. Three cells across and slow to turn; its plating shrugs off most of a hit, so shoot the glowing core at its back. Everything it does shows on the ground first: get out of the red.",頭目 — 最後兩關：先是一架，然後三架同時出現。車身佔三格、轉向緩慢；裝甲會抵消大部分傷害，請攻擊背後發光的核心。它的每個攻擊都會先在地面顯示：請離開紅色範圍。,头目 — 最后两关：先是一架，然后三架同时出现。车身占三格、转向缓慢；装甲会抵消大部分伤害，请攻击背后发光的核心。它的每个攻击都会先在地面显示：请离开红色范围。,上司 — 最後の2つのステージ: 1つ、そして3つを一度に。 3つのセルを横切って回転します。 そのめっきは、ヒットのほとんどをオフにし、その裏で輝くコアを撃ちます。 地面に最初に表示するすべてが:赤から抜け出します。,"보스 - 마지막 두 단계 : 한 번에 한 번에 3 개. 3 개의 세포를 가로 질러 회전; 그것의 도금은 대부분의 히트를 떨어 뜨리고, 그래서 그 뒤쪽에 빛나는 코어를 촬영합니다. 모든 것은 땅에서 보여줍니다 첫 번째: 빨간색에서 꺼내십시오."
+"Stage 13 has one giant tank and Stage 14 has three. Hit their backs for fivefold damage. In Stage 15, target the robot’s chest during a sweep or stomp.","Stage 13 has one giant tank and Stage 14 has three. Hit their backs for fivefold damage. In Stage 15, target the robot’s chest during a sweep or stomp.",第 13 關有一輛巨型坦克，第 14 關有三輛。背面承受五倍傷害。第 15 關趁機械人掃射或跺腳時攻擊胸口。,第 13 关有一辆巨型坦克，第 14 关有三辆。背面承受五倍伤害。第 15 关趁机器人扫射或跺脚时攻击胸口。,ステージ13は巨大戦車一両、14は三両。背面への攻撃は威力5倍。15ではロボットの薙ぎ払いや足踏み中に胸を狙おう。,"13단계에는 거대 전차 한 대, 14단계에는 세 대가 나옵니다. 후방 피해는 5배입니다. 15단계에서는 로봇이 휩쓸거나 발을 구를 때 가슴을 노리세요."
 "The boss, alone: three cells across and slow to turn. Its back is its weak point — get behind it.","The boss, alone: three cells across and slow to turn. Its back is its weak point — get behind it.",單挑頭目：車身佔三格，轉向很慢。背部是弱點，繞到它後面攻擊。,单挑头目：车身占三格，转向很慢。背部是弱点，绕到它后面攻击。,単体ボスは幅3マスで、旋回が遅い。背中が弱点なので回り込んで攻撃しましょう。,단독 보스는 너비가 세 칸이고 회전이 느립니다. 등 뒤가 약점이니 뒤로 돌아가 공격하세요.
 "The browser does not let the game read the clipboard. Allow it, or press Ctrl+V.","The browser does not let the game read the clipboard. Allow it, or press Ctrl+V.",瀏覽器不准遊戲讀取剪貼簿。請允許讀取，或按 Ctrl+V。,浏览器不准游戏读取剪贴簿。请允许读取，或按 Ctrl+V。,ブラウザは、ゲームがクリップボードを読み込まないようにします。それを許可するか、Ctrl + Vを押します。,브라우저는 클립보드를 읽지 못합니다. 허용하거나 Ctrl+V를 누릅니다.
 The buttons of each gamepad: G1 to G4.,The buttons of each gamepad: G1 to G4.,G1 至 G4 各個手把的按鍵。,G1 至 G4 各个手把的按键。,各ゲームパッドのボタン:G1〜G4。,각 gamepad의 단추: G1에 G4.
@@ -595,7 +595,7 @@ This room is full.,This room is full.,房間已滿。,房间已满。,こちら�
 "Three bosses at once, one from each corner. Do not let them pin you down between them.","Three bosses at once, one from each corner. Do not let them pin you down between them.",三架頭目同時從三個角落出擊。不要被夾在它們之間。,三架头目同时从三个角落出击。不要被夹在它们之间。,各角から1つ、一度に3つの上司がいます。それらがそれらの間でピン留めさせないようにしてください。,"한 번에 3 개의 보스, 각 코너에서 하나. 그들 사이에 핀을하지 마십시오."
 "Three pellets each way, three ways, at short range.","Three pellets each way, three ways, at short range.",三個方向各射三粒彈丸，射程短。,三个方向各射三粒弹丸，射程短。,3つのペレット各方法、3つの方法、短距離で。,"3개의 펠릿 각 방법, 짧은 범위에 3가지의 방법."
 Time limit,Time limit,時間限制,时间限制,制限時間,시간 제한
-Time limit — a stage lasts two minutes. In the last 30 seconds the arena blows up ring by ring from the outside; a tank on a ring that goes is destroyed.,Time limit — a stage lasts two minutes. In the last 30 seconds the arena blows up ring by ring from the outside; a tank on a ring that goes is destroyed.,時間限制 — 每關兩分鐘。最後 30 秒，場地由外向內一圈一圈爆炸消失；站在爆炸格上的戰車立即被毀。,时间限制 — 每关两分钟。最后 30 秒，场地由外向内一圈一圈爆炸消失；站在爆炸格上的战车立即被毁。,タイムリミット — ステージは2分続く。最後の30秒では、アリーナは外側のリングでリングを吹き上げます。行くリングのタンクは破壊されます。,시간 제한 - 단계는 2 분 지속됩니다. 마지막 30 초에는 바깥쪽에서 링에 의해 링을 불어 넣습니다. 멸종되는 반지에 탱크.
+Timed stages collapse from the outside in over the last 30 seconds. Leave a ring before it falls. Boss stages have no clock.,Timed stages collapse from the outside in over the last 30 seconds. Leave a ring before it falls. Boss stages have no clock.,限時關的最後 30 秒，場地從外向內逐圈崩塌。提前離開外圈。頭目關不限時。,限时关的最后 30 秒，场地从外向内逐圈崩塌。提前离开外圈。头目关不限时。,時間制限のあるステージは残り30秒で外側から崩れる。早めに内側へ。ボス戦は時間無制限。,제한 시간 마지막 30초 동안 바깥부터 무너집니다. 미리 안쪽으로 이동하세요. 보스전은 시간제한이 없습니다.
 Time up!,Time up!,時間到！,时间到！,タイムアップ!,시간!
 "To hand the room to somebody, end the match first.","To hand the room to somebody, end the match first.",如要把房間交給其他人，請先結束對戰。,如要把房间交给其他人，请先结束对战。,誰かに部屋を渡すには、まず試合を終了します。,누군가에게 방을 넣기 위해 먼저 경기를 종료하십시오.
 Too many players: an arena has four corners.,Too many players: an arena has four corners.,玩家太多：場地只有四個角落。,玩家太多：场地只有四个角落。,多くの選手:アリーナには4つのコーナーがあります。,너무 많은 플레이어 : 경기장에는 4 개의 코너가 있습니다.
@@ -907,3 +907,33 @@ Rocket,Rocket,單發火箭,单发火箭,単発ロケット,단발 로켓
 Fires a single rocket that accelerates and explodes on impact. Costs energy.,Fires a single rocket that accelerates and explodes on impact. Costs energy.,發射一枚逐漸加速、碰撞時爆炸的火箭。消耗能量。,发射一枚逐渐加速、碰撞时爆炸的火箭。消耗能量。,加速しながら飛び、着弾すると爆発するロケットを 1 発撃ちます。エネルギーを消費します。,가속하면서 날아가 충돌 시 폭발하는 로켓을 한 발 발사합니다. 에너지를 소모합니다.
 Already upgraded at this shop.,Already upgraded at this shop.,已在這間商店升過一級。,已在这间商店升过一级。,このショップで強化済みです。,이 상점에서 이미 강화했습니다.
 Return to stage select?,Return to stage select?,返回選關表？,返回选关界面？,ステージ選択に戻りますか？,스테이지 선택으로 돌아갈까요?
+Orchard Gate,Orchard Gate,果園破門,果园破门,果樹園の門,과수원 돌파
+Fire the rocket pod through the orchard. Turn north at the end of the steel wall.,Fire the rocket pod through the orchard. Turn north at the end of the steel wall.,用多管火箭轟開樹林，沿黑牆走到底再往上轉。,用多管火箭轰开树林，沿黑墙走到底再往上转。,ロケットポッドで林を切り開け。鋼鉄の壁の端で北へ曲がろう。,로켓 포드로 숲을 뚫고 강철 벽 끝에서 위로 꺾으세요.
+Split Timber,Split Timber,伐木場折返,伐木场折返,製材所の折り返し,벌목장 굽잇길
+Cut through the trees with the axe. Take the hammer from the veteran to break the brick gate.,Cut through the trees with the axe. Take the hammer from the veteran to break the brick gate.,用斧頭開路。擊破老兵搶到錘子，就能一擊敲碎磚門。,用斧头开路。击破老兵抢到锤子，就能一击敲碎砖门。,斧で木を倒し、古参兵から奪ったハンマーでレンガの門を砕こう。,도끼로 나무를 베고 숙련병에게서 빼앗은 망치로 벽돌문을 부수세요.
+Pulse Tower,Pulse Tower,脈衝高塔,脉冲高塔,パルス塔,펄스 탑
+Jump the live strips with spring legs or wait for the flash to fade. Fire a burst from each landing.,Jump the live strips with spring legs or wait for the flash to fade. Fire a burst from each landing.,用彈簧腳跳過電網，或等閃光消退再過。站穩後用五連發清場。,用弹簧脚跳过电网，或等闪光消退再过。站稳后用五连发清场。,バネ脚で電撃帯を跳び越すか、光が消えるまで待とう。踊り場でバースト射撃。,스프링 다리로 전기 지대를 넘거나 빛이 꺼질 때까지 기다리세요. 층마다 연발로 공격하세요.
+Peat Run,Peat Run,泥沼飛馳,泥沼飞驰,泥炭地の疾走,늪지 질주
+"Race along the dry bank. Let the fixed flamethrower burn a path, then destroy it for fuel.","Race along the dry bank. Let the fixed flamethrower burn a path, then destroy it for fuel.",沿乾地飆車。先讓固定炮台燒出一條路，再拆掉它拿火焰噴射器。,沿干地飙车。先让固定炮台烧出一条路，再拆掉它拿火焰喷射器。,乾いた岸を駆け抜けよう。固定砲台に道を焼かせてから壊し、火炎放射器を奪え。,마른 둑을 질주하세요. 고정 포탑이 숲을 태우면 부수고 화염 방사기를 챙기세요.
+Cold Bank,Cold Bank,冰上折射,冰上折射,氷上の跳弾,빙판 도탄
+Bank ricochet shots off steel while sliding. Hunt the marked tank beyond the second bend. Scouts return.,Bank ricochet shots off steel while sliding. Hunt the marked tank beyond the second bend. Scouts return.,滑行時朝黑牆打反彈彈。過第二個彎追擊標記車，偵察車會重生。,滑行时朝黑墙打反弹弹。过第二个弯追击标记车，侦察车会重生。,滑りながら鋼鉄の壁で弾を反射させよう。二つ目の角の先で標的を狙え。偵察車は復活する。,미끄러지며 강철 벽에 탄을 튕기세요. 두 번째 모퉁이 너머의 표적을 노리세요. 정찰차는 부활합니다.
+Floodplain,Floodplain,雙河渡口,双河渡口,二つの渡し場,두 강의 나루
+"Use the hover skirt to cut across water and mud. Without it, follow the bridges and fire rockets across the river.","Use the hover skirt to cut across water and mud. Without it, follow the bridges and fire rockets across the river.",氣墊能越過水面和泥地。沒買就走橋，用單發火箭隔河開火。,气垫能越过水面和泥地。没买就走桥，用单发火箭隔河开火。,ホバーで川と泥地を横切ろう。なければ橋を渡り、ロケットで対岸を狙おう。,호버로 물과 진흙을 가로지르세요. 없으면 다리를 건너며 로켓으로 강 건너를 노리세요.
+Blind Quarry,Blind Quarry,採石場死角,采石场死角,採石場の死角,채석장 사각지대
+Drill through rock or lob mortar shells over steel. Collect all three melee tools to forge a laser sword.,Drill through rock or lob mortar shells over steel. Collect all three melee tools to forge a laser sword.,電鑽斧能鑽開岩石，迫擊炮能越牆。湊齊三件近戰工具可合成雷射劍。,电钻斧能钻开岩石，迫击炮能越墙。凑齐三件近战工具可合成激光剑。,ドリルアックスで岩を掘るか、迫撃砲で壁を越そう。近接道具を三つ集めるとレーザーソードになる。,드릴 도끼로 바위를 뚫거나 박격포로 벽 너머를 노리세요. 근접 도구 세 개를 모으면 레이저 검이 됩니다.
+Crusher Line,Crusher Line,粉碎輸送線,粉碎输送线,粉砕ライン,분쇄 라인
+"The belts feed tanks into rocket fire. Charge through with spiked treads to set off explosives, or hose the lane with the gatling.","The belts feed tanks into rocket fire. Charge through with spiked treads to set off explosives, or hose the lane with the gatling.",輸送帶把車推進火箭射線。用尖刺履帶衝鋒引爆火箭，或用機關炮掃射。,输送带把车推进火箭射线。用尖刺履带冲锋引爆火箭，或用机关炮扫射。,ベルトの先はロケットの射線だ。スパイク履帯の突進で誘爆させるか、ガトリング砲で掃射しよう。,벨트가 전차를 로켓 사선으로 밉니다. 가시 궤도로 돌진해 폭발시키거나 개틀링포로 쓸어버리세요.
+Firebreak,Firebreak,防火線,防火线,防火帯,방화선
+Plant C4 in the gap and lure the escort in. Cool off beside water after crossing lava. Destroy both marked tanks.,Plant C4 in the gap and lure the escort in. Cool off beside water after crossing lava. Destroy both marked tanks.,在缺口埋 C4，引護衛入局。過熔岩後靠近水邊滅火，擊破兩輛標記車。,在缺口埋 C4，引护卫入局。过熔岩后靠近水边灭火，击破两辆标记车。,狭い通路にC4を置いて護衛を誘え。溶岩を越えたら水辺で消火し、標的の二両を倒そう。,틈에 C4를 설치해 호위대를 유인하세요. 용암을 건너 물가에서 불을 끄고 표적 두 대를 파괴하세요.
+Double Express,Double Express,雙線快車,双线快车,二つの急行線,복선 급행
+Collect the fare before each station. Ride through fire or line up a railgun shot along the tracks.,Collect the fare before each station. Ride through fire or line up a railgun shot along the tracks.,進站前撿車資。搭車穿越火線，或沿軌道用電磁炮貫穿敵陣。,进站前捡车资。搭车穿越火线，或沿轨道用电磁炮贯穿敌阵。,駅の手前で運賃を拾おう。トロッコで砲火を抜けるか、線路に沿ってレールガンを撃て。,역 앞에서 요금을 주우세요. 수레로 포화를 뚫거나 선로를 따라 레일건을 쏘세요.
+Relay Vault,Relay Vault,傳送金庫,传送金库,転送金庫,순환 금고
+Pads lead clockwise through four vaults. Leave a bomb at the exit or launch homing missiles across the water.,Pads lead clockwise through four vaults. Leave a bomb at the exit or launch homing missiles across the water.,傳送台順時針串連四座金庫。離開時放炸彈，或隔水發射追蹤導彈。,传送台顺时针串连四座金库。离开时放炸弹，或隔水发射追踪导弹。,転送床は四つの金庫を時計回りにつなぐ。出口に爆弾を置くか、水越しに誘導ミサイルを撃とう。,발판은 금고 네 곳을 시계 방향으로 연결합니다. 출구에 폭탄을 놓거나 물 건너로 유도 미사일을 쏘세요.
+Dead Angle,Dead Angle,交叉火網,交叉火网,十字砲火,십자포화
+Lure the marked elites into the beam and mortar lanes. Break a gun for its weapon before the last reserve arrives.,Lure the marked elites into the beam and mortar lanes. Break a gun for its weapon before the last reserve arrives.,誘使標記精英走進光束和迫擊炮的射程，趁最後一波援軍抵達前拆炮奪武器。,诱使标记精英走进光束和迫击炮的射程，趁最后一波援军抵达前拆炮夺武器。,標的の精鋭をビームと迫撃砲の射線に誘え。最後の増援が来る前に砲台を壊して武器を奪おう。,표시된 정예병을 빔과 박격포 사선으로 유인하세요. 마지막 지원군이 오기 전에 포탑을 부숴 무기를 얻으세요.
+Matador,Matador,鬥牛士,斗牛士,闘牛士,투우사
+Bait a charge into steel. Circle behind on racing tyres and hit the rear with a nuke for fivefold damage.,Bait a charge into steel. Circle behind on racing tyres and hit the rear with a nuke for fivefold damage.,引頭目衝撞黑牆，用賽車輪胎繞背。核彈命中背面有五倍傷害。,引头目冲撞黑墙，用赛车轮胎绕背。核弹命中背面有五倍伤害。,ボスを鋼鉄の壁に突進させ、レースタイヤで背後へ。背中に核砲弾を当てればダメージは5倍。,보스를 강철 벽에 돌진시키고 레이싱 타이어로 뒤를 잡으세요. 등에 핵 포탄을 맞히면 피해가 5배입니다.
+Three Crowns,Three Crowns,三王合圍,三王合围,三王包囲網,세 왕의 포위망
+Split the three bosses at the steel fins. The money cannon hits harder if you save coins. Warp out before they surround you.,Split the three bosses at the steel fins. The money cannon hits harder if you save coins. Warp out before they surround you.,用黑牆分開三王，留錢提高金錢炮威力。被包圍前踩傳送台脫身。,用黑墙分开三王，留钱提高金钱炮威力。被包围前踩传送台脱身。,鋼鉄の壁で三体を分断しよう。所持金が多いほどマネーキャノンは強い。囲まれる前に転送床へ。,강철 벽으로 보스 셋을 갈라놓으세요. 돈을 모을수록 머니 캐논이 강해집니다. 포위되기 전에 순간 이동하세요.
+Heart Engine,Heart Engine,鋼鐵心臟,钢铁心脏,鋼の心臓,강철 심장
+Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.,Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.,跳過震波，破壞雙手封住攻擊。趁掃射或跺腳時用超級極光炮打胸口，傷害三倍。,跳过震波，破坏双手封住攻击。趁扫射或跺脚时用超级极光炮打胸口，伤害三倍。,衝撃波を跳び越し、両手を壊して攻撃を封じよう。薙ぎ払いや足踏み中にオーロラ砲で胸を狙えばダメージは3倍。,충격파를 뛰어넘고 양손을 부숴 공격을 막으세요. 휩쓸기나 발 구르기 중 오로라포로 가슴을 맞히면 피해가 3배입니다.

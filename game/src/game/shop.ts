@@ -27,8 +27,6 @@ import {
 import type { Ups } from './types';
 import type { SavedSeat } from '../store/settings';
 
-const UPGRADE_PRICE_MULTIPLIER = 1.5;
-
 /** The permanent upgrades the shop always sells, and which level of `Ups` each raises. */
 export const SHOP_UPGRADES: readonly (readonly [number, keyof Ups])[] = [
 	[Item.hpUp, 'hp'],
@@ -47,10 +45,9 @@ export function maxHpOf(ups: Ups): number {
 
 /** The price of the next permanent level for this seat, or the flat price of other stock. */
 export function shopPrice(seat: SavedSeat, item: number): number {
-	const price = ITEMS[item]!.price;
-	const perm = permanentOf(item);
-	if (perm) return Math.ceil(price * (TUNE.PERM_UP_SCALE + seat.ups[perm] * TUNE.PERM_UP_PRICE_STEP) * UPGRADE_PRICE_MULTIPLIER);
-	return carriedOf(item) ? Math.ceil(price * UPGRADE_PRICE_MULTIPLIER) : price;
+	const price = ITEMS[item]!.campaignPrice;
+	const upgrade = permanentOf(item) ?? carriedOf(item);
+	return upgrade ? price + Math.ceil(price * TUNE.PERM_UP_PRICE_STEP * seat.ups[upgrade]) : price;
 }
 
 function permanentOf(item: number): keyof Ups | undefined {
@@ -166,7 +163,7 @@ export function sellPrice(seat: SavedSeat, slot: GearSlot): number {
 	if (item === Item.none) return 0;
 	const def = ITEMS[item]!;
 	const share = slot === 'special' ? Math.min(1, seat.kit.rounds / Math.max(1, WEAPONS[def.weapon!]!.ammo)) : 1;
-	return Math.floor(def.price * TUNE.SHOP_SELL_SHARE * share);
+	return Math.floor(def.campaignPrice * TUNE.SHOP_SELL_SHARE * share);
 }
 
 export function sell(seat: SavedSeat, slot: GearSlot): boolean {

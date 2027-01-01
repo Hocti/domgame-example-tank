@@ -1,4 +1,4 @@
-// The giant robot of stage 10: five cells across, alone against the player.
+// The giant robot of the final stage: five cells across, alone against the player.
 //
 // Like the bosses of `boss.ts` it is a `TankState` (`hull` its body, `dir` its head) whose
 // attack in progress is its `BossState`, and it shares their plating, bulk and rage. Its weak point
