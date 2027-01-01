@@ -2,7 +2,7 @@
 // the gear that was on — the weapon in hand, the special weapon with its rounds, the tyres — the
 // bomb slot and every blow weapon owned, the HP left, the permanent upgrades, the attack upgrades
 // and the charger. The shop between two stages (`ShopScreen`) changes it; the next stage starts
-// from it, every time it is played — except that a stage lost takes the bomb and the blow weapons
+// from it, every time it is played — except that a stage lost takes the bomb and unpurchased tools
 // away (`recordLoss`).
 import { TIRE_KEYS, WEAPONS, WEAPON_COUNT, WEAPON_KEYS, Weapon, isTool, type TireKey, type WeaponKey } from '../game/items';
 import type { StageStart } from '../game/matchSetup';
@@ -19,7 +19,7 @@ export function freshSeat(): SavedSeat {
 		kit: { weapon: 'cannon', special: '', rounds: 0, tire: 'wheels' },
 		hp: maxHpOf({ ...NO_UPS }),
 		ups: { ...NO_UPS },
-		upgradeVersion: 2,
+		upgradeVersion: 3,
 	};
 }
 
@@ -34,11 +34,15 @@ export function stageSeats(stage: number): SavedSeat[] {
 				seat.kit.rounds = WEAPONS[Weapon.flame]!.ammo;
 			}
 		}
-		if (seat.upgradeVersion === 2) continue;
+		if (seat.upgradeVersion === 3) continue;
 		seat.ups = { ...NO_UPS, ...seat.ups };
 		// Each old level gave twice as much as a new one, so keep the earned strength.
-		for (const [, key] of SHOP_UPGRADES) seat.ups[key] *= 2;
-		seat.upgradeVersion = 2;
+		if (seat.upgradeVersion !== 2) {
+			for (const [, key] of SHOP_UPGRADES) seat.ups[key] *= 2;
+		}
+		// The former single charger already unlocked the piercing shell.
+		if (seat.ups.cannon) seat.ups.cannon = 2;
+		seat.upgradeVersion = 3;
 	}
 	return seats;
 }
@@ -77,13 +81,13 @@ export function recordClear(stage: number, config: MatchConfig, state: TanksStat
 }
 
 /**
- * Stage `stage` lost (owner, 2026-12-14): its players start it again without the bomb and the blow
- * weapons they brought into it. The rest of what they brought stays.
+ * Stage `stage` lost (owner, 2026-12-14): its players start it again without the bomb and the unpurchased
+ * tools they brought into it. The rest of what they brought stays.
  */
 export function recordLoss(stage: number): void {
 	const seats = stageSeats(stage);
 	if (!seats.length) return;
-	for (const seat of seats) seat.kit = { ...seat.kit, bomb: '', melee: [] };
+	for (const seat of seats) seat.kit = { ...seat.kit, bomb: '', melee: seat.kit.purchasedMelee ?? [] };
 	saveStageSeats(stage, seats);
 }
 
@@ -93,6 +97,7 @@ export function recordLoss(stage: number): void {
  */
 function savedSeat(t: TankState): SavedSeat {
 	const special = t.special >= 0 && t.rounds > 0 ? WEAPON_KEYS[t.special]! : '';
+	const purchasedMelee = WEAPON_KEYS.filter((_, w) => t.purchasedMelee & (1 << w));
 	const melee: string[] = [];
 	for (let w = 0; w < WEAPON_COUNT; w++) if (isTool(w) && t.weapons & (1 << w)) melee.push(WEAPON_KEYS[w]!);
 	const ups: Ups = {
@@ -101,7 +106,7 @@ function savedSeat(t: TankState): SavedSeat {
 		regen: t.regenPerm,
 		atk: t.atkLv,
 		armor: t.armorPerm,
-		cannon: t.charger ? 1 : 0,
+		cannon: t.charger,
 	};
 	return {
 		money: t.money,
@@ -112,10 +117,11 @@ function savedSeat(t: TankState): SavedSeat {
 			tire: TIRE_KEYS[t.tire]!,
 			bomb: t.bomb >= 0 ? WEAPON_KEYS[t.bomb]! : '',
 			melee,
+			purchasedMelee,
 		},
 		hp: Math.max(1, Math.min(maxHpOf(ups), Math.ceil(t.hp))),
 		ups,
-		upgradeVersion: 2,
+		upgradeVersion: 3,
 	};
 }
 
@@ -128,6 +134,7 @@ function kitOf(seat: SavedSeat): Kit {
 		rounds: saved.rounds,
 		tire: TIRE_KEYS.indexOf(saved.tire as TireKey),
 		bomb: saved.bomb ? WEAPON_KEYS.indexOf(saved.bomb as WeaponKey) : -1,
+		purchasedMelee: (saved.purchasedMelee ?? []).map((key) => WEAPON_KEYS.indexOf(key as WeaponKey)),
 		melee: (saved.melee ?? []).map((key) => WEAPON_KEYS.indexOf(key as WeaponKey)).filter((w) => w >= 0),
 		hp: seat.hp,
 		ups: { ...NO_UPS, ...seat.ups },

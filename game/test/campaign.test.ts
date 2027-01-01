@@ -12,7 +12,7 @@ import { campaignStages } from '../src/game/stages';
 import { TanksGame } from '../src/game/TanksGame';
 import { Phase, SOLO_CONTROLLER, Tile, Wall, type PlayerSetup } from '../src/game/types';
 import { freshSeat, recordClear, recordLoss, saveStageSeats, stageSeats, stageStarts } from '../src/store/campaign';
-import { permUpgrade, upgrade } from '../src/game/pickups';
+import { collect, permUpgrade, upgrade } from '../src/game/pickups';
 import { settings } from '../src/store/settings';
 import { EAST, LEFT, RIGHT, arm, cpu, destroy, human, place, run, startGame } from './helpers';
 import { seatTag } from '../src/screens/labels';
@@ -280,6 +280,21 @@ describe('the campaign, between stages', () => {
 		expect(stageSeats(2)[0]).toMatchObject({ money: 70, ups: { hp: 1 }, kit: { bomb: '', melee: [] } });
 	});
 
+	it('keeps purchased tools and charge levels after a clear and a loss', () => {
+		const seat = { ...freshSeat(), money: 500 };
+		expect(buy(seat, weaponItem(Weapon.axe))).toBe(true);
+		expect(buy(seat, Item.cannonUp)).toBe(true);
+		saveStageSeats(1, [seat]);
+		const config = campaignConfig(1, [SOLO_CONTROLLER], stageStarts(1));
+		const game = new TanksGame(config);
+		const state = game.fullState;
+		collect(state, game.fullConst, state.tanks[0]!, weaponItem(Weapon.hammer), true);
+		expect(state.tanks[0]!.charger).toBe(1);
+		recordClear(1, config, state);
+		recordLoss(2);
+		expect(stageSeats(2)[0]).toMatchObject({ kit: { melee: ['axe', 'hammer'] }, ups: { cannon: 1 } });
+	});
+
 	it('repairs for coins, as much as there is money for', () => {
 		const seat = { ...freshSeat(), money: 10, hp: 20 };
 		const offer = repairOffer(seat);
@@ -360,7 +375,7 @@ describe('the campaign, between stages', () => {
 		legacy.hp = TUNE.BASE_HP + ITEMS[Item.hpUp]!.amount * 6;
 		settings.set({ campaign: { runs: [null, [legacy]] } });
 		const [seat] = stageSeats(1);
-		expect(seat!.ups).toEqual({ hp: 4, armor: 2, mp: 6, regen: 10, atk: 1, cannon: 1 });
+		expect(seat!.ups).toEqual({ hp: 4, armor: 2, mp: 6, regen: 10, atk: 1, cannon: 2 });
 		expect(maxHpOf(seat!.ups)).toBe(legacy.hp);
 		saveStageSeats(1, [seat!]);
 		expect(stageSeats(1)).toEqual([seat]);

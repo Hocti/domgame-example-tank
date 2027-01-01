@@ -107,7 +107,7 @@ const makeKinds = (): readonly { name: string; brushes: readonly Brush[] }[] => 
 			editEnemy: ch === 'E',
 			paint: (level, cell) => paintTile(level, cell, ch),
 			erase: clearTile,
-		})), { name: t2('Fixed turret'), icon: 'o-turret', editTurret: true,
+		})), { name: t2('Fixed turret'), icon: 'o-fixedTurret', editTurret: true,
 			paint: () => {}, erase: clearTile }],
 	},
 	{
@@ -283,7 +283,7 @@ export class EditorScreen extends AnimScreen {
 		const spawn = isPlayerStart(ch);
 		const foe = ch === 'E' ? enemyAt(level, cell) : undefined;
 		const fixed = ch === '@' ? level.fixedTurrets?.[cell] : undefined;
-		const cellIcon = foe?.boss || foe?.robot ? 'ui-boss' : CELL_ICONS[ch];
+		const cellIcon = fixed ? 'o-fixedTurret' : foe?.boss || foe?.robot ? 'ui-boss' : CELL_ICONS[ch];
 		const walls = level.walls[cell]!;
 		// Edge walls are laid over the cell, on the line it shares with its neighbour.
 		const edge = 'pointer-events-none absolute z-10 rounded bg-[#0b0d10]';

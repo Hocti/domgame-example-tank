@@ -259,6 +259,7 @@ function newTank(c: TanksConst, i: number, lives: number, home: number, faceX = 
 		kills: 0,
 		score: 0,
 		weapons: 1 << Weapon.cannon,
+		purchasedMelee: 0,
 		seenWeapons: (1 << Weapon.cannon) | (special < 0 ? 0 : 1 << special),
 		weapon: Weapon.cannon,
 		special,
@@ -269,7 +270,7 @@ function newTank(c: TanksConst, i: number, lives: number, home: number, faceX = 
 		salvoW: -1,
 		bomb: -1,
 		bombCd: 0,
-		charger: false,
+		charger: 0,
 		hpLv: 0,
 		mpLv: 0,
 		regenLv: 0,
@@ -469,6 +470,7 @@ function fitKit(t: TankState, kit: Kit): void {
 		t.weapons |= 1 << kit.weapon;
 		t.weapon = kit.weapon;
 	}
+	for (const w of kit.purchasedMelee ?? []) if (known(w) && isTool(w)) t.purchasedMelee |= 1 << w;
 	for (const w of [kit.weapon, ...(kit.melee ?? [])]) if (known(w) && isTool(w)) t.weapons |= 1 << w;
 	if (SWORD_PARTS.every((w) => t.weapons & (1 << w))) {
 		for (const w of SWORD_PARTS) t.weapons &= ~(1 << w);
@@ -498,7 +500,7 @@ function fitKit(t: TankState, kit: Kit): void {
 		];
 		for (const [item, n] of perm) permUpgrade(t, item, Math.min(n, TUNE.PERM_UP_MAX));
 		for (let k = 0; k < Math.min(atk, ITEMS[Item.atkUp]!.max); k++) upgrade(t, Item.atkUp);
-		t.charger = cannon > 0;
+		t.charger = Math.min(cannon, ITEMS[Item.cannonUp]!.max);
 	}
 	t.seenWeapons |= t.weapons;
 	t.seenTires |= t.tires;

@@ -102,7 +102,7 @@ export function refusal(seat: SavedSeat, item: number): string {
 	const perm = permanentOf(item);
 	if (perm && seat.ups[perm] >= TUNE.PERM_UP_MAX) return t2('Already at its best.');
 	const up = carriedOf(item);
-	if (up && seat.ups[up] >= (up === 'cannon' ? 1 : def.max || Infinity)) return t2('Already at its best.');
+	if (up && seat.ups[up] >= (def.max || Infinity)) return t2('Already at its best.');
 	const upgradeKey = perm ?? up;
 	if (upgradeKey && seat.shopUpgrades?.[upgradeKey]) return t2('Already upgraded at this shop.');
 	const w = def.weapon;
@@ -132,9 +132,11 @@ export function buy(seat: SavedSeat, item: number): boolean {
 		if (perm === 'hp') seat.hp += def.amount * TUNE.PERM_UP_SCALE;
 	} else if (up) seat.ups[up]++;
 	else if (def.weapon !== undefined && isBomb(def.weapon)) seat.kit.bomb = WEAPON_KEYS[def.weapon]!;
-	else if (def.weapon !== undefined && isTool(def.weapon))
-		seat.kit.melee = [...(seat.kit.melee ?? []), WEAPON_KEYS[def.weapon]!];
-	else if (def.weapon !== undefined && isSpecial(def.weapon)) {
+	else if (def.weapon !== undefined && isTool(def.weapon)) {
+		const key = WEAPON_KEYS[def.weapon]!;
+		seat.kit.melee = [...(seat.kit.melee ?? []), key];
+		seat.kit.purchasedMelee = [...(seat.kit.purchasedMelee ?? []), key];
+	} else if (def.weapon !== undefined && isSpecial(def.weapon)) {
 		const key = WEAPON_KEYS[def.weapon]!;
 		const ammo = WEAPONS[def.weapon]!.ammo;
 		seat.kit.rounds = seat.kit.special === key ? seat.kit.rounds + ammo : ammo;

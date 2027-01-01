@@ -13,7 +13,7 @@
 // its grade; once it has seen someone the sight grows by `SIGHT_GROW` and it hunts until nobody
 // has been in it for `SIGHT_LOSE_FRAMES`. A boss and a versus CPU always know.
 import { TANK_HALF, TANK_HIT_R, TUNE } from './constants';
-import { CHARGED_SHOTS, ITEMS, Item, SWORD_PARTS, TIRES, WEAPONS, Weapon } from './items';
+import { cannonChargeLimit, ITEMS, Item, SWORD_PARTS, TIRES, WEAPONS, Weapon } from './items';
 import { steeringTire } from './movement';
 import { takes } from './pickups';
 import { collapseTick, ringOf } from './shrink';
@@ -609,7 +609,7 @@ export function cpuInput(s: TanksState, c: TanksConst, i: number): TankInput {
 		t.prevFire &&
 		t.weapon === Weapon.cannon &&
 		t.charger &&
-		t.charge >= CHARGED_SHOTS[CHARGED_SHOTS.length - 1]!.frames
+		t.charge >= cannonChargeLimit(t.charger)
 	)
 		inp.fire = false;
 	const lost = blunder(s, c, i);

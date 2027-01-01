@@ -345,7 +345,10 @@ describe('every control is reachable on a pad', () => {
 	});
 
 	it('the shop offers repair, items and upgrades, with both co-op seats visible and reachable', async () => {
-		await expectNoIslands(await show('main', 'app-shop', { visit: { stage: 1, seats: [SOLO_CONTROLLER] } }), 10);
+		const solo = await show('main', 'app-shop', { visit: { stage: 1, seats: [SOLO_CONTROLLER] } });
+		expect(solo.querySelector('th')).toBeNull();
+		expect(solo.querySelector('[name=up-cannon]')).toBeTruthy();
+		await expectNoIslands(solo, 11);
 		const root = await show('main', 'app-shop', { visit: { stage: 2, seats: [0, 1], kills: [2, 4] } });
 		expect([...root.querySelectorAll('th')].map((label) => label.textContent)).toEqual(['P1 · K1', 'P2 · K2']);
 		expect([...root.querySelectorAll('[aria-label=Kills]')].map((cell) => cell.textContent?.trim().slice(-1))).toEqual(['2', '4']);
@@ -478,6 +481,7 @@ describe('every control is reachable on a pad', () => {
 		won.winner = 0;
 		await expectNoIslands(await show('panel', 'app-result', { config: campaign, state: won }), 4);
 		expect(settings.get().campaign.cleared).toBe(1);
+		expect(document.querySelectorAll('app-result app-scroll .justify-between')).toHaveLength(1);
 		await UIMaster.instance.closeAllPanel();
 
 		const versus = versusConfig('meadow', 0, [
@@ -488,6 +492,7 @@ describe('every control is reachable on a pad', () => {
 			await show('panel', 'app-result', { config: versus, state: new TanksGame(versus).fullState }),
 			3
 		);
+		expect(document.querySelectorAll('app-result app-scroll .justify-between')).toHaveLength(2);
 		await UIMaster.instance.closeAllPanel();
 		await expectNoIslands(
 			await show('panel', 'app-result', { config: versus, state: new TanksGame(versus).fullState, online: true }),

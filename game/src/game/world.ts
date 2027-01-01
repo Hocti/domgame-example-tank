@@ -192,7 +192,7 @@ export function clearShot(s: TanksState, c: TanksConst, x0: number, y0: number, 
 export function upgradeLevel(t: TankState, item: number): number | undefined {
 	switch (item) {
 		case Item.cannonUp:
-			return t.charger ? 1 : 0;
+			return t.charger;
 		case Item.hpUp:
 			return t.hpLv;
 		case Item.mpUp:

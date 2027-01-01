@@ -1118,7 +1118,7 @@ export class GameScreen extends AnimScreen {
 									(w) =>
 										html`<span
 											class="tank-hud-gear p-[0.1em] ${w === tank.weapon ? 'bg-accent/30 ring-2 ring-accent' : 'opacity-45'}"
-											>${icon(WEAPONS[w]!.icon)}${badge(w === Weapon.cannon && tank.charger ? '★' : '')}</span
+											>${icon(WEAPONS[w]!.icon)}${badge(w === Weapon.cannon && tank.charger ? '★'.repeat(tank.charger) : '')}</span
 										>`
 								)}
 								<span class="mx-[0.1em] text-white/30">|</span>

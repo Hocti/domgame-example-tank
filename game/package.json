@@ -1,6 +1,6 @@
 {
   "name": "tanks",
-  "version": "0.22.19",
+  "version": "0.22.20",
   "private": true,
   "type": "module",
   "game": {
@@ -14,6 +14,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "deploy:live": "pnpm -w shell -F shell-web -Game tanks --build && npx --yes wrangler pages deploy dist --project-name domgamenetkit --branch tank",
     "test": "vitest run --passWithNoTests",
     "lab": "tsx lab/cli.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",

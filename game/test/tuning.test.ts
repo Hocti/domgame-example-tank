@@ -44,7 +44,7 @@ describe('the balance files', () => {
 		expect(CHARGED_SHOTS.map((c) => c.frames)).toEqual([28, 76]);
 		expect(TIRES[Tire.hover]!.water).toBe(true);
 		expect(ITEMS[Item.gem]!.money).toBe(40);
-		expect(ITEMS[Item.cannonUp]!.max).toBe(1);
+		expect(ITEMS[Item.cannonUp]!.max).toBe(3);
 		expect(TUNE.TREE_HP).toBe(4);
 	});
 
@@ -95,7 +95,7 @@ describe('the balance files', () => {
 	});
 
 	it('refuse a second cannon upgrade: one gives every charged shot', () => {
-		expect(() => applyTuning(withCell('items', 'cannonUp', 'max', '2'))).toThrow(/cannonUp max must be 1/);
+		expect(() => applyTuning(withCell('items', 'cannonUp', 'max', '2'))).toThrow(/cannonUp max must be 3/);
 	});
 
 	it('give a different fingerprint for different numbers, and the same for the same', () => {

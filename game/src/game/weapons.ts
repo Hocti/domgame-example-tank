@@ -1,6 +1,6 @@
 // Pulling the trigger, and everything that flies afterwards.
 import { FPS, FRAGILE_R, MAX_SHELL_SPEED, SHELL_R, TANK_HIT_R, TUNE } from './constants';
-import { CHARGED_SHOTS, ITEMS, Item, WEAPONS, Weapon, isTool, type WeaponDef } from './items';
+import { cannonChargeLimit, cannonGrowth, CHARGED_SHOTS, ITEMS, Item, WEAPONS, Weapon, isTool, type WeaponDef } from './items';
 import { frameDraw } from './random';
 import {
 	blast,
@@ -186,7 +186,7 @@ function kick(t: TankState, dir: number, tiles: number): void {
 function chargeCannon(s: TanksState, c: TanksConst, i: number, fire: boolean, recovered: number): void {
 	const t = s.tanks[i]!;
 	if (!fire) {
-		t.charge = Math.min(t.charge + 1, CHARGED_SHOTS[CHARGED_SHOTS.length - 1]!.frames);
+		t.charge = Math.min(t.charge + 1, cannonChargeLimit(t.charger));
 		return;
 	}
 	if (t.cooldown > 0) return;
@@ -198,6 +198,7 @@ function chargeCannon(s: TanksState, c: TanksConst, i: number, fire: boolean, re
 		if (t.cooldown > 0 && !tool) t.charge = 0;
 		return;
 	}
+	const growth = cannonGrowth(t.charge);
 	t.charge = 0;
 	const giant = stage === CHARGED_SHOTS.length - 1;
 	for (const ahead of gunFan(t)) {
@@ -218,6 +219,7 @@ function chargeCannon(s: TanksState, c: TanksConst, i: number, fire: boolean, re
 			shot.damage
 		);
 		b.pierce = shot.pierce;
+		if (giant) b.radius = GIANT_R + growth * (2.5 - GIANT_R);
 	}
 	t.cooldown = WEAPONS[Weapon.cannon]!.cooldown;
 	t.stun = Math.max(t.stun, shot.stun);
@@ -1020,6 +1022,25 @@ function strike(
 
 //flight========================================================================
 
+/** Test the expanding shell's leading half. Keep the centre line first for piercing. */
+function shellCell(s: TanksState, c: TanksConst, b: Bullet): number {
+	const centre = cellAt(c, b.x, b.y);
+	const r = b.radius;
+	if (!r || r <= GIANT_R || centre < 0 || stopsShots(s.tile[centre]!)) return centre;
+	for (let y = Math.max(0, Math.floor(b.y - r)); y <= Math.min(c.h - 1, b.y + r); y++) {
+		for (let x = Math.max(0, Math.floor(b.x - r)); x <= Math.min(c.w - 1, b.x + r); x++) {
+			const cell = y * c.w + x;
+			if (!stopsShots(s.tile[cell]!)) continue;
+			const dx = x + 0.5 - b.x;
+			const dy = y + 0.5 - b.y;
+			if (dx * b.vx + dy * b.vy < 0) continue;
+			if (Math.max(0, Math.abs(dx) - 0.5) ** 2 + Math.max(0, Math.abs(dy) - 0.5) ** 2 < r * r)
+				return cell;
+		}
+	}
+	return centre;
+}
+
 /** Returns false when the bullet is spent. */
 export function stepBullet(s: TanksState, c: TanksConst, b: Bullet): boolean {
 	if (b.kind === BulletKind.bomb) {
@@ -1065,7 +1086,7 @@ export function stepBullet(s: TanksState, c: TanksConst, b: Bullet): boolean {
 	b.x += b.vx;
 	b.y += b.vy;
 	b.life--;
-	const cell = cellAt(c, b.x, b.y);
+	const cell = shellCell(s, c, b);
 	const wall = crossesWall(s, c, px, py, b.x, b.y);
 
 	if (cell < 0 || wall || stopsShots(s.tile[cell]!)) {
@@ -1084,16 +1105,17 @@ export function stepBullet(s: TanksState, c: TanksConst, b: Bullet): boolean {
 		return false;
 	}
 	// A shot that meets a bomb or a rocket sets it off, and is spent.
-	if (shootDown(s, b.owner, b.x, b.y, FRAGILE_R, b)) {
+	if (shootDown(s, b.owner, b.x, b.y, Math.max(FRAGILE_R, b.radius ?? 0), b)) {
 		impact(s, c, b, b.x, b.y);
 		return false;
 	}
 	// Checked where the shell was as well as where it is: a shell fired point-blank at a tank
 	// overlapping the gun starts out already past its middle.
-	const reach = TANK_HIT_R + (b.kind === BulletKind.giant ? GIANT_R : SHELL_R);
+	const radius = b.radius ?? SHELL_R;
+	const reach = TANK_HIT_R + radius;
 	const before = enemyNear(s, c, b.team, px, py, reach);
 	const handDamage = b.kind === BulletKind.shell && flight.splash ? 0 : b.damage;
-	if (hitRobotHands(s, c, b.owner, b.x, b.y, b.kind === BulletKind.giant ? GIANT_R : SHELL_R, handDamage)) {
+	if (hitRobotHands(s, c, b.owner, b.x, b.y, radius, handDamage)) {
 		impact(s, c, b, b.x, b.y);
 		return false;
 	}

@@ -5,14 +5,14 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
-## Tank! 0.22.19 campaign
+## Tank! 0.22.20 campaign
 
-- Added field shops, denser patrols, supplies and higher payouts. Bosses now occupy
-  stages 5, 10 and 15. See [the campaign](AGENTS.md#the-campaign). Room protocol v23.
-- Fixed crowded arenas suppressing loot. Verified routes, shop doors, minimum solo
-  payouts, elite drops and the 24-turret ice run. Typecheck, all 897 tests and Web build passed.
-- Chromium loaded stages 4, 6, 10, 13 and 14 on desktop and 15 in both phone orientations.
-- Next: check co-op income, money cannon damage and labyrinth pacing in a human playthrough.
+- Shop arrows and locked selection, wider solo layout, player-only campaign results,
+  three cannon levels, persistent purchased tools and square fixed turrets. Room v24.
+  See [the campaign](AGENTS.md#the-campaign) and [deployment](AGENTS.md#verifying-a-change).
+- Typecheck and 900 tests passed with NODE_OPTIONS=--no-experimental-webstorage on Node 26.
+  Chromium checked keyboard navigation, phone layout and stage 6.
+- Next: check human co-op pacing, especially the five-cell shell in narrow corridors.
 
 ## Tank! 0.22.18 campaign
 

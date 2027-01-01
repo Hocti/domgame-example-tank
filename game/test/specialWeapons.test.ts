@@ -200,21 +200,50 @@ describe('upgraded cannon', () => {
 	function upgraded(rows: string[]) {
 		const game = startGame(rows, [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
-		t.charger = true;
+		t.charger = 2;
 		t.mp = t.maxMp = 1000;
 		return { game, t };
 	}
 
-	it('one cannon upgrade is the whole upgrade: a second one is only worth its refund', () => {
+	it('stacks cannon upgrades up to three before refunding duplicates', () => {
 		const game = startGame(['1......2', '........', '3......4'], [human(0), human(1)]);
 		const t = game.fullState.tanks[0]!;
+		t.charger = 2;
 		game.fullState.item[1] = Item.cannonUp;
 		game.fullState.item[2] = Item.cannonUp;
 		place(t, 0.5, 0.5);
 		run(game, 20, { mx: 4 });
-		expect([t.charger, t.money]).toEqual([true, 0]);
+		expect([t.charger, t.money]).toEqual([3, 0]);
 		run(game, 30, { mx: 4 });
-		expect([t.charger, t.money]).toEqual([true, TUNE.DUPLICATE_REFUND]);
+		expect([t.charger, t.money]).toEqual([3, TUNE.DUPLICATE_REFUND]);
+	});
+
+	it('limits each charge level and grows to five cells without raising piercing damage', () => {
+		const shot = (level: number, frames: number) => {
+			const { game, t } = upgraded(open);
+			t.charger = level;
+			run(game, frames);
+			run(game, 1, fire);
+			return game.fullState.bullets[0]!;
+		};
+		expect(shot(1, 180).kind).toBe(BulletKind.charged);
+		const base = shot(2, 180);
+		const growing = shot(3, 100);
+		const full = shot(3, 180);
+		expect(growing.radius).toBeGreaterThan(base.radius!);
+		expect(growing.radius).toBeLessThan(full.radius!);
+		expect(full).toMatchObject({ radius: 2.5, damage: base.damage, pierce: base.pierce });
+	});
+
+	it('hits terrain two lanes away only after the third charge', () => {
+		for (const level of [2, 3]) {
+			const { game, t } = upgraded(['1......2', '........', '3...T..4']);
+			t.charger = level;
+			run(game, 150);
+			run(game, 1, fire);
+			run(game, 22);
+			expect(game.fullState.tile[20]).toBe(level === 3 ? Tile.floor : Tile.tree);
+		}
 	});
 
 	it('holds ordinary fire without charging and starts charging only on release', () => {

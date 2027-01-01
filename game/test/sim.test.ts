@@ -125,7 +125,7 @@ describe('pickups and the shop', () => {
 		const s = game.fullState;
 		const t = s.tanks[0]!;
 		place(t, 1.5, 0.5);
-		for (const item of [Item.power, Item.cannonUp]) {
+		for (const item of [Item.power, Item.cannonUp, Item.cannonUp, Item.cannonUp]) {
 			s.item[1] = item;
 			run(game, 1);
 			expect(s.events).toContainEqual(expect.objectContaining({ k: 'upgrade', n: item }));

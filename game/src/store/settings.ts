@@ -34,18 +34,19 @@ export type SavedKit = {
 	tire: string;
 	bomb?: string;
 	melee?: string[];
+	purchasedMelee?: string[];
 };
 
 /**
  * What one player starts a campaign stage with (`store/campaign.ts`). The original five-level
- * upgrade scale has no marker. Version 2 uses ten levels.
+ * upgrade scale has no marker. Version 2 uses ten levels. Version 3 splits the cannon into three levels.
  */
 export type SavedSeat = {
 	money: number;
 	kit: SavedKit;
 	hp: number;
 	ups: Ups;
-	upgradeVersion?: 2;
+	upgradeVersion?: 2 | 3;
 	/** Upgrades already bought at this stage's shop. */
 	shopUpgrades?: Partial<Record<keyof Ups, true>>;
 };

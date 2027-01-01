@@ -432,7 +432,7 @@ export class TouchControls extends HTMLElement {
 				(k) => WEAPONS[k]!.icon,
 				(k) => (this.weaponPick = k),
 				'#ffd43b',
-				(k) => (k === Weapon.cannon && t.charger ? '★' : '')
+				(k) => (k === Weapon.cannon && t.charger ? '★'.repeat(t.charger) : '')
 			)
 		);
 	}

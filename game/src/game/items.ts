@@ -317,8 +317,8 @@ export const SWORD_PARTS: readonly number[] = [Weapon.axe, Weapon.hammer, Weapon
 /** Weapons never found or sold: made from others, or every tank's from the start. */
 export const MADE_WEAPONS: readonly number[] = [Weapon.laserSword, STARTING_SPECIAL];
 /**
- * The cannon, upgraded: the `cannon+1`, `cannon+2`… rows of `weapons.csv`. One cannon upgrade
- * charges while idle. Press to fire the stored shell and hold to keep firing ordinary shells.
+ * The cannon, upgraded: the `cannon+1`, `cannon+2`… rows of `weapons.csv`. Each level unlocks
+ * more idle charge. Press to fire the stored shell and hold to keep firing ordinary shells.
  * The final stage is a giant shell that pierces up to `pierce` obstacles. `frames` is the charge
  * time for the stage.
  */
@@ -333,6 +333,18 @@ export type ChargedShot = {
 	recoil: number;
 };
 export const CHARGED_SHOTS: ChargedShot[] = [];
+
+/** Level three grows for one more piercing charge interval, without raising damage. */
+export function cannonChargeLimit(level: number): number {
+	const first = CHARGED_SHOTS[0]!.frames;
+	const second = CHARGED_SHOTS[1]!.frames;
+	return level === 1 ? first : level === 2 ? second : second + (second - first);
+}
+
+export function cannonGrowth(frames: number): number {
+	const start = cannonChargeLimit(2);
+	return Math.max(0, Math.min(1, (frames - start) / (cannonChargeLimit(3) - start)));
+}
 
 /**
  * How a tyre gets going the way the stick points. `tank`: the hull turns toward it at the
@@ -492,13 +504,13 @@ const BASIC_LOOKS: readonly ItemLook[] = [
 	{
 		name: t2('Cannon upgrade'),
 		help: t2(
-			'The cannon charges while idle. Press to fire the stored shot and hold to keep firing ordinary shells. A full charge pierces up to three obstacles.'
+			'Idle charge. Lv 1 hits harder. Lv 2 pierces up to 3 targets. Lv 3 grows to 5 cells wide with no extra damage.'
 		),
 	},
 	{ name: t2('Overdrive'), help: t2('Double damage for 10 seconds.') },
 	{ name: t2('Turbo'), help: t2('Half as fast again for 10 seconds.') },
 	{ name: t2('Barrier'), help: t2('Nothing can hurt you for 6 seconds.') },
-	{ name: t2('Attack upgrade'), help: t2('Every hit you land does more damage, permanently.') },
+	{ name: t2('Attack upgrade'), help: t2('Permanent +15% damage per level. Field pickups stack up to 3 levels (+45%).') },
 	{ name: t2('Armour plating'), help: t2('More maximum armour for the rest of the stage.') },
 	{
 		name: t2('Crown'),

@@ -328,7 +328,7 @@ function gearOf(t: TankState, keepWeapon: boolean, keepTires: boolean, versus: b
 	if (t.bomb >= 0) items.push(weaponItem(t.bomb));
 	if (!keepTires) for (let k = 1; k < TIRE_COUNT; k++) if (t.tires & (1 << k)) items.push(tireItem(k));
 	const upgrades: readonly (readonly [number, number])[] = [
-		[Item.cannonUp, t.charger ? 1 : 0],
+		[Item.cannonUp, t.charger],
 		[Item.hpUp, t.hpLv],
 		[Item.mpUp, t.mpLv],
 		[Item.regenUp, t.regenLv],

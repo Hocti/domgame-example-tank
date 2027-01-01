@@ -102,7 +102,7 @@ describe('a wreck drops what the tank had picked up', () => {
 		load(t, Weapon.rail);
 		t.hpLv = 2;
 		t.atkLv = 1;
-		t.charger = true;
+		t.charger = 1;
 		destroy(game, 1, 0);
 		const count = (item: number): number => game.fullState.item.filter((it) => it === item).length;
 		expect(count(weaponItem(Weapon.ricochet))).toBe(1);

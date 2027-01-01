@@ -43,7 +43,7 @@ import {
 	whirlDuration,
 } from './robot';
 import { bossResource, iconTexture } from './iconTextures';
-import { CHARGED_SHOTS, ITEMS, Item, TIRES, Tire, WEAPONS, Weapon, gearKind, isTool, type GearKind } from './items';
+import { cannonGrowth, CHARGED_SHOTS, ITEMS, Item, TIRES, Tire, WEAPONS, Weapon, gearKind, isTool, type GearKind } from './items';
 import { SEAT_COLORS } from './palette';
 import { DRIFT_ANGLE } from './movement';
 import { DIRS, DIR_X, DIR_Y, dirDelta, dirOf, wrapDir } from './tables';
@@ -501,12 +501,14 @@ export class TanksRenderer {
 				.stroke({ color: 0x1c2430, width: 4 });
 			const barrel = new Graphics()
 				.roundRect(0, -6, 0.55 * PX, 12, 3)
-				.fill({ color: 0x1c2430 })
-				.circle(0, 0, 0.22 * PX)
-				.fill({ color: 0xc92a2a })
-				.stroke({ color: 0x1c2430, width: 3 });
+				.fill({ color: 0x1c2430 });
+			const fixed = this.cnst.map.fixedTurrets?.[cell];
+			const head = new Graphics();
+			if (fixed) head.rect(-15, -15, 30, 30);
+			else head.circle(0, 0, 0.22 * PX);
+			head.fill({ color: fixed ? 0xff922b : 0xc92a2a }).stroke({ color: 0x1c2430, width: 3 });
 			const bar = new Graphics();
-			root.addChild(base, barrel, bar);
+			root.addChild(base, barrel, head, bar);
 			this.tileLayer.addChild(root);
 			this.turrets.push({ root, barrel, bar, cell });
 		}
@@ -2217,8 +2219,8 @@ export class TanksRenderer {
 			if (t.charge > 0 && t.charger) {
 				const full = CHARGED_SHOTS[0]!.frames;
 				const second = t.charge >= full;
-				const p = second ? (t.charge - full) / (CHARGED_SHOTS[1]!.frames - full) : Math.min(1, t.charge / full);
-				const r = (second ? 10 + p * 12 : 3 + p * 8) * (1 + 0.15 * Math.sin(state.tick * 0.6));
+				const p = second ? Math.min(1, (t.charge - full) / (CHARGED_SHOTS[1]!.frames - full)) : Math.min(1, t.charge / full);
+				const r = (second ? 10 + p * 12 + cannonGrowth(t.charge) * 20 : 3 + p * 8) * (1 + 0.15 * Math.sin(state.tick * 0.6));
 				const mx = (t.x + ux * 0.55) * PX;
 				const my = (t.y + uy * 0.55) * PX;
 				const color = second ? 0xf783ac : 0xffe066;
@@ -2423,8 +2425,9 @@ export class TanksRenderer {
 				this.gShots.circle(x, y, 9).fill({ color: 0xfff3bf });
 			} else if (b.kind === BulletKind.giant) {
 				const pulse = 1 + 0.12 * Math.sin(state.tick * 0.7);
-				this.gShots.circle(x, y, 45 * pulse).fill({ color: 0xf783ac, alpha: 0.3 });
-				this.gShots.circle(x, y, 30).fill({ color: 0xf06595 }).stroke({ color: 0xffffff, width: 6 });
+				const radius = b.radius! * PX;
+				this.gShots.circle(x, y, radius * 1.25 * pulse).fill({ color: 0xf783ac, alpha: 0.3 });
+				this.gShots.circle(x, y, radius).fill({ color: 0xf06595, alpha: 0.7 }).stroke({ color: 0xffffff, width: 6 });
 				this.gShots.circle(x, y, 13.5).fill({ color: 0xffffff });
 			} else if (b.weapon === Weapon.missile && (b.owner >= 0 || b.fixedTurret !== undefined)) {
 				const sprite = this.sprite('w-missile', 0.5);

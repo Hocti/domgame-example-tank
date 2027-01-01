@@ -244,6 +244,8 @@ function readWeapons(text: string): { stats: WeaponStats[]; charged: ChargedShot
 			recoil: tab.num(r, 'recoil', 0),
 		});
 	});
+	if (charged.length !== 2 || charged[1]!.frames <= charged[0]!.frames)
+		throw tab.error(1, 'expected cannon+1 and cannon+2 with increasing charge times');
 	return { stats, charged };
 }
 
@@ -297,10 +299,10 @@ function readItems(text: string): ItemStats[] {
 			max: tab.num(r, 'max', 0),
 		};
 	});
-	if (stats[Item.cannonUp - 1]!.max !== 1)
+	if (stats[Item.cannonUp - 1]!.max !== 3)
 		throw tab.error(
 			tab.lineOf(at.get('cannonUp')!),
-			'cannonUp max must be 1: one upgrade gives every charged shot'
+			'cannonUp max must be 3'
 		);
 	return stats;
 }

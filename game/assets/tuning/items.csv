@@ -13,7 +13,7 @@ battery,Battery,4,,,,,
 regenUp,Generator,15,,0.04,,5,45
 mpUp,Energy tank,12,,10,,5,25
 hpUp,Reinforced hull,12,,10,,5,35
-cannonUp,Cannon upgrade,18,,,,1,55
+cannonUp,Cannon upgrade,18,,,,3,55
 power,Overdrive,8,,2,600,,
 haste,Turbo,6,,1.5,600,,
 barrier,Barrier,8,,,360,,

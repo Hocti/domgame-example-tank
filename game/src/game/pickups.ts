@@ -12,6 +12,7 @@ import {
 	weaponItem,
 	isBomb,
 	isHeld,
+	isTool,
 	isSpecial,
 } from './items';
 import { ev, takeCrown } from './rules';
@@ -69,10 +70,11 @@ export function collect(
 		const first = !(t.seenWeapons & bit);
 		t.seenWeapons |= bit;
 		t.weapons |= bit;
+		if (purchase && isTool(def.weapon)) t.purchasedMelee |= bit;
 		if ((first || purchase) && isHeld(def.weapon) && !t.keepGear) t.weapon = def.weapon;
 		forgeSword(s, t);
 	} else if (item === Item.cannonUp) {
-		t.charger = true;
+		t.charger++;
 		t.charge = 0;
 	} else if (def.tire !== undefined) {
 		const bit = 1 << def.tire;

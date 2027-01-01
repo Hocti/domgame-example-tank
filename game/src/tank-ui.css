@@ -770,3 +770,76 @@ app-project-link:is(:hover, :focus-within, .active) .tank-project-about {
 .tank-shop-table .tank-action {
 	padding-inline: .55rem;
 }
+
+.tank-ui app-btn.active > .tank-action:disabled {
+	opacity: 1;
+	--cut-edge: #ffda82;
+	--cut-fill: #403928;
+	--cut-width: 2px;
+	color: #ffdf99;
+}
+
+.tank-ui app-btn.active > .tank-action:disabled .tank-marker {
+	visibility: visible;
+}
+
+.tank-shop-body .dgu-scroll-wrapper {
+	padding: 0 !important;
+}
+
+app-list[arrow] {
+	display: block;
+	position: relative;
+	padding-left: 1.5rem;
+}
+
+.tank-shop-table app-btn {
+	display: block;
+	width: 100%;
+}
+
+.tank-shop-table .tank-action > span:last-child {
+	width: 100%;
+}
+
+app-list[arrow] .tank-action .tank-marker {
+	display: none;
+}
+
+.tank-list-arrow {
+	position: absolute;
+	left: 0;
+	width: 1.1rem;
+	height: 1.35rem;
+	background: #ffda82;
+	clip-path: polygon(0 0, 100% 50%, 0 100%, 22% 50%);
+	pointer-events: none;
+	translate: 0 -50%;
+	transition: top 150ms ease-out;
+	animation: tank-point 650ms ease-in-out infinite alternate;
+}
+
+@keyframes tank-point {
+	to { transform: translateX(.24rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tank-list-arrow {
+		animation: none;
+		transition: none;
+	}
+}
+
+@media (orientation: portrait) {
+	.tank-shop-solo {
+		zoom: 1.9;
+	}
+	.tank-ui:has(.tank-shop-solo) app-helphints {
+		zoom: 1.7;
+	}
+}
+
+.tank-ui:has(app-shop) app-helphints p {
+	text-wrap: balance;
+	color: var(--tank-muted);
+}

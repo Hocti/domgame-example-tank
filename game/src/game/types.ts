@@ -169,6 +169,7 @@ export type Kit = {
 	tire: number;
 	bomb?: number;
 	melee?: number[];
+	purchasedMelee?: number[];
 	hp?: number;
 	ups?: Ups;
 };
@@ -177,7 +178,7 @@ export type Kit = {
  * Upgrades carried from stage to stage. `hp`, `mp`, `regen` and `armor` are **permanent** levels,
  * bought in the shop between stages, each worth `PERM_UP_SCALE` pick-ups, up to `PERM_UP_MAX`
  * (owner, 2026-12-14) — those picked up on the field last only their stage. `atk` is attack
- * upgrades picked up, `cannon` the charger (0 or 1).
+ * upgrades picked up, `cannon` the charger level (0–3).
  */
 export type Ups = { hp: number; mp: number; regen: number; atk: number; armor: number; cannon: number };
 
@@ -308,6 +309,8 @@ export type TankState = {
 	/** Points in a score match: one a kill, more for a crown picked up. */
 	score: number;
 	weapons: number;
+	/** Paid tools survive defeat even after being forged into a sword. */
+	purchasedMelee: number;
 	/** Weapons picked up or equipped at any point in the match. */
 	seenWeapons: number;
 	weapon: number;
@@ -324,8 +327,8 @@ export type TankState = {
 	/** The bomb slot's weapon (a `bomb`-slot weapon), or −1 for an empty slot. A new one replaces it. */
 	bomb: number;
 	bombCd: number;
-	/** The cannon upgrade is fitted: the equipped cannon charges automatically through every stage of `CHARGED_SHOTS`. */
-	charger: boolean;
+	/** Idle charge level: 1 heavy, 2 piercing, 3 expanding. */
+	charger: number;
 	/** Upgrades picked up on the field, each up to its item's `max`: hull, energy tank, generator, attack, armour plating. */
 	hpLv: number;
 	mpLv: number;
@@ -433,6 +436,8 @@ export type Bullet = {
 	fixedTurret?: number;
 	/** Things a giant shell may still break through before it is spent. */
 	pierce: number;
+	/** Radius in cells of a charged giant shell. */
+	radius?: number;
 };
 
 export type EvKind =

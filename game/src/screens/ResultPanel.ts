@@ -30,13 +30,17 @@ export class ResultPanel extends AnimPanel {
 	/** A guest suggests the next action. Only the host commits it. */
 	online = false;
 
+	private get resultRows() {
+		return this.config.players.flatMap((p, i) => this.config.stage !== undefined && p.cpu ? [] : [{ p, i }]);
+	}
+
 	connectedCallback(): void {
 		// As tall as its rows or its buttons want, whichever is more, and no taller than the screen:
 		// past that the rows scroll.
 		const stage = this.config.stage;
 		const beaten = stage !== undefined && this.won();
 		const buttons = this.online ? 4 : beaten && stage + 1 < campaignStages().length ? 4 : 3;
-		const body = Math.max(this.config.players.length * 3.6, buttons * 3.9);
+		const body = Math.max(this.resultRows.length * 3.6, buttons * 3.9);
 		const lines = beaten && stage + 1 === campaignStages().length ? 11 : 9;
 		this.style.cssText = `${PANEL_STYLE};padding:1.5rem;height:clamp(14rem,calc(100% - 3rem),${lines + body}rem);overflow:hidden`;
 		if (beaten) recordClear(stage, this.config, this.state);
@@ -132,7 +136,8 @@ export class ResultPanel extends AnimPanel {
 		const o = outcomeOf(this.config, this.state);
 		const teams = isTeamVersus(this.config);
 		const totals = teams && this.config.score ? teamScores(this.state, this.config) : null;
-		const best = Math.max(...this.state.tanks.map((k) => k.kills));
+		const rows = this.resultRows;
+		const best = Math.max(...rows.map(({ i }) => this.state.tanks[i]!.kills));
 		return html`<div class="flex h-full w-[58rem] max-w-[92vw] flex-col text-center">
 			<h2
 				class="text-[2.8rem] font-black uppercase leading-tight tracking-[0.05em]"
@@ -148,7 +153,7 @@ export class ResultPanel extends AnimPanel {
 				<div class="min-h-0 flex-1">
 					<app-scroll>
 						<div class="flex flex-col gap-1 text-[1.05rem]">
-							${this.config.players.map((p, i) => {
+							${rows.map(({ p, i }) => {
 								const strength = strengthLabel(p);
 								return html`<div
 									class="flex items-center justify-between gap-3 rounded px-4 py-1 text-left ${p.team === this.state.winner ? 'bg-accent/20 ring-2 ring-accent' : 'bg-white/5'}"
