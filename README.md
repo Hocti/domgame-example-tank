@@ -1,9 +1,9 @@
 # Tank!
 
 A grid-arena tank battler for 1–4 players on a sofa, and any number online, built as the second
-example game of [domgameonline](https://github.com/Hocti/domgameonline) — a framework for
+example game of [domgame](https://github.com/Hocti/domgame) — a framework for
 pad-first browser and Steam games with deterministic rollback netplay
-([netkit](https://github.com/Hocti/netkit)).
+([netkit](https://github.com/Hocti/domgame-netkit)).
 
 Play the web build: <https://tank.domgamenetkit.pages.dev/>
 
