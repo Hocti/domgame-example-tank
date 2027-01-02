@@ -1,3 +1,4 @@
+import {cameraTarget,CAMERA_EASE} from './camera';
 import { t as translate } from '../i18n';
 import { HAND_SIDES, handIndex, handPosition } from './robotHands';
 // Pixi renderer for a match. It reads `TanksState` and writes nothing back; the art is the icons
@@ -42,7 +43,7 @@ import {
 	whirlStretch,
 	whirlDuration,
 } from './robot';
-import { bossResource, iconTexture } from './iconTextures';
+import { bossResource, iconImage } from './iconTextures';
 import { cannonGrowth, CHARGED_SHOTS, ITEMS, Item, TIRES, Tire, WEAPONS, Weapon, gearKind, isTool, type GearKind } from './items';
 import { SEAT_COLORS } from './palette';
 import { DRIFT_ANGLE } from './movement';
@@ -237,7 +238,7 @@ function blockTexture(tile: number, stage: number): Texture {
 	return tex;
 }
 
-export function prepareBlocks(): void {
+function prepareBlocks(): void {
 	for (const tile of Object.keys(BLOCK_ART)) {
 		for (let stage = 0; stage < WEAR_STAGES; stage++) blockTexture(Number(tile), stage);
 	}
@@ -255,6 +256,10 @@ function drawCore(g: Graphics, x: number, radius: number, flash: boolean): void 
 function wearStage(tile: number, hp: number): number {
 	const max = blockHp(tile);
 	return Math.max(0, Math.min(WEAR_STAGES - 1, Math.floor((1 - hp / max) * WEAR_STAGES)));
+}
+
+function iconTexture(name: string): Texture {
+	return Texture.from(iconImage(name));
 }
 
 /** A sprite of the icon `name` (`assets/icons/`), `size` tiles across. */
@@ -315,14 +320,6 @@ type CoinFlight = { sprite: Sprite; tank: number; fromX: number; fromY: number; 
 type Popup = { sprite: Sprite | Text; life: number };
 type Ring = { x: number; y: number; r: number; life: number; max: number; color: number; width: number; square: boolean };
 
-/** A cell's size on screen at zoom 1, in CSS pixels of the host. **tuning** */
-const CELL_PX = 64;
-/** Cells kept clear around the tanks the camera follows. **tuning** */
-const FOCUS_MARGIN = 3.5;
-/** How far the camera moves toward its target each frame. **tuning** */
-const CAMERA_EASE = 0.12;
-/** How far above the map the camera may look, in cells: the bars and the tag of a tank in the top row. */
-const HEADROOM = 0.75;
 /** The largest shake, in CSS pixels, at full trauma. **tuning** */
 const SHAKE_PX = 22;
 const SHAKE_DECAY = 0.035;
@@ -342,24 +339,6 @@ type MoneyFloat = { tank: number; box: Container; text: Text; value: number; age
 const MONEY_LIFE = 60;
 /** How far a tank in a hit stop shakes either way, in tiles. **tuning** */
 const HIT_SHAKE = 0.07;
-
-/** The living boss nearest tank `t`, other than `t` itself — any living one, with nobody to measure from. */
-function nearestBoss(state: TanksState, t: TankState | undefined): TankState | undefined {
-	let best: TankState | undefined;
-	let near = Infinity;
-	for (const b of state.bosses) {
-		const o = state.tanks[b.tank]!;
-		if (!o.alive || o === t) continue;
-		const d = t ? (o.x - t.x) ** 2 + (o.y - t.y) ** 2 : 0;
-		if (d < near) {
-			near = d;
-			best = o;
-		}
-	}
-	return best;
-}
-/** With the touch controls, the camera keeps the followed tank inside this middle share of the screen. **tuning** */
-const CENTRE_BOX = 0.5;
 
 export class TanksRenderer {
 	private app = new Application();
@@ -1493,60 +1472,13 @@ export class TanksRenderer {
 		];
 	}
 
-	/** Where the camera wants to be: the scale, and the world point at the centre of the view. */
-	private cameraTarget(state: TanksState): { x: number; y: number; scale: number } {
-		const { w, h } = this.cnst;
-		const cw = this.host.clientWidth;
-		const ch = this.host.clientHeight;
-		// A margin round the map: the bars and the tag over a tank in the top row are drawn above it.
-		const whole = Math.min(cw / ((w + 0.5) * PX), ch / ((h + 1) * PX));
-		const wanted = (CELL_PX * this.zoom) / PX;
-		const alive = state.tanks.filter((t) => t.alive);
-		const followed = this.focus.map((i) => state.tanks[i]!).filter((t) => t.alive);
-		const clamp = (mid: number, view: number, size: number, lead = 0): number =>
-			view >= size + lead ? (size - lead) / 2 : Math.max(view / 2 - lead, Math.min(size - view / 2, mid));
-		// Against a boss the camera holds the player and the nearest one: its attacks are read off the ground round it.
-		const boss = nearestBoss(state, followed[0]);
-		const fight = boss && followed.length ? [...followed, boss] : undefined;
-		if (this.centered && !fight) {
-			const t = followed[0];
-			if (!t)
-				return this.cam.scale
-					? { ...this.cam, scale: wanted }
-					: { x: (w * PX) / 2, y: (h * PX) / 2, scale: wanted };
-			const vw = cw / wanted;
-			const vh = ch / wanted;
-			const keep = (mid: number, at: number, view: number): number =>
-				Math.max(at - (view * CENTRE_BOX) / 2, Math.min(at + (view * CENTRE_BOX) / 2, mid));
-			return {
-				x: keep(clamp(t.x * PX, vw, w * PX), t.x * PX, vw),
-				y: keep(clamp(t.y * PX, vh, h * PX, HEADROOM * PX), t.y * PX, vh),
-				scale: wanted,
-			};
-		}
-		if (whole >= wanted) return { x: (w * PX) / 2, y: (h * PX) / 2, scale: whole };
-
-		const points = fight ?? (followed.length ? followed : alive);
-		let x0 = w / 2;
-		let x1 = w / 2;
-		let y0 = h / 2;
-		let y1 = h / 2;
-		if (points.length) {
-			x0 = Math.min(...points.map((t) => t.x)) - FOCUS_MARGIN;
-			x1 = Math.max(...points.map((t) => t.x)) + FOCUS_MARGIN;
-			y0 = Math.min(...points.map((t) => t.y)) - FOCUS_MARGIN;
-			y1 = Math.max(...points.map((t) => t.y)) + FOCUS_MARGIN;
-		}
-		const scale = Math.max(whole, Math.min(wanted, cw / ((x1 - x0) * PX), ch / ((y1 - y0) * PX)));
-		return {
-			x: clamp(((x0 + x1) / 2) * PX, cw / scale, w * PX),
-			y: clamp(((y0 + y1) / 2) * PX, ch / scale, h * PX, HEADROOM * PX),
-			scale,
-		};
-	}
-
 	private moveCamera(state: TanksState): void {
-		const goal = this.cameraTarget(state);
+		const target = cameraTarget(state, this.cnst, this.host.clientWidth, this.host.clientHeight, this, {
+			x: this.cam.x / PX,
+			y: this.cam.y / PX,
+			scale: this.cam.scale * PX,
+		});
+		const goal = { x: target.x * PX, y: target.y * PX, scale: target.scale / PX };
 		const ease = this.cam.scale === 0 ? 1 : CAMERA_EASE;
 		this.cam.x += (goal.x - this.cam.x) * ease;
 		this.cam.y += (goal.y - this.cam.y) * ease;

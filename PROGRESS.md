@@ -5,6 +5,19 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## Tank! 0.22.21 on feat/three-toon
+
+- Settings selects 3D (default) or 2D before a match. Both share camera.ts and the
+  existing simulation. See render3d.ts and toon/ for models, effects and patrol lights.
+  Stages 4, 8, 12 and 14 use night lighting. Room protocol unchanged.
+- The Web shell and configs also need the local game.lazyAssets changes. Optional
+  renderers and art are available offline after first use. No deployment.
+- Typecheck, production Web build and 904 tests passed including matchLab on Node 26
+  with NODE_OPTIONS=--no-experimental-webstorage. Chromium checked touch settings
+  persistence, PWA requests, 3D day/night and robot, 2D boss, shots and pause.
+- Next: compare boss warnings on hardware, play a mixed 2D/3D online match and
+  check co-op with physical controllers.
+
 ## Tank! 0.22.20 campaign
 
 - Shop arrows and locked selection, wider solo layout, player-only campaign results,

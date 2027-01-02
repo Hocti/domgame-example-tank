@@ -106,7 +106,7 @@ export type GameSettings = {
 		layout: Record<TouchPart, TouchSpot>;
 	};
 	/** Camera zoom, percent of the default cell size. */
-	view: { zoom: number };
+	view: { zoom: number; mode: '3D' | '2D' };
 	/** Legacy names, migrated into their controller profiles. K1–K4 use slots 0–3 and G1–G4 use 4–7. */
 	seatNames: string[];
 	online: {
@@ -147,7 +147,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
 	},
 	controls: { keyboardPlayers: 2, mappings: [], profiles: [], assignments: [], autoAim: false, autoEquip: true },
 	touch: { mode: 'auto', size: 100, opacity: 70, layout: DEFAULT_TOUCH_LAYOUT },
-	view: { zoom: 100 },
+	view: { zoom: 100, mode: '3D' },
 	seatNames: [],
 	online: {
 		mic: false,

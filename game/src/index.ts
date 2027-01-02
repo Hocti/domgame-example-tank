@@ -11,8 +11,7 @@ import { listenForCheats } from './cheats';
 import { listenForTuningReload, loadTuning } from './tuning';
 import { loadStages } from './stages';
 import { initGameRoomPanel, roomPanelFrame } from './net/roomPanel';
-import { initIconCache, preloadIcons } from './game/iconTextures';
-import { prepareBlocks } from './game/render';
+import { initIconCache } from './game/iconTextures';
 import './tank-ui.css';
 import './components';
 import './screens';
@@ -44,6 +43,4 @@ export async function mountGame(container: HTMLDivElement): Promise<void> {
 	boot(uim);
 	startAnalytics();
 	initGameRoomPanel();
-	void preloadIcons().catch((error) => console.warn('[assets] Will retry at match start', error));
-	setTimeout(prepareBlocks, 0);
 }

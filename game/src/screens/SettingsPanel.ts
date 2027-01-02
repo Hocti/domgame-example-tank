@@ -49,6 +49,10 @@ export class SettingsPanel extends AnimPanel {
 		sfx('pickup');
 	};
 
+	private onGraphics = () => {
+		if (!this.inMatch) settings.set({ view: { mode: this.valueOf('graphics') === t('2D') ? '2D' : '3D' } });
+	};
+
 	private onDifficulty = () => {
 		if (this.inMatch) return;
 		const name = this.valueOf('difficulty');
@@ -105,6 +109,15 @@ export class SettingsPanel extends AnimPanel {
 					)}
 					@callback=${this.onDifficulty}
 					>${t('Difficulty')}</app-select
+				>
+				<app-select
+					name="graphics"
+					?lock=${this.inMatch}
+					lockhelp=${t2('Choose graphics before starting a match.')}
+					options=${[t('3D'), t('2D')].join(',')}
+					value=${settings.get().view.mode === '2D' ? t('2D') : t('3D')}
+					@callback=${this.onGraphics}
+					>${t('Graphics')}</app-select
 				>
 				<app-toggle name="fullscreen" ?checked=${isFullscreen()} @callback=${this.toggleFullscreen}
 					>${t('Full screen')}</app-toggle

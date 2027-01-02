@@ -942,7 +942,11 @@ export const resources: Resources = {
 		"Three Crowns": "Three Crowns",
 		"Split the three bosses at the steel fins. The money cannon hits harder if you save coins. Warp out before they surround you.": "Split the three bosses at the steel fins. The money cannon hits harder if you save coins. Warp out before they surround you.",
 		"Heart Engine": "Heart Engine",
-		"Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage."
+		"Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.",
+		"Graphics": "Graphics",
+		"Choose graphics before starting a match.": "Choose graphics before starting a match.",
+		"2D": "2D",
+		"3D": "3D"
 	},
 	"tc": {
 		"{{n}} frames": "{{n}} 影格",
@@ -1882,7 +1886,11 @@ export const resources: Resources = {
 		"Three Crowns": "三王合圍",
 		"Split the three bosses at the steel fins. The money cannon hits harder if you save coins. Warp out before they surround you.": "用黑牆分開三王，留錢提高金錢炮威力。被包圍前踩傳送台脫身。",
 		"Heart Engine": "鋼鐵心臟",
-		"Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "跳過震波，破壞雙手封住攻擊。趁掃射或跺腳時用超級極光炮打胸口，傷害三倍。"
+		"Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "跳過震波，破壞雙手封住攻擊。趁掃射或跺腳時用超級極光炮打胸口，傷害三倍。",
+		"Graphics": "畫面模式",
+		"Choose graphics before starting a match.": "請在開戰前選擇畫面模式。",
+		"2D": "2D",
+		"3D": "3D"
 	},
 	"sc": {
 		"{{n}} frames": "{{n}} 影格",
@@ -2822,7 +2830,11 @@ export const resources: Resources = {
 		"Three Crowns": "三王合围",
 		"Split the three bosses at the steel fins. The money cannon hits harder if you save coins. Warp out before they surround you.": "用黑墙分开三王，留钱提高金钱炮威力。被包围前踩传送台脱身。",
 		"Heart Engine": "钢铁心脏",
-		"Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "跳过震波，破坏双手封住攻击。趁扫射或跺脚时用超级极光炮打胸口，伤害三倍。"
+		"Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "跳过震波，破坏双手封住攻击。趁扫射或跺脚时用超级极光炮打胸口，伤害三倍。",
+		"Graphics": "画面模式",
+		"Choose graphics before starting a match.": "请在开战前选择画面模式。",
+		"2D": "2D",
+		"3D": "3D"
 	},
 	"ja": {
 		"{{n}} frames": "{{n}} フレーム",
@@ -3762,7 +3774,11 @@ export const resources: Resources = {
 		"Three Crowns": "三王包囲網",
 		"Split the three bosses at the steel fins. The money cannon hits harder if you save coins. Warp out before they surround you.": "鋼鉄の壁で三体を分断しよう。所持金が多いほどマネーキャノンは強い。囲まれる前に転送床へ。",
 		"Heart Engine": "鋼の心臓",
-		"Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "衝撃波を跳び越し、両手を壊して攻撃を封じよう。薙ぎ払いや足踏み中にオーロラ砲で胸を狙えばダメージは3倍。"
+		"Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "衝撃波を跳び越し、両手を壊して攻撃を封じよう。薙ぎ払いや足踏み中にオーロラ砲で胸を狙えばダメージは3倍。",
+		"Graphics": "グラフィック",
+		"Choose graphics before starting a match.": "対戦前にグラフィックを選んでください。",
+		"2D": "2D",
+		"3D": "3D"
 	},
 	"ko": {
 		"{{n}} frames": "{{n}} 제품정보",
@@ -4702,6 +4718,10 @@ export const resources: Resources = {
 		"Three Crowns": "세 왕의 포위망",
 		"Split the three bosses at the steel fins. The money cannon hits harder if you save coins. Warp out before they surround you.": "강철 벽으로 보스 셋을 갈라놓으세요. 돈을 모을수록 머니 캐논이 강해집니다. 포위되기 전에 순간 이동하세요.",
 		"Heart Engine": "강철 심장",
-		"Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "충격파를 뛰어넘고 양손을 부숴 공격을 막으세요. 휩쓸기나 발 구르기 중 오로라포로 가슴을 맞히면 피해가 3배입니다."
+		"Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "충격파를 뛰어넘고 양손을 부숴 공격을 막으세요. 휩쓸기나 발 구르기 중 오로라포로 가슴을 맞히면 피해가 3배입니다.",
+		"Graphics": "그래픽",
+		"Choose graphics before starting a match.": "경기 시작 전에 그래픽을 선택하세요.",
+		"2D": "2D",
+		"3D": "3D"
 	}
 };

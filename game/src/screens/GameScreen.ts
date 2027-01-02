@@ -42,7 +42,7 @@ import { getRecipe } from '../game/maps';
 import { TanksSim, type TanksMatchSession } from '../game/matchGame';
 import { seatCss } from '../game/palette';
 import { teamScores } from '../game/score';
-import { TanksRenderer } from '../game/render';
+import type { Arena, ArenaConstructor } from '../game/arena';
 import { livesOf, type TanksGame } from '../game/TanksGame';
 import {
 	SOLO_CONTROLLER,
@@ -183,7 +183,7 @@ export class GameScreen extends AnimScreen {
 			?.setSelfData({ load: percent < 0 ? null : String(percent) })
 			.catch(() => {});
 	}
-	private renderer?: TanksRenderer;
+	private renderer?: Arena;
 	private resizeObserver?: ResizeObserver;
 	private touch?: TouchControls;
 	/** The seat the touch controls drive, or −1. */
@@ -267,17 +267,25 @@ export class GameScreen extends AnimScreen {
 
 	private async prepare(): Promise<void> {
 		try {
-			await prepareMatch(this.config, (progress) => {
-				this.progress = progress;
-				// Leave the final step for texture upload and the first draw.
-				const fraction = progress.totalBytes
-					? progress.bytes / progress.totalBytes
-					: progress.files / Math.max(1, progress.totalFiles);
-				this.publishProgress(Math.min(95, 5 * Math.floor(fraction * 20)));
-				this.requestUpdate();
-			});
+			const mode = settings.get().view.mode === '2D' ? '2D' : '3D';
+			const [module] = await Promise.all([
+				mode === '2D' ? import('../game/render') : import('../game/render3d'),
+				prepareMatch(
+					this.config,
+					(progress) => {
+						this.progress = progress;
+						// Leave the final step for texture upload and the first draw.
+						const fraction = progress.totalBytes
+							? progress.bytes / progress.totalBytes
+							: progress.files / Math.max(1, progress.totalFiles);
+						this.publishProgress(Math.min(95, 5 * Math.floor(fraction * 20)));
+						this.requestUpdate();
+					},
+					mode
+				),
+			]);
 			if (!this.isConnected || this.leaving) return;
-			this.mount();
+			this.mount(module.TanksRenderer);
 			const renderer = this.renderer!;
 			await renderer.ready;
 			if (this.renderer !== renderer || this.leaving) return;
@@ -301,10 +309,10 @@ export class GameScreen extends AnimScreen {
 		}
 	}
 
-	private mount(): void {
+	private mount(Renderer: ArenaConstructor): void {
 		const game = this.game!;
 		const host = this.querySelector('.canvas-host') as HTMLElement;
-		this.renderer = new TanksRenderer(
+		this.renderer = new Renderer(
 			host,
 			game.fullConst,
 			this.config.players.map((_, i) => seatTag(this.config, i))

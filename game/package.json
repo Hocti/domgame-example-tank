@@ -1,10 +1,11 @@
 {
   "name": "tanks",
-  "version": "0.22.20",
+  "version": "0.22.21",
   "private": true,
   "type": "module",
   "game": {
     "title": "Tank!",
+    "lazyAssets": ["chunks/render*.js", "assets/icons/*.svg", "assets/boss/*"],
     "shortName": "Tank!",
     "description": "Grid-arena tank battles for 1-4 players: break the terrain, grab the gear, be the last tank rolling.",
     "themeColor": "#101f1f",
@@ -31,6 +32,7 @@
     "i18n": "workspace:*",
     "@domgame-netkit/netlobby": "workspace:*",
     "@domgame-netkit/netsignal": "workspace:*",
+    "three": "^0.188.0",
     "pixi.js": "^8.5.0",
     "platform_env": "workspace:*",
     "roompanel": "workspace:*",
@@ -39,6 +41,7 @@
   },
   "devDependencies": {
     "@mono/configs": "workspace:*",
+    "@types/three": "^0.188.0",
     "@types/node": "latest",
     "happy-dom": "^20.11.1",
     "tailwindcss": "^4",

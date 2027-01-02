@@ -323,14 +323,20 @@ describe('every control is reachable on a pad', () => {
 		}
 	});
 
-	it('locks difficulty only in campaign pause settings', async () => {
+	it('locks difficulty and graphics in campaign pause settings', async () => {
 		const origin = vi.spyOn(nav, 'matchOrigin').mockReturnValue({ kind: 'campaign' });
 		try {
 			const pause = await show('panel', 'app-pause', { game: {} });
 			await expectNoIslands(pause, 7);
 			expect(pause.querySelector('[name=stage-select]')?.textContent?.trim()).toBe('Stage select');
 			const panel = await show('panel', 'app-settings', { inMatch: true });
-			await expectNoIslands(panel, 6);
+			await expectNoIslands(panel, 7);
+			const graphics = panel.querySelector('[name=graphics]')!;
+			expect(graphics.hasAttribute('lock')).toBe(true);
+			const mode = settings.get().view.mode;
+			Object.assign(graphics, { value: mode === '2D' ? '3D' : '2D' });
+			graphics.dispatchEvent(new Event('callback'));
+			expect(settings.get().view.mode).toBe(mode);
 			const row = panel.querySelector('[name=difficulty]')!;
 			expect(row.hasAttribute('lock')).toBe(true);
 			expect(row.querySelectorAll('button:disabled')).toHaveLength(2);
@@ -432,7 +438,14 @@ describe('every control is reachable on a pad', () => {
 	});
 
 	it('settings', async () => {
-		await expectNoIslands(await show('panel', 'app-settings'), 6);
+		const panel = await show('panel', 'app-settings');
+		await expectNoIslands(panel, 7);
+		const graphics = panel.querySelector('[name=graphics] .tank-value') as HTMLButtonElement;
+		expect(settings.get().view.mode).toBe('3D');
+		graphics.click();
+		expect(settings.get().view.mode).toBe('2D');
+		graphics.click();
+		expect(settings.get().view.mode).toBe('3D');
 	});
 
 	it('controls', async () => {

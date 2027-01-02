@@ -7,15 +7,13 @@ import { nav } from '../src/app';
 import { changeLanguage } from '../src/i18n';
 import { mountGame } from '../src/index';
 
-// happy-dom has no image decoder. Exercise the real manifest and asset manager.
-vi.mock('pixi.js', async (importOriginal) => ({
-	...(await importOriginal<typeof import('pixi.js')>()),
-	Assets: {
-		load: vi.fn(async () => ({ source: { resource: { toDataURL: () => 'data:image/png;base64,' } } })),
-		unload: vi.fn(),
-	},
-}));
-vi.mock('../src/game/render', () => ({ prepareBlocks: vi.fn() }));
+// The title screen must boot without importing either match renderer.
+vi.mock('../src/game/render', () => {
+	throw new Error('Premature Pixi import');
+});
+vi.mock('../src/game/render3d', () => {
+	throw new Error('Premature Three import');
+});
 
 describe('mountGame', () => {
 	it('boots and reports both WebRTC and online service failures', async () => {
