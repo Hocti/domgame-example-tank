@@ -936,5 +936,18 @@
   "Three Crowns": "三王包囲網",
   "Split the three bosses at the steel fins. The money cannon hits harder if you save coins. Warp out before they surround you.": "鋼鉄の壁で三体を分断しよう。所持金が多いほどマネーキャノンは強い。囲まれる前に転送床へ。",
   "Heart Engine": "鋼の心臓",
-  "Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "衝撃波を跳び越し、両手を壊して攻撃を封じよう。薙ぎ払いや足踏み中にオーロラ砲で胸を狙えばダメージは3倍。"
+  "Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "衝撃波を跳び越し、両手を壊して攻撃を封じよう。薙ぎ払いや足踏み中にオーロラ砲で胸を狙えばダメージは3倍。",
+  "Defeat a boss to upgrade the cannon.": "ボスを倒すと主砲が強化されます。",
+  "Rendering": "描画",
+  "Interface": "画面設計",
+  "Motion": "UIアニメーション",
+  "Networking": "通信",
+  "Languages": "多言語対応",
+  "Credits": "スタッフ",
+  "Hocti": "Hocti",
+  "Skip": "スキップ",
+  "Keep one gun and sell the rest": "主砲を一つ残して他を売却",
+  "Keep one set of tyres and sell the rest": "タイヤを一組残して他を売却",
+  "Unlocked": "解放しました",
+  "Level {{n}} cannon": "レベル{{n}}の主砲"
 }

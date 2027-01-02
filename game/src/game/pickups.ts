@@ -43,7 +43,7 @@ export function collect(
 	rounds?: number
 ): void {
 	const def = ITEMS[item]!;
-	if (owns(t, item)) {
+	if ((item === Item.cannonUp && c.config.stage !== undefined) || owns(t, item)) {
 		// A score match has no money: there, gear already owned is simply used up.
 		if (!c.config.score) earn(s, t, TUNE.DUPLICATE_REFUND);
 		return;

@@ -942,7 +942,20 @@ export const resources: Resources = {
 		"Three Crowns": "Three Crowns",
 		"Split the three bosses at the steel fins. The money cannon hits harder if you save coins. Warp out before they surround you.": "Split the three bosses at the steel fins. The money cannon hits harder if you save coins. Warp out before they surround you.",
 		"Heart Engine": "Heart Engine",
-		"Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage."
+		"Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.",
+		"Defeat a boss to upgrade the cannon.": "Defeat a boss to upgrade the cannon.",
+		"Rendering": "Rendering",
+		"Interface": "Interface",
+		"Motion": "Motion",
+		"Networking": "Networking",
+		"Languages": "Languages",
+		"Credits": "Credits",
+		"Hocti": "Hocti",
+		"Skip": "Skip",
+		"Keep one gun and sell the rest": "Keep one gun and sell the rest",
+		"Keep one set of tyres and sell the rest": "Keep one set of tyres and sell the rest",
+		"Unlocked": "Unlocked",
+		"Level {{n}} cannon": "Level {{n}} cannon"
 	},
 	"tc": {
 		"{{n}} frames": "{{n}} 影格",
@@ -1882,7 +1895,20 @@ export const resources: Resources = {
 		"Three Crowns": "三王合圍",
 		"Split the three bosses at the steel fins. The money cannon hits harder if you save coins. Warp out before they surround you.": "用黑牆分開三王，留錢提高金錢炮威力。被包圍前踩傳送台脫身。",
 		"Heart Engine": "鋼鐵心臟",
-		"Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "跳過震波，破壞雙手封住攻擊。趁掃射或跺腳時用超級極光炮打胸口，傷害三倍。"
+		"Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "跳過震波，破壞雙手封住攻擊。趁掃射或跺腳時用超級極光炮打胸口，傷害三倍。",
+		"Defeat a boss to upgrade the cannon.": "擊敗頭目即可升級基本炮。",
+		"Rendering": "畫面繪製",
+		"Interface": "介面設計",
+		"Motion": "介面動畫",
+		"Networking": "網絡連線",
+		"Languages": "多語言支援",
+		"Credits": "製作人員",
+		"Hocti": "Hocti",
+		"Skip": "跳過",
+		"Keep one gun and sell the rest": "保留一門炮，立即賣掉其餘的炮",
+		"Keep one set of tyres and sell the rest": "保留一組輪胎，立即賣掉其餘的輪胎",
+		"Unlocked": "已解鎖",
+		"Level {{n}} cannon": "{{n}} 級基本炮"
 	},
 	"sc": {
 		"{{n}} frames": "{{n}} 影格",
@@ -2822,7 +2848,20 @@ export const resources: Resources = {
 		"Three Crowns": "三王合围",
 		"Split the three bosses at the steel fins. The money cannon hits harder if you save coins. Warp out before they surround you.": "用黑墙分开三王，留钱提高金钱炮威力。被包围前踩传送台脱身。",
 		"Heart Engine": "钢铁心脏",
-		"Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "跳过震波，破坏双手封住攻击。趁扫射或跺脚时用超级极光炮打胸口，伤害三倍。"
+		"Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "跳过震波，破坏双手封住攻击。趁扫射或跺脚时用超级极光炮打胸口，伤害三倍。",
+		"Defeat a boss to upgrade the cannon.": "击败首领即可升级基本炮。",
+		"Rendering": "画面渲染",
+		"Interface": "界面设计",
+		"Motion": "界面动画",
+		"Networking": "网络连接",
+		"Languages": "多语言支持",
+		"Credits": "制作人员",
+		"Hocti": "Hocti",
+		"Skip": "跳过",
+		"Keep one gun and sell the rest": "保留一门炮，立即卖掉其余的炮",
+		"Keep one set of tyres and sell the rest": "保留一组轮胎，立即卖掉其余的轮胎",
+		"Unlocked": "已解锁",
+		"Level {{n}} cannon": "{{n}} 级基本炮"
 	},
 	"ja": {
 		"{{n}} frames": "{{n}} フレーム",
@@ -3762,7 +3801,20 @@ export const resources: Resources = {
 		"Three Crowns": "三王包囲網",
 		"Split the three bosses at the steel fins. The money cannon hits harder if you save coins. Warp out before they surround you.": "鋼鉄の壁で三体を分断しよう。所持金が多いほどマネーキャノンは強い。囲まれる前に転送床へ。",
 		"Heart Engine": "鋼の心臓",
-		"Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "衝撃波を跳び越し、両手を壊して攻撃を封じよう。薙ぎ払いや足踏み中にオーロラ砲で胸を狙えばダメージは3倍。"
+		"Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "衝撃波を跳び越し、両手を壊して攻撃を封じよう。薙ぎ払いや足踏み中にオーロラ砲で胸を狙えばダメージは3倍。",
+		"Defeat a boss to upgrade the cannon.": "ボスを倒すと主砲が強化されます。",
+		"Rendering": "描画",
+		"Interface": "画面設計",
+		"Motion": "UIアニメーション",
+		"Networking": "通信",
+		"Languages": "多言語対応",
+		"Credits": "スタッフ",
+		"Hocti": "Hocti",
+		"Skip": "スキップ",
+		"Keep one gun and sell the rest": "主砲を一つ残して他を売却",
+		"Keep one set of tyres and sell the rest": "タイヤを一組残して他を売却",
+		"Unlocked": "解放しました",
+		"Level {{n}} cannon": "レベル{{n}}の主砲"
 	},
 	"ko": {
 		"{{n}} frames": "{{n}} 제품정보",
@@ -4702,6 +4754,19 @@ export const resources: Resources = {
 		"Three Crowns": "세 왕의 포위망",
 		"Split the three bosses at the steel fins. The money cannon hits harder if you save coins. Warp out before they surround you.": "강철 벽으로 보스 셋을 갈라놓으세요. 돈을 모을수록 머니 캐논이 강해집니다. 포위되기 전에 순간 이동하세요.",
 		"Heart Engine": "강철 심장",
-		"Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "충격파를 뛰어넘고 양손을 부숴 공격을 막으세요. 휩쓸기나 발 구르기 중 오로라포로 가슴을 맞히면 피해가 3배입니다."
+		"Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "충격파를 뛰어넘고 양손을 부숴 공격을 막으세요. 휩쓸기나 발 구르기 중 오로라포로 가슴을 맞히면 피해가 3배입니다.",
+		"Defeat a boss to upgrade the cannon.": "보스를 물리치면 주포가 강화됩니다.",
+		"Rendering": "렌더링",
+		"Interface": "인터페이스",
+		"Motion": "UI 애니메이션",
+		"Networking": "네트워크",
+		"Languages": "다국어 지원",
+		"Credits": "제작진",
+		"Hocti": "Hocti",
+		"Skip": "건너뛰기",
+		"Keep one gun and sell the rest": "주포 하나만 남기고 나머지 판매",
+		"Keep one set of tyres and sell the rest": "타이어 한 세트만 남기고 나머지 판매",
+		"Unlocked": "잠금 해제",
+		"Level {{n}} cannon": "{{n}}레벨 주포"
 	}
 };

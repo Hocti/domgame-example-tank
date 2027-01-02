@@ -64,8 +64,7 @@ export type GameSettings = {
 	audio: { se: number };
 	/**
 	 * `cleared`: how many campaign stages have been beaten; stage `cleared` is the next one to play.
-	 * `runs[i]`: what each player starts stage `i` with — the last clear of the stage before, and
-	 * what the shop after it sold. `coop`: the stages are played by several players at this machine.
+	 * `runs`: one shared roster. Older saves may still have one roster per stage. `coop`: the stages are played by several players at this machine.
 	 */
 	campaign: { cleared: number; runs: (SavedSeat[] | null)[]; coop: boolean };
 	/** How a campaign stage or a drawn level plays: the enemies' strength and how well the CPUs play. */

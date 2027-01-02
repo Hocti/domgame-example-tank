@@ -1,6 +1,6 @@
 {
   "name": "tanks",
-  "version": "0.22.20",
+  "version": "0.22.22",
   "private": true,
   "type": "module",
   "game": {
@@ -22,6 +22,7 @@
   },
   "dependencies": {
     "@domgame-netkit/netplay": "workspace:*",
+    "ani-lib": "^1.4.0",
     "connectpanel": "workspace:*",
     "controlwrap": "workspace:*",
     "domgameui": "workspace:*",

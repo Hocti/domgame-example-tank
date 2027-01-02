@@ -23,7 +23,7 @@ import {
 	lasersFired,
 	windupOf,
 } from './boss';
-import { BOSS_HALF, ROBOT_HALF, TUNE } from './constants';
+import { TILE_PX, BOSS_HALF, ROBOT_HALF, TUNE } from './constants';
 import { SIGHT_LINE_HALF, sightRange } from './ai';
 import {
 	EYE_APART,
@@ -63,7 +63,7 @@ import {
 import { aimMark, auroraWidth, mortarMark, type AimMark } from './weapons';
 import { blockHp, isGround } from './world';
 
-const PX = 64;
+const PX = TILE_PX;
 /** Which way each conveyor character pushes. */
 const BELT_ARROWS: Record<string, readonly [number, number]> = { '^': [0, -1], '>': [1, 0], v: [0, 1], '<': [-1, 0] };
 /** How many looks a block has, from whole to nearly broken. */

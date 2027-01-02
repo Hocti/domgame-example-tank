@@ -758,7 +758,7 @@ export class JoinScreen extends AnimScreen {
 	private startCoop({ stage, asBoss, shop }: CoopSetup): void {
 		const seats = [...this.roster.joined];
 		if (shop) return nav.toShop({ stage, seats });
-		const config = campaignConfig(stage, seats, stageStarts(stage), settings.get().difficulty, asBoss);
+		const config = campaignConfig(stage, seats, stageStarts(stage, seats.length), settings.get().difficulty, asBoss);
 		this.roster.joined.forEach((c, k) => {
 			if (config.players[k]) config.players[k]!.name = profileName(c);
 		});

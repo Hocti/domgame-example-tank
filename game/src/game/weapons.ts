@@ -1,5 +1,5 @@
 // Pulling the trigger, and everything that flies afterwards.
-import { FPS, FRAGILE_R, MAX_SHELL_SPEED, SHELL_R, TANK_HIT_R, TUNE } from './constants';
+import { FPS, FRAGILE_R, MAX_SHELL_SPEED, SHELL_R, TILE_PX, TANK_HIT_R, TUNE } from './constants';
 import { cannonChargeLimit, cannonGrowth, CHARGED_SHOTS, ITEMS, Item, WEAPONS, Weapon, isTool, type WeaponDef } from './items';
 import { frameDraw } from './random';
 import {
@@ -9,6 +9,7 @@ import {
 	ev,
 	hitRobotHands,
 	hitTile,
+	hullHalf,
 	hurtTank,
 	isBoss,
 	shootDown,
@@ -545,7 +546,7 @@ function ray(
 		if (pops) shootDown(s, i, x, y);
 		const damage = typeof handDamage === 'number' ? handDamage : handDamage(d);
 		if (damage > 0 && hitRobotHands(s, c, i, x, y, 0.08, damage)) return d;
-		const tank = stopsShots(s.tile[cell]!) ? -1 : enemyNear(s, c, teamOf(c, i), x, y, TANK_HIT_R);
+		const tank = stopsShots(s.tile[cell]!) ? -1 : shotTarget(s, c, teamOf(c, i), x, y, 0);
 		if ((stopsShots(s.tile[cell]!) || tank >= 0) && hit(cell, tank, d)) return d;
 	}
 	return range;
@@ -1041,6 +1042,37 @@ function shellCell(s: TanksState, c: TanksConst, b: Bullet): number {
 	return centre;
 }
 
+/** Sweep a round shot against square hulls. CPU tanks include their wheels, humans only the body.
+ * Test both ends and the closest point on the segment to each potentially grazed corner. */
+function shotTarget(
+	s: TanksState, c: TanksConst, team: number, px: number, py: number, radius: number,
+	vx = 0, vy = 0, owner = -1
+): number {
+	const length2 = vx * vx + vy * vy;
+	for (let j = 0; j < s.tanks.length; j++) {
+		const tank = s.tanks[j]!;
+		if (j === owner || !tank.alive || tank.air > 0 || (team >= 0 && teamOf(c, j) === team)) continue;
+		const player = c.config.players[j]!;
+		// At 64 px/tile the player body is 36 px across. Elite tracks extend to 34 px per side.
+		const half = isBoss(c, j) ? hullHalf(c, j) : player.cpu ? (player.grade === 3 ? 0.54 : 0.41) : 0.28;
+		const x = px - tank.x;
+		const y = py - tank.y;
+		const reach = half + radius;
+		if (Math.abs(x) > reach + Math.abs(vx) || Math.abs(y) > reach + Math.abs(vy)) continue;
+		const overlaps = (dx: number, dy: number) =>
+			Math.max(0, Math.abs(dx) - half) ** 2 + Math.max(0, Math.abs(dy) - half) ** 2 <= radius ** 2;
+		if (overlaps(x, y) || overlaps(x + vx, y + vy)) return j;
+		if (!length2) continue;
+		for (const cx of [-half, half]) {
+			for (const cy of [-half, half]) {
+				const t = ((cx - x) * vx + (cy - y) * vy) / length2;
+				if (t > 0 && t < 1 && overlaps(x + t * vx, y + t * vy)) return j;
+			}
+		}
+	}
+	return -1;
+}
+
 /** Returns false when the bullet is spent. */
 export function stepBullet(s: TanksState, c: TanksConst, b: Bullet): boolean {
 	if (b.kind === BulletKind.bomb) {
@@ -1111,16 +1143,15 @@ export function stepBullet(s: TanksState, c: TanksConst, b: Bullet): boolean {
 	}
 	// Checked where the shell was as well as where it is: a shell fired point-blank at a tank
 	// overlapping the gun starts out already past its middle.
-	const radius = b.radius ?? SHELL_R;
-	const reach = TANK_HIT_R + radius;
-	const before = enemyNear(s, c, b.team, px, py, reach);
+	const playerShot = b.owner >= 0 && !c.config.players[b.owner]!.cpu;
+	const radius = (b.radius ?? (b.kind === BulletKind.charged ? 9 / TILE_PX : SHELL_R)) + (playerShot ? 1 / TILE_PX : 0);
 	const handDamage = b.kind === BulletKind.shell && flight.splash ? 0 : b.damage;
 	if (hitRobotHands(s, c, b.owner, b.x, b.y, radius, handDamage)) {
 		impact(s, c, b, b.x, b.y);
 		return false;
 	}
-	const hit = before >= 0 && before !== b.owner ? before : enemyNear(s, c, b.team, b.x, b.y, reach);
-	if (hit >= 0 && hit !== b.owner) {
+	const hit = shotTarget(s, c, b.team, px, py, radius, b.x - px, b.y - py, b.owner);
+	if (hit >= 0) {
 		const def = WEAPONS[b.weapon]!;
 		const target = s.tanks[hit]!;
 		// An ordinary tank is knocked along the shell's flight; on the boss, where the shell lands is what counts.

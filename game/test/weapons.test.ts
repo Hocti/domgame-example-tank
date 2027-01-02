@@ -5,14 +5,38 @@ import { ITEMS, Item, WEAPONS, Weapon } from '../src/game/items';
 import { DIR_X, DIR_Y, dirOf, wrapDir } from '../src/game/tables';
 import { BulletKind, Tile, Wall } from '../src/game/types';
 import { permUpgrade } from '../src/game/pickups';
-import { spawn } from '../src/game/weapons';
+import { spawn, stepBullet } from '../src/game/weapons';
 import { blockHp } from '../src/game/world';
 import type { TanksGame } from '../src/game/TanksGame';
-import { DOWN, EAST, FULL, RIGHT, arm, health, human, load, place, run, startGame } from './helpers';
+import { DOWN, EAST, FULL, RIGHT, arm, cpu, health, human, load, place, run, startGame } from './helpers';
 
 const fire = (dir = RIGHT) => ({ aim: dir, fire: true });
 const special = { aim: RIGHT, special: true } as const;
 const drop = (dir = RIGHT) => ({ aim: dir, bomb: true });
+
+describe('shell contact at the native 64 pixels per tile', () => {
+	function hits(owner: number, x: number, y: number): boolean {
+		const game = startGame(['1......2', '........', '3......4'], [human(0), cpu(1)]);
+		const s = game.fullState;
+		const c = game.fullConst;
+		place(s.tanks[1 - owner]!, 3.5, 1.5);
+		const shot = spawn(s, c, owner, Weapon.cannon, BulletKind.shell, 3.5 + x, 1.5 + y, 0, 0, 10, 10);
+		return !stepBullet(s, c, shot);
+	}
+
+	it('includes CPU wheel corners and one extra pixel on each side of a player shot', () => {
+		expect(hits(0, 0.45, 0.45)).toBe(true);
+		expect(hits(0, 0.41 + 7.9 / 64, 0)).toBe(true);
+		expect(hits(0, 0.41 + 8.1 / 64, 0)).toBe(false);
+	});
+
+	it('excludes player wheels and gives incoming shots exactly their seven pixel radius', () => {
+		expect(hits(1, 0.4, 0)).toBe(false);
+		expect(hits(1, 0.28 + 6.9 / 64, 0)).toBe(true);
+		expect(hits(1, 0.28 + 7.1 / 64, 0)).toBe(false);
+		expect(hits(1, 0.34, 0.34)).toBe(true);
+	});
+});
 
 describe('blows against a tank', () => {
 	const duel = (tool: number): { game: TanksGame; me: ReturnType<typeof tank>; it: ReturnType<typeof tank> } => {

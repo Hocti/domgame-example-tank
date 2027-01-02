@@ -14,7 +14,7 @@ import { campaignStages, stageKind } from '../game/stages';
 import { SOLO_CONTROLLER } from '../game/types';
 import { myLevels } from '../store/levels';
 import { settings } from '../store/settings';
-import { stageCoins, stageStarts } from '../store/campaign';
+import { campaignComplete, chargeUnlocks, campaignCoins, stageStarts } from '../store/campaign';
 import { ChoicePanel } from './ChoicePanel';
 import { AnimScreen } from './transitions';
 import '../components';
@@ -75,14 +75,15 @@ export class CampaignScreen extends AnimScreen {
 			{ name: 'start', label: t('Start now') },
 			{ name: 'shop', label: t('Visit shop first') },
 		];
-		if (cleared >= 10) choices.push({ name: 'boss', label: t('Play as the giant tank') });
+		if (campaignComplete()) choices.push({ name: 'boss', label: t('Play as the giant tank') });
 		const choice = await ChoicePanel.ask(t('Stage {{n}}', { n: i + 1 }), choices);
-		if (!choice || !this.isConnected || (choice === 'boss' && settings.get().campaign.cleared < 10)) return;
+		if (!choice || !this.isConnected || (choice === 'boss' && !campaignComplete())) return;
 		this.play(i, choice === 'boss', choice === 'shop');
 	}
 
 	private play(i: number, asBoss: boolean, shop = false): void {
 		if (this.started || i > settings.get().campaign.cleared) return;
+		asBoss = asBoss && campaignComplete();
 		this.started = true;
 		if (this.coop()) nav.toCoopJoin({ stage: i, asBoss, shop });
 		else if (shop) nav.toShop({ stage: i, seats: [SOLO_CONTROLLER] });
@@ -115,7 +116,7 @@ export class CampaignScreen extends AnimScreen {
 				.onContext=${() => void this.options(i)}
 				.contextByInfo=${true}
 				.contextByTouch=${true}
-				.pointerHold=${hold}
+				.pointerHold=${campaignComplete() ? hold : undefined}
 				@callback=${() => this.play(i, playAsBoss())}
 			>
 				<span
@@ -128,7 +129,6 @@ export class CampaignScreen extends AnimScreen {
 					<span
 						>${kind.bosses ? html`${icon('ui-boss')}×${kind.bosses}` : html`${icon('ui-enemy')}×${stage.foes.length}`}</span
 					>
-					<span class="w-16 text-right">${stageCoins(i) ? html`${icon('i-coin')}${stageCoins(i)}` : ''}</span>
 					<span class="w-8">${i < cleared ? icon('ui-check') : i > cleared ? icon('ui-lock') : ''}</span>
 				</span>
 			</app-btn>`;
@@ -162,7 +162,11 @@ export class CampaignScreen extends AnimScreen {
 		return html`<div
 			class="absolute inset-0 flex flex-col items-center justify-center ${compact ? 'gap-1 pb-32' : 'gap-4 pb-20'}"
 		>
-			<h2 class="${compact ? 'text-[2rem]' : 'text-[2.4rem]'} font-black">${t('Stage select')}</h2>
+			<h2 class="${compact ? 'text-[2rem]' : 'text-[2.4rem]'} font-black">${t('Stage select')}
+				${this.tab === 0 ? html`<span class="ml-4 text-[1.1rem] text-accent">
+					${icon('i-coin')} ${campaignCoins()} · ${t('Level {{n}} cannon', { n: chargeUnlocks() + 1 })}
+				</span>` : ''}
+			</h2>
 			<app-list stretch class="block min-h-0 w-[44rem] flex-1 ${compact ? 'text-[1rem]' : 'text-[1.3rem]'}">
 				<app-hori class="tank-tab-row block" role="tablist">
 					${TABS.map(

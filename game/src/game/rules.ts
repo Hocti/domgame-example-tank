@@ -300,7 +300,7 @@ export function destroyTank(s: TanksState, c: TanksConst, j: number, by: number)
 		: grade
 			? TUNE[`FOE${Math.max(1, Math.min(3, grade)) as 1 | 2 | 3}_REWARD`]
 			: TUNE.KILL_REWARD;
-	const gear = gearOf(t, keepWeapon, keepTires, versus);
+	const gear = gearOf(t, keepWeapon, keepTires, versus, c.config.stage !== undefined);
 	if (c.config.stage !== undefined && grade === 3 && !c.config.players[j]!.respawn) gear.push(Item.atkUp);
 	dropLoot(s, c, j, c.config.score ? 0 : reward + loot, gear);
 	if (versus) {
@@ -317,7 +317,7 @@ export function destroyTank(s: TanksState, c: TanksConst, j: number, by: number)
  * The wreck's weapons, tyres and field upgrades. The starting rocket pod and campaign purchases
  * exclusive to shops stay out of campaign wrecks.
  */
-function gearOf(t: TankState, keepWeapon: boolean, keepTires: boolean, versus: boolean): number[] {
+function gearOf(t: TankState, keepWeapon: boolean, keepTires: boolean, versus: boolean, campaign: boolean): number[] {
 	const items: number[] = [];
 	for (let w = 1; w < WEAPON_COUNT; w++) {
 		if (!(t.weapons & (1 << w)) || (keepWeapon && w === t.weapon)) continue;
@@ -328,7 +328,7 @@ function gearOf(t: TankState, keepWeapon: boolean, keepTires: boolean, versus: b
 	if (t.bomb >= 0) items.push(weaponItem(t.bomb));
 	if (!keepTires) for (let k = 1; k < TIRE_COUNT; k++) if (t.tires & (1 << k)) items.push(tireItem(k));
 	const upgrades: readonly (readonly [number, number])[] = [
-		[Item.cannonUp, t.charger],
+		[Item.cannonUp, campaign ? 0 : t.charger],
 		[Item.hpUp, t.hpLv],
 		[Item.mpUp, t.mpLv],
 		[Item.regenUp, t.regenLv],

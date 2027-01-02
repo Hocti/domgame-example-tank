@@ -13,7 +13,7 @@ import { seatCss } from '../game/palette';
 import { teamScores } from '../game/score';
 import type { MatchConfig, TanksState } from '../game/types';
 import { settings } from '../store/settings';
-import { recordClear, recordLoss, stageStarts } from '../store/campaign';
+import { campaignComplete, stageStarts } from '../store/campaign';
 import { isTeamVersus, outcomeOf, seatLabel, strengthLabel, teamLabel } from './labels';
 import { PANEL_STYLE } from './panelStyle';
 import { AnimPanel } from './transitions';
@@ -43,8 +43,6 @@ export class ResultPanel extends AnimPanel {
 		const body = Math.max(this.resultRows.length * 3.6, buttons * 3.9);
 		const lines = beaten && stage + 1 === campaignStages().length ? 11 : 9;
 		this.style.cssText = `${PANEL_STYLE};padding:1.5rem;height:clamp(14rem,calc(100% - 3rem),${lines + body}rem);overflow:hidden`;
-		if (beaten) recordClear(stage, this.config, this.state);
-		else if (stage !== undefined) recordLoss(stage);
 		sfx(outcomeOf(this.config, this.state).good ? 'win' : 'lose');
 		super.connectedCallback();
 	}
@@ -82,7 +80,17 @@ export class ResultPanel extends AnimPanel {
 		return this.state.winner === this.config.players[0]!.team;
 	}
 
-	private again = () => nav.toGame({ ...this.config, seed: randomSeed() });
+	private again = () => {
+		const { stage, players, difficulty } = this.config;
+		if (stage === undefined) return nav.toGame({ ...this.config, seed: randomSeed() });
+		const humans = players.filter(p => !p.cpu);
+		const seats = humans.map(p => p.controllerIndex);
+		const config = campaignConfig(stage, seats, stageStarts(stage, seats.length), difficulty, !!humans[0]!.boss);
+		humans.forEach((p, i) => {
+			if (p.name) config.players[i]!.name = p.name;
+		});
+		nav.toGame(config);
+	};
 
 	/**
 	 * The same players go on: through the shop to the next stage — or, cleared as bosses, straight
@@ -92,7 +100,7 @@ export class ResultPanel extends AnimPanel {
 		const stage = this.config.stage! + 1;
 		const humans = this.config.players.filter((p) => !p.cpu);
 		const seats = humans.map((p) => p.controllerIndex);
-		const asBoss = playAsBoss() || humans.some((p) => p.boss);
+		const asBoss = (campaignComplete() && playAsBoss()) || humans.some((p) => p.boss);
 		if (!asBoss) {
 			const kills = this.config.players.flatMap((p, k) => (p.cpu ? [] : [this.state.tanks[k]!.kills]));
 			nav.toShop({ stage, seats, kills });

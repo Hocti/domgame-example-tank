@@ -93,7 +93,7 @@
 		{"level":1,"hp":30,"after":0,"cell":362,"sight":"circle"},
 		{"level":1,"hp":30,"after":0,"cell":139,"sight":"circle"}
 	],
-	"rules": {"win":"targets","timeLimitSec":220,"shop":["w.nuke","w.money","t.racing","cannonUp"]},
+	"rules": {"win":"targets","timeLimitSec":220,"shop":["w.nuke","w.money","t.racing"]},
 	"meta": {"format":1,"game":"tanks","note":"Plant C4 in the gap and lure the escort in. Cool off beside water after crossing lava. Destroy both marked tanks.","version":"0.22.19"},
 	"fixedTurrets": {"234":{"dir":192,"intervalSec":3},"176":{"dir":128,"intervalSec":4}}
 }

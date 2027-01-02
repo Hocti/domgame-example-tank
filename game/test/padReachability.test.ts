@@ -20,6 +20,7 @@ import { savedRooms, setSavedHost, updateSavedRoom } from '../src/store/roomHist
 import { joinByCode } from '../src/screens/roomLink';
 import { couchRules, roomRules } from '../src/screens/matchRules';
 import { deleteLevel, myLevels, newLevel } from '../src/store/levels';
+import { settleCampaign } from '../src/screens/CampaignEnding';
 import { nav } from '../src/app';
 import { settings } from '../src/store/settings';
 import '../src/components';
@@ -289,7 +290,7 @@ describe('every control is reachable on a pad', () => {
 		await expectNoIslands(await show('main', 'app-campaign', { tab: 1 }), 5);
 	});
 
-	it('opens stage options by pad and right-click, with the giant tank after ten clears', async () => {
+	it('opens stage options by pad and right-click, with the giant tank after the final clear', async () => {
 		const campaign = settings.get().campaign;
 		const shop = vi.spyOn(nav, 'toShop').mockImplementation(() => {});
 		try {
@@ -307,7 +308,7 @@ describe('every control is reachable on a pad', () => {
 			await expectNoIslands(document.querySelector('app-choice')!, 3);
 			UIMaster.instance.sendUITap('cancel');
 			await vi.waitFor(() => expect(document.querySelector('app-choice')).toBeNull());
-			settings.set({ campaign: { cleared: 10 } });
+			settings.set({ campaign: { cleared: 15 } });
 			stage.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
 			await vi.waitFor(() =>
 				expect(
@@ -347,14 +348,14 @@ describe('every control is reachable on a pad', () => {
 	it('the shop offers repair, items and upgrades, with both co-op seats visible and reachable', async () => {
 		const solo = await show('main', 'app-shop', { visit: { stage: 1, seats: [SOLO_CONTROLLER] } });
 		expect(solo.querySelector('th')).toBeNull();
-		expect(solo.querySelector('[name=up-cannon]')).toBeTruthy();
-		await expectNoIslands(solo, 11);
+		expect(solo.querySelector('[name=up-cannon]')).toBeNull();
+		await expectNoIslands(solo, 10);
 		const root = await show('main', 'app-shop', { visit: { stage: 2, seats: [0, 1], kills: [2, 4] } });
 		expect([...root.querySelectorAll('th')].map((label) => label.textContent)).toEqual(['P1 · K1', 'P2 · K2']);
 		expect([...root.querySelectorAll('[aria-label=Kills]')].map((cell) => cell.textContent?.trim().slice(-1))).toEqual(['2', '4']);
 		expect(root.querySelectorAll('td app-list')).toHaveLength(2);
 		expect(root.querySelector('[role=tablist]')).toBeNull();
-		await expectNoIslands(root, 20);
+		await expectNoIslands(root, 18);
 	});
 
 	it('level editor: the list of levels and the editor menu', async () => {
@@ -475,10 +476,25 @@ describe('every control is reachable on a pad', () => {
 		await expectNoIslands(await show('panel', 'app-pause', { game: online }), 4);
 	});
 
+	it('offers a pad skip through the credits and a mandatory gear choice', async () => {
+		const credits = await show('panel', 'app-credits');
+		await expectNoIslands(credits, 1);
+		expect(credits.textContent?.match(/Hocti/g)).toHaveLength(6);
+		UIMaster.instance.sendUITap('confirm');
+		await vi.waitFor(() => expect(credits.isConnected).toBe(false));
+		const choice = await show('panel', 'app-choice', {
+			required: true, choices: [{ name: 'a', label: 'A' }, { name: 'b', label: 'B' }],
+		});
+		await expectNoIslands(choice, 2);
+		UIMaster.instance.sendUITap('cancel');
+		expect(choice.isConnected).toBe(true);
+	});
+
 	it('result, after a campaign win and after a versus match', async () => {
 		const campaign = campaignConfig(0);
 		const won = new TanksGame(campaign).fullState;
 		won.winner = 0;
+		await settleCampaign(campaign, won);
 		await expectNoIslands(await show('panel', 'app-result', { config: campaign, state: won }), 4);
 		expect(settings.get().campaign.cleared).toBe(1);
 		expect(document.querySelectorAll('app-result app-scroll .justify-between')).toHaveLength(1);

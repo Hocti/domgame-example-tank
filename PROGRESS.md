@@ -5,6 +5,15 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## Tank! 0.22.22 campaign and UI
+
+- Shared replay inventory, surplus sales, boss unlocks, credits and ani-lib transitions.
+  Direct shots use asymmetric square hulls. Room v25. See [the rules](AGENTS.md).
+- Tank typecheck, Web build and 905 tests passed on Node 26 with
+  NODE_OPTIONS=--no-experimental-webstorage. Chromium checked sales, credit skip,
+  automatic completion and rewards with simulated results.
+- Next: playtest co-op equipment choices and shot balance with physical gamepads.
+
 ## Tank! 0.22.20 campaign
 
 - Shop arrows and locked selection, wider solo layout, player-only campaign results,

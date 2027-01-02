@@ -69,6 +69,6 @@
 	"foes": [
 		{"level":3,"hp":0,"after":0,"cell":218,"boss":true}
 	],
-	"rules": {"win":"all","timeLimitSec":0,"shop":["t.hover","w.rail","w.rocket","cannonUp"]},
+	"rules": {"win":"all","timeLimitSec":0,"shop":["t.hover","w.rail","w.rocket"]},
 	"meta": {"format":1,"game":"tanks","note":"Bait a charge into steel. Circle behind and fire the gatling into its back for fivefold damage.","version":"0.22.19"}
 }

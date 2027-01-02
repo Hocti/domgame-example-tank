@@ -936,5 +936,18 @@
   "Three Crowns": "三王合圍",
   "Split the three bosses at the steel fins. The money cannon hits harder if you save coins. Warp out before they surround you.": "用黑牆分開三王，留錢提高金錢炮威力。被包圍前踩傳送台脫身。",
   "Heart Engine": "鋼鐵心臟",
-  "Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "跳過震波，破壞雙手封住攻擊。趁掃射或跺腳時用超級極光炮打胸口，傷害三倍。"
+  "Jump the shock rings. Break the hands to stop their attacks. Fire the aurora at the chest during a sweep or stomp for triple damage.": "跳過震波，破壞雙手封住攻擊。趁掃射或跺腳時用超級極光炮打胸口，傷害三倍。",
+  "Defeat a boss to upgrade the cannon.": "擊敗頭目即可升級基本炮。",
+  "Rendering": "畫面繪製",
+  "Interface": "介面設計",
+  "Motion": "介面動畫",
+  "Networking": "網絡連線",
+  "Languages": "多語言支援",
+  "Credits": "製作人員",
+  "Hocti": "Hocti",
+  "Skip": "跳過",
+  "Keep one gun and sell the rest": "保留一門炮，立即賣掉其餘的炮",
+  "Keep one set of tyres and sell the rest": "保留一組輪胎，立即賣掉其餘的輪胎",
+  "Unlocked": "已解鎖",
+  "Level {{n}} cannon": "{{n}} 級基本炮"
 }

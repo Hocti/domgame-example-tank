@@ -1,12 +1,18 @@
-// What one campaign stage hands the next, per player (owner, 2026-12-13 / 2026-12-14): the coins,
-// the gear that was on — the weapon in hand, the special weapon with its rounds, the tyres — the
-// bomb slot and every blow weapon owned, the HP left, the permanent upgrades, the attack upgrades
-// and the charger. The shop between two stages (`ShopScreen`) changes it; the next stage starts
-// from it, every time it is played — except that a stage lost takes the bomb and unpurchased tools
-// away (`recordLoss`).
-import { TIRE_KEYS, WEAPONS, WEAPON_COUNT, WEAPON_KEYS, Weapon, isTool, type TireKey, type WeaponKey } from '../game/items';
+// Campaign equipment follows the seat across all stages, including replays.
+import { campaignStages, stageKind } from '../game/stages';
+import {
+	TIRE_KEYS,
+	WEAPONS,
+	WEAPON_COUNT,
+	WEAPON_KEYS,
+	Weapon,
+	isTool,
+	isHeld,
+	type TireKey,
+	type WeaponKey,
+} from '../game/items';
 import type { StageStart } from '../game/matchSetup';
-import { maxHpOf, SHOP_UPGRADES } from '../game/shop';
+import { maxHpOf, sellPrice, SHOP_UPGRADES } from '../game/shop';
 import type { Kit, MatchConfig, TankState, TanksState, Ups } from '../game/types';
 import { settings, type SavedKit, type SavedSeat } from './settings';
 
@@ -23,9 +29,29 @@ export function freshSeat(): SavedSeat {
 	};
 }
 
-/** What each player starts stage `stage` with, P1 first; empty before anything was recorded. */
-export function stageSeats(stage: number): SavedSeat[] {
-	const seats = stage > 0 ? structuredClone(settings.get().campaign.runs[stage] ?? []) : [];
+/** Count victories over boss stages, never individual bosses or repeated clears. */
+export function chargeUnlocks(cleared = settings.get().campaign.cleared): number {
+	return Math.min(
+		3,
+		campaignStages()
+			.slice(0, cleared)
+			.filter((level) => stageKind(level).bosses).length
+	);
+}
+
+export function campaignComplete(): boolean {
+	const count = campaignStages().length;
+	return count > 0 && settings.get().campaign.cleared >= count;
+}
+
+/** Old saves have no timestamps. Use the furthest saved kit for each seat. */
+export function stageSeats(_stage: number): SavedSeat[] {
+	const seats: SavedSeat[] = [];
+	for (const run of settings.get().campaign.runs) {
+		run?.forEach((seat, k) => {
+			seats[k] = structuredClone(seat);
+		});
+	}
 	for (const seat of seats) {
 		if (seat.kit.weapon === 'flame') {
 			seat.kit.weapon = 'cannon';
@@ -34,35 +60,62 @@ export function stageSeats(stage: number): SavedSeat[] {
 				seat.kit.rounds = WEAPONS[Weapon.flame]!.ammo;
 			}
 		}
+		seat.ups.cannon = chargeUnlocks();
 		if (seat.upgradeVersion === 3) continue;
 		seat.ups = { ...NO_UPS, ...seat.ups };
 		// Each old level gave twice as much as a new one, so keep the earned strength.
 		if (seat.upgradeVersion !== 2) {
 			for (const [, key] of SHOP_UPGRADES) seat.ups[key] *= 2;
 		}
-		// The former single charger already unlocked the piercing shell.
-		if (seat.ups.cannon) seat.ups.cannon = 2;
 		seat.upgradeVersion = 3;
 	}
 	return seats;
 }
 
-/** The coins stage `stage` starts with, every player's together. */
-export function stageCoins(stage: number): number {
-	return stageSeats(stage).reduce((sum, seat) => sum + seat.money, 0);
+/** The latest campaign balance across all seats. */
+export function campaignCoins(): number {
+	return stageSeats(0).reduce((sum, seat) => sum + seat.money, 0);
 }
 
 /** `stageSeats` as a match reads them. */
-export function stageStarts(stage: number): StageStart[] {
-	return stageSeats(stage).map((seat) => ({ money: seat.money, kit: kitOf(seat) }));
+export function stageStarts(stage: number, count = 1): StageStart[] {
+	const seats = stageSeats(stage);
+	while (seats.length < count) seats.push(freshSeat());
+	return seats.map((seat) => ({ money: seat.money, kit: kitOf(seat) }));
 }
 
-/** Write what stage `stage` starts with — the shop does, after every sale. */
+/** Keep absent co-op seats intact. Collapse legacy snapshots on the first write. */
 export function saveStageSeats(stage: number, seats: readonly SavedSeat[]): void {
-	const runs = [...settings.get().campaign.runs];
-	for (let k = 0; k <= stage; k++) runs[k] ??= null;
-	runs[stage] = structuredClone([...seats]);
-	settings.set({ campaign: { runs } });
+	const latest = stageSeats(stage);
+	latest.splice(0, seats.length, ...structuredClone([...seats]));
+	settings.set({ campaign: { runs: [latest] } });
+}
+
+export type SalvageSlot = 'weapon' | 'tire';
+
+/** Basic equipment, special weapons, bombs and tools never enter the sale. */
+export function salvageOptions(tank: TankState, slot: SalvageSlot) {
+	const keys = slot === 'weapon' ? WEAPON_KEYS : TIRE_KEYS;
+	const bits = slot === 'weapon' ? tank.weapons : tank.tires;
+	const seat = freshSeat();
+	return keys.flatMap((key, i) => {
+		if (!i || !(bits & (1 << i)) || (slot === 'weapon' && !isHeld(i))) return [];
+		seat.kit[slot] = key;
+		return [{ index: i, price: sellPrice(seat, slot) }];
+	});
+}
+
+/** Settle a category on the result copy only, leaving the confirmed simulation untouched. */
+export function keepGear(tank: TankState, slot: SalvageSlot, index: number): void {
+	const options = salvageOptions(tank, slot);
+	if (!options.some((o) => o.index === index)) return;
+	tank[slot] = index;
+	for (const other of options) {
+		if (other.index === index) continue;
+		tank.money += other.price;
+		if (slot === 'weapon') tank.weapons &= ~(1 << other.index);
+		else tank.tires &= ~(1 << other.index);
+	}
 }
 
 /**
@@ -84,16 +137,22 @@ export function recordClear(stage: number, config: MatchConfig, state: TanksStat
  * Stage `stage` lost (owner, 2026-12-14): its players start it again without the bomb and the unpurchased
  * tools they brought into it. The rest of what they brought stays.
  */
-export function recordLoss(stage: number): void {
-	const seats = stageSeats(stage);
-	if (!seats.length) return;
+export function recordLoss(stage: number, sales?: readonly { before: TankState; after: TankState }[]): void {
+	const seats = stageSeats(stage).slice(0, sales?.length);
+	for (const [i, { before, after: tank }] of (sales ?? []).entries()) {
+		const seat = (seats[i] ??= freshSeat());
+		// Only the surplus sale changes the pre-match balance and kit on a defeat.
+		seat.money += tank.money - before.money;
+		if (tank.weapons !== before.weapons) seat.kit.weapon = WEAPON_KEYS[tank.weapon]!;
+		if (tank.tires !== before.tires) seat.kit.tire = TIRE_KEYS[tank.tire]!;
+	}
 	for (const seat of seats) seat.kit = { ...seat.kit, bomb: '', melee: seat.kit.purchasedMelee ?? [] };
 	saveStageSeats(stage, seats);
 }
 
 /**
  * The rocket pod is carried with whatever rounds it has left: the next stage adds `POD_STAGE_BONUS`
- * to them. Upgrades picked up on the field stay behind, but for attack and the charger.
+ * to them. Only attack upgrades persist from the field. Cannon charge comes from campaign progress.
  */
 function savedSeat(t: TankState): SavedSeat {
 	const special = t.special >= 0 && t.rounds > 0 ? WEAPON_KEYS[t.special]! : '';
@@ -106,7 +165,7 @@ function savedSeat(t: TankState): SavedSeat {
 		regen: t.regenPerm,
 		atk: t.atkLv,
 		armor: t.armorPerm,
-		cannon: t.charger,
+		cannon: chargeUnlocks(),
 	};
 	return {
 		money: t.money,
@@ -137,6 +196,6 @@ function kitOf(seat: SavedSeat): Kit {
 		purchasedMelee: (saved.purchasedMelee ?? []).map((key) => WEAPON_KEYS.indexOf(key as WeaponKey)),
 		melee: (saved.melee ?? []).map((key) => WEAPON_KEYS.indexOf(key as WeaponKey)).filter((w) => w >= 0),
 		hp: seat.hp,
-		ups: { ...NO_UPS, ...seat.ups },
+		ups: { ...NO_UPS, ...seat.ups, cannon: chargeUnlocks() },
 	};
 }

@@ -1,20 +1,21 @@
-// The transition curve every screen and panel of this game shares.
-import { makeAnimScreen, makeAnimPanel, type TransitionCurve } from 'domgameui';
+// DomgameUI handles the input freeze and restores inline styles after each ani-lib tween.
+import ani from 'ani-lib';
+import { makeAnimPanel, makeAnimScreen } from 'domgameui';
 
-const curve: TransitionCurve = {
-	enterMs: 260,
-	exitMs: 180,
-	enterFrom: { opacity: 0, scale: 0.88, y: 20 },
-	exitTo: { opacity: 0, scale: 0.92, y: -14 },
-	enterHoldMs: 150,
-};
+export const AnimScreen = makeAnimScreen({
+	enterMs: 280,
+	exitMs: 160,
+	enterFrom: { opacity: 0, scale: 0.96, y: 34 },
+	exitTo: { opacity: 0, scale: 1.025, y: -22 },
+	enterEasing: ani.time.easeOutQuart,
+	exitEasing: ani.time.easeInQuad,
+});
 
-/**
- * A DguScreen that fades/scales in on enter and out on exit, freezing input for the duration.
- * Subclasses that need side effects (audio, phase setup) override enterAni/exitAni and `await
- * super.…()` around them — see ResultScreen / GameScreen.
- */
-export const AnimScreen = makeAnimScreen(curve);
-
-/** The panel counterpart of {@link AnimScreen}; keeps DguPanel.close() (which awaits exitAni). */
-export const AnimPanel = makeAnimPanel(curve);
+export const AnimPanel = makeAnimPanel({
+	enterMs: 240,
+	exitMs: 140,
+	enterFrom: { opacity: 0, scale: 0.86, y: 16 },
+	exitTo: { opacity: 0, scale: 0.94, y: 12 },
+	enterEasing: ani.time.easeOutBack,
+	exitEasing: ani.time.easeInQuad,
+});

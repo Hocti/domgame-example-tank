@@ -137,14 +137,14 @@ export class ShopScreen extends AnimScreen {
 		return html`<app-btn
 			name=${name}
 			?lock=${!!why}
-			lockhelp=${why && (level === 'atk' || level === 'cannon') ? `${t(why)} · ${t(help)}` : why || help}
+			lockhelp=${why && level === 'atk' ? `${t(why)} · ${t(help)}` : why || help}
 			help=${help}
 			@callback=${() => this.deal(buy(seat, item))}
 		>
 			<span class="flex flex-wrap items-center gap-x-2">
 				<span class="text-[1.4rem]">${icon(def.icon)}</span>
 				<span class="flex-1 text-left">${t(def.name)}</span>
-				${level ? html`<span class="text-white/60">${seat.ups[level]}/${level === 'cannon' || level === 'atk' ? def.max : TUNE.PERM_UP_MAX}</span>` : ''}
+				${level ? html`<span class="text-white/60">${seat.ups[level]}/${level === 'atk' ? def.max : TUNE.PERM_UP_MAX}</span>` : ''}
 				<span>${icon('i-coin')}${shopPrice(seat, item)}</span>
 			</span>
 		</app-btn>`;
@@ -157,7 +157,7 @@ export class ShopScreen extends AnimScreen {
 			const weapon = ITEMS[item]!.weapon;
 			return weapon !== undefined && isTool(weapon);
 		});
-		const gear = items.filter((item) => !tools.includes(item) && item !== Item.cannonUp && item !== Item.atkUp);
+		const gear = items.filter((item) => !tools.includes(item) && item !== Item.atkUp);
 		return html`<app-list arrow>
 			<app-btn
 				name="repair"
@@ -174,7 +174,6 @@ export class ShopScreen extends AnimScreen {
 			${gear.length ? html`<div class="text-white/60">${t('For sale')}</div>` : ''}
 			${gear.map((item, k) => this.renderItem(seat, item, `item-${k}`))}
 			<div class="text-white/60">${t('Upgrades — for good')}</div>
-			${this.renderItem(seat, Item.cannonUp, 'up-cannon', 'cannon')}
 			${items.includes(Item.atkUp) ? this.renderItem(seat, Item.atkUp, 'up-atk', 'atk') : ''}
 			${tools.map((item) => this.renderItem(seat, item, `tool-${item}`))}
 			${SHOP_UPGRADES.map(([item, up]) => this.renderItem(seat, item, `up-${up}`, up))}

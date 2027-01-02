@@ -11,6 +11,7 @@
 // The mouse aims for keyboard 1's seat (`mouseAim.ts`): the turret points at the pointer, the
 // left button fires and the right one is the special weapon — so a right-click is not "back"
 // while a match is running.
+import { settleCampaign } from './CampaignEnding';
 import { AlertPanel, register, html, UIMaster, renderKeyText, glyphCtxForPlayer } from 'domgameui';
 import type { LeaveReason } from '@domgame-netkit/netlobby';
 import { MatchRunner } from '@domgame-netkit/netplay';
@@ -491,7 +492,7 @@ export class GameScreen extends AnimScreen {
 			if (sound) sfx(sound);
 			if (e.k === 'hit' && this.humans.includes(e.n)) this.glow(0.85, 450);
 			if (e.k === 'boom' && this.humans.includes(e.n)) this.glow(1, 1100);
-			if (e.k === 'end') this.finish(s);
+			if (e.k === 'end') void this.finish(s);
 		}
 		if (s.phase === Phase.ended && !this.bannerShown) {
 			this.bannerShown = true;
@@ -553,13 +554,17 @@ export class GameScreen extends AnimScreen {
 		return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
 	}
 
-	private finish(state: TanksState): void {
+	private async finish(state: TanksState): Promise<void> {
 		this.finished = true;
 		controllerMissing(false);
 		this.touch?.release();
 		if (this.touch) this.touch.hidden = true;
 		this.requestUpdate();
 		ControlWrap.getInstance().uiInputMode = UIInputMode.single;
+		if (this.config.stage !== undefined) {
+			state = await settleCampaign(this.config, state);
+			if (!this.isConnected) return;
+		}
 		const panel = document.createElement('app-result');
 		Object.assign(panel, { config: this.config, state, online: !!this.session });
 		void UIMaster.instance.showPanel(panel as never);

@@ -72,7 +72,7 @@ export function repair(seat: SavedSeat): boolean {
 
 /**
  * The items of a stage's `rules.shop` this build can sell: weapons of every slot, tyres, the
- * attack upgrade and the charger. The permanent upgrades are always on sale, apart from the list.
+ * attack upgrade. The permanent upgrades are always on sale, apart from the list.
  */
 export function shopItems(keys: readonly string[]): number[] {
 	return keys.map(itemOfKey).filter((item) => {
@@ -82,9 +82,8 @@ export function shopItems(keys: readonly string[]): number[] {
 	});
 }
 
-/** The upgrades a stage's list may sell, carried as they are picked up: attack, the charger. */
+/** The upgrades a stage's list may sell, carried as they are picked up: attack. */
 function carriedOf(item: number): keyof Ups | undefined {
-	if (item === Item.cannonUp) return 'cannon';
 	if (item === Item.atkUp) return 'atk';
 	return undefined;
 }
@@ -99,6 +98,7 @@ function ownsTool(seat: SavedSeat, w: number): boolean {
 /** Why `item` cannot be sold to this player now, or '' when it can. Untranslated — pass it through `t()`. */
 export function refusal(seat: SavedSeat, item: number): string {
 	const def = ITEMS[item]!;
+	if (item === Item.cannonUp) return t2('Defeat a boss to upgrade the cannon.');
 	const perm = permanentOf(item);
 	if (perm && seat.ups[perm] >= TUNE.PERM_UP_MAX) return t2('Already at its best.');
 	const up = carriedOf(item);
@@ -117,7 +117,7 @@ export function refusal(seat: SavedSeat, item: number): string {
 /**
  * Sell `item`: a weapon goes in hand, a special weapon in the slot (the same one again adds a full
  * load), a bomb in the bomb slot, a blow weapon among those owned, tyres on the hull, a permanent
- * upgrade up one level — a hull upgrade with the HP it adds — and attack or the charger up one.
+ * upgrade up one level — a hull upgrade with the HP it adds — and attack up one.
  */
 export function buy(seat: SavedSeat, item: number): boolean {
 	if (refusal(seat, item)) return false;

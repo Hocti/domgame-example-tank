@@ -376,6 +376,9 @@ export function buildState(c: TanksConst): TanksState {
 		}
 	}
 	c.stalls.forEach((cell, k) => (item[cell] = map.stalls[k] ?? Item.none));
+	if (c.config.stage !== undefined) {
+		for (let cell = 0; cell < n; cell++) if (item[cell] === Item.cannonUp) item[cell] = Item.cash;
+	}
 	if (!c.config.solo && c.config.level) hideLevelLoot(c, tile, item);
 
 	let starters = 0;

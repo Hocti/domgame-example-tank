@@ -17,15 +17,18 @@ export class ChoicePanel extends AnimPanel {
 	/** The join screen under it keeps counting down. */
 	static readonly overGame = true;
 
+	required = false;
 	heading = '';
 	choices: Choice[] = [];
 	private answered = false;
 	answer: (name: string | null) => void = () => {};
 
-	/** The chosen choice's `name`, or null for cancel. A Cancel row is added last. */
-	static ask(heading: string, choices: Choice[]): Promise<string | null> {
+	/** The chosen choice's `name`, or null for cancel. Required choices cannot be cancelled. */
+	static ask(heading: string, choices: Choice[], required = false): Promise<string | null> {
 		const panel = document.createElement(ChoicePanel.tag) as ChoicePanel;
 		panel.heading = heading;
+		panel.required = required;
+		panel.allowUserClose = !required;
 		panel.choices = choices;
 		return new Promise((resolve) => {
 			panel.answer = resolve;
@@ -34,12 +37,13 @@ export class ChoicePanel extends AnimPanel {
 	}
 
 	connectedCallback(): void {
-		this.style.cssText = this.choices.length > 7 ? SCROLL_PANEL_STYLE : PANEL_STYLE;
+		this.style.cssText = this.required || this.choices.length > 7 ? SCROLL_PANEL_STYLE : PANEL_STYLE;
 		super.connectedCallback();
 	}
 
 	captureInput(ip: Input): boolean {
 		if (NO(ip)) {
+			if (this.required) return true;
 			sfx('back');
 			void this.pick(null);
 			return true;
@@ -73,8 +77,8 @@ export class ChoicePanel extends AnimPanel {
 		</app-list>`;
 		return html`<div class="flex h-full w-[24rem] max-w-full flex-col">
 			${this.heading ? html`<h2 class="mb-4 text-center text-[1.8rem] font-black">${this.heading}</h2>` : ''}
-			${this.choices.length > 7 ? html`<div class="min-h-0 flex-1"><app-scroll>${list}</app-scroll></div>` : list}
-			<app-btn name="cancel" @callback=${() => void this.pick(null)}>${t('Cancel')}</app-btn>
+			${this.required || this.choices.length > 7 ? html`<div class="min-h-0 flex-1"><app-scroll>${list}</app-scroll></div>` : list}
+			${this.required ? '' : html`<app-btn name="cancel" @callback=${() => void this.pick(null)}>${t('Cancel')}</app-btn>`}
 		</div>`;
 	}
 }

@@ -67,6 +67,6 @@
 		{"level":1,"hp":16,"after":1,"cell":165,"sight":"circle"},
 		{"level":1,"hp":16,"after":2,"cell":64,"sight":"circle"}
 	],
-	"rules": {"win":"all","timeLimitSec":175,"shop":["t.legs","w.burst","w.axe","cannonUp"]},
+	"rules": {"win":"all","timeLimitSec":175,"shop":["t.legs","w.burst","w.axe"]},
 	"meta": {"format":1,"game":"tanks","note":"Cut through the trees with the axe. Take the hammer from the veteran to break the brick gate.","version":"0.22.19"}
 }

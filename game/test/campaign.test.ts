@@ -11,7 +11,7 @@ import { buy, maxHpOf, refusal, repair, repairOffer, sell, sellPrice, shopPrice 
 import { campaignStages } from '../src/game/stages';
 import { TanksGame } from '../src/game/TanksGame';
 import { Phase, SOLO_CONTROLLER, Tile, Wall, type PlayerSetup } from '../src/game/types';
-import { freshSeat, recordClear, recordLoss, saveStageSeats, stageSeats, stageStarts } from '../src/store/campaign';
+import { chargeUnlocks, keepGear, salvageOptions, freshSeat, recordClear, recordLoss, saveStageSeats, stageSeats, stageStarts } from '../src/store/campaign';
 import { collect, permUpgrade, upgrade } from '../src/game/pickups';
 import { settings } from '../src/store/settings';
 import { EAST, LEFT, RIGHT, arm, cpu, destroy, human, place, run, startGame } from './helpers';
@@ -234,6 +234,38 @@ describe('a stage won on targets', () => {
 describe('the campaign, between stages', () => {
 	beforeEach(() => settings.set({ campaign: { cleared: 0, runs: [], coop: false } }));
 
+	it('unlocks once per boss stage and carries the latest kit into stage one', () => {
+		expect([0, 4, 5, 9, 10, 14, 15].map(chargeUnlocks)).toEqual([0, 0, 1, 1, 2, 2, 3]);
+		saveStageSeats(8, [{ ...freshSeat(), money: 50 }, { ...freshSeat(), money: 90 }]);
+		const config = campaignConfig(0, [0], stageStarts(0));
+		const game = new TanksGame(config);
+		const tank = game.fullState.tanks[0]!;
+		expect(tank.money).toBe(50);
+		collect(game.fullState, game.fullConst, tank, Item.cannonUp);
+		expect(tank.charger).toBe(0);
+		tank.money = 110;
+		recordClear(0, config, game.fullState);
+		expect(stageSeats(8).map(s => s.money)).toEqual([110, 90]);
+		settings.set({ campaign: { cleared: 15 } });
+		expect(stageStarts(0, 3).map(s => s.kit!.ups!.cannon)).toEqual([3, 3, 3]);
+	});
+
+	it('sells surplus guns and tyres once at shop prices, preserving tools', () => {
+		const tank = new TanksGame(campaignConfig(0)).fullState.tanks[0]!;
+		tank.weapons |= (1 << Weapon.burst) | (1 << Weapon.shotgun) | (1 << Weapon.axe);
+		tank.tires |= (1 << Tire.racing) | (1 << Tire.spiked);
+		expect(salvageOptions(tank, 'weapon').map(o => o.index)).toEqual([Weapon.burst, Weapon.shotgun]);
+		const seat = freshSeat();
+		seat.kit.weapon = 'shotgun';
+		seat.kit.tire = 'racing';
+		const money = tank.money + sellPrice(seat, 'weapon') + sellPrice(seat, 'tire');
+		keepGear(tank, 'weapon', Weapon.burst);
+		keepGear(tank, 'weapon', Weapon.burst);
+		keepGear(tank, 'tire', Tire.spiked);
+		expect([tank.weapon, tank.tire, tank.money]).toEqual([Weapon.burst, Tire.spiked, money]);
+		expect(tank.weapons & (1 << Weapon.axe)).toBeTruthy();
+	});
+
 	it('hands every player on: coins, gear, the HP left and the upgrades for good, not the field ones', () => {
 		const config = { ...campaignConfig(0, [0, 100]), seed: 'carry' };
 		const game = new TanksGame(config);
@@ -283,7 +315,8 @@ describe('the campaign, between stages', () => {
 	it('keeps purchased tools and charge levels after a clear and a loss', () => {
 		const seat = { ...freshSeat(), money: 500 };
 		expect(buy(seat, weaponItem(Weapon.axe))).toBe(true);
-		expect(buy(seat, Item.cannonUp)).toBe(true);
+		expect(buy(seat, Item.cannonUp)).toBe(false);
+		settings.set({ campaign: { cleared: 5 } });
 		saveStageSeats(1, [seat]);
 		const config = campaignConfig(1, [SOLO_CONTROLLER], stageStarts(1));
 		const game = new TanksGame(config);
@@ -375,7 +408,7 @@ describe('the campaign, between stages', () => {
 		legacy.hp = TUNE.BASE_HP + ITEMS[Item.hpUp]!.amount * 6;
 		settings.set({ campaign: { runs: [null, [legacy]] } });
 		const [seat] = stageSeats(1);
-		expect(seat!.ups).toEqual({ hp: 4, armor: 2, mp: 6, regen: 10, atk: 1, cannon: 2 });
+		expect(seat!.ups).toEqual({ hp: 4, armor: 2, mp: 6, regen: 10, atk: 1, cannon: 0 });
 		expect(maxHpOf(seat!.ups)).toBe(legacy.hp);
 		saveStageSeats(1, [seat!]);
 		expect(stageSeats(1)).toEqual([seat]);

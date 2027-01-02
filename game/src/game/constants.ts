@@ -6,7 +6,9 @@ export const FPS = 60;
 /** Half the side of a tank's collision box, in tiles. Under 0.5 so a tank fits a one-tile lane. */
 export const TANK_HALF = 0.34;
 export const TANK_HIT_R = 0.36;
-export const SHELL_R = 0.09;
+/** Logical pixels at the renderer's native scale, independent of viewport zoom. */
+export const TILE_PX = 64;
+export const SHELL_R = 7 / TILE_PX;
 /** Half the side of the boss's hull, in tiles: it fills three cells and fits a three-cell lane. */
 export const BOSS_HALF = 1.4;
 /** The boss as a shot sees it: a circle round its middle. */
