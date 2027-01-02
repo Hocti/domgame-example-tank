@@ -40,7 +40,7 @@ describe('armour', () => {
 		const stage = campaignStages().findLastIndex((def) => !stageKind(def).bosses);
 		const game = new TanksGame({ ...campaignConfig(stage), seed: 'grades' });
 		game.fullState.tanks.slice(1).forEach((t, k) => {
-			expect(t.maxArmor).toBe(foeGrade(campaignStages()[stage]!.foes[k]!.level).armor);
+			expect(t.maxArmor).toBe(foeGrade(game.fullConst.config.players[k + 1]!.cpu).armor);
 		});
 	});
 });

@@ -206,6 +206,8 @@ export type MatchConfig = {
 	timeLimitSec: number;
 	/** Campaign stage index, absent in a versus match. */
 	stage?: number;
+	/** Campaign player shot correction, 0 (off) to 5. */
+	guidance?: number;
 	/** One player against a line-up of enemies — a campaign stage or a drawn level — rather than a free-for-all. */
 	solo?: boolean;
 	/** Two-team versus, including when each team has only one seat. */
@@ -453,6 +455,8 @@ export type EvKind =
 	| 'dmg'
 	| 'chip'
 	| 'clink'
+	/** A charged shot dissipates with visual radius `n` in tiles. */
+	| 'discharge'
 	| 'break'
 	| 'pickup'
 	| 'upgrade'

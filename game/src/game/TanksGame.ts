@@ -644,8 +644,10 @@ function deploy(s: TanksState, c: TanksConst, i: number): void {
 		if (teamOf(c, j) === team && !o.alive && !o.reserve && o.respawn === 0) fallen++;
 	});
 	if (fallen < (p.after ?? 0)) return;
+	// Boss markers can still be occupied by a three- or five-cell hull.
+	const escort = c.config.stage !== undefined && s.bosses.length > 0 && p.target === false;
 	const home = p.spawnCell === undefined && !p.boss
-		? quietCorner(s, c, true)
+		? quietCorner(s, c, !escort)
 		: standingCell(s, c, s.tanks[i]!.home);
 	if (home < 0) return;
 	const { x: fx, y: fy } = s.tanks[0]!;

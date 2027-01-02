@@ -5,6 +5,14 @@ Where the work is. Replace this entry at the end of each task; detail lives in
 
 ---
 
+## Tank! 0.22.23 campaign balance
+
+- Added adjustable shot guidance and optional reserves, shared repairs and hull pickups
+  on all 15 maps, full-size charge preview and impact effects. Room v26.
+- Chromium checked the settings, their persistence, replay with full unlocks, the
+  growing cannon, firing and pause/resume. See [the rules](AGENTS.md).
+- Next: balance the 0–5 correction and extra patrols in human co-op.
+
 ## Tank! 0.22.22 campaign and UI
 
 - Shared replay inventory, surplus sales, boss unlocks, credits and ani-lib transitions.

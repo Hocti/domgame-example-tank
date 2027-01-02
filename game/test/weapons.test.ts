@@ -14,6 +14,44 @@ const fire = (dir = RIGHT) => ({ aim: dir, fire: true });
 const special = { aim: RIGHT, special: true } as const;
 const drop = (dir = RIGHT) => ({ aim: dir, bomb: true });
 
+describe('campaign guidance', () => {
+	function shot(level: number, weapon = Number(Weapon.cannon), stage: number | null = 0, owner = 0, distance = 3) {
+		const game = startGame(['1.........2', '...........', '3.........4'], [human(0), cpu(1), cpu(1)],
+			{ guidance: level, stage: stage ?? undefined });
+		const s = game.fullState;
+		place(s.tanks[owner ? 0 : 1]!, 2 + distance, 2.5);
+		place(s.tanks[2]!, 3 + distance, 0.5);
+		const b = spawn(s, game.fullConst, owner, weapon, BulletKind.shell, 2, 1.5, 0.2, 0, 20, 1);
+		stepBullet(s, game.fullConst, b);
+		return b;
+	}
+
+	it('tracks the nearer enemy at a bounded slope, including accelerating pod rockets', () => {
+		for (const level of [0, 1, 2, 3, 4, 5]) {
+			for (const weapon of [Weapon.cannon, Weapon.rockets]) {
+				const b = shot(level, weapon);
+				expect(b.vy / b.vx).toBeCloseTo(level / 25, 8);
+				expect(Math.hypot(b.vx, b.vy)).toBeCloseTo(0.2 + WEAPONS[weapon]!.accel);
+			}
+		}
+	});
+
+	it('leaves distant shots, other modes and enemy fire straight', () => {
+		expect(shot(5, Weapon.cannon, 0, 0, 5).vy).toBe(0);
+		expect(shot(5, Weapon.cannon, null).vy).toBe(0);
+		expect(shot(5, Weapon.cannon, 0, 1).vy).toBe(0);
+	});
+
+	it('emits one sized effect when an expanding shot expires', () => {
+		const game = startGame(['1.........2', '...........', '3.........4'], [human(0), cpu(1)]);
+		const s = game.fullState;
+		const b = spawn(s, game.fullConst, 0, Weapon.cannon, BulletKind.giant, 4, 1, 0.2, 0, 1);
+		b.radius = 2.5;
+		expect(stepBullet(s, game.fullConst, b)).toBe(false);
+		expect(s.events.filter(e => e.k === 'discharge').map(e => e.n)).toEqual([2.5]);
+	});
+});
+
 describe('shell contact at the native 64 pixels per tile', () => {
 	function hits(owner: number, x: number, y: number): boolean {
 		const game = startGame(['1......2', '........', '3......4'], [human(0), cpu(1)]);

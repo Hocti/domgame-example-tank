@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
 import { FPS, TUNE } from '../src/game/constants';
-import { CHARGED_SHOTS, Item, STARTING_SPECIAL, WEAPONS, Weapon, weaponItem } from '../src/game/items';
+import { cannonChargeLimit, giantRadius, CHARGED_SHOTS, Item, STARTING_SPECIAL, WEAPONS, Weapon, weaponItem } from '../src/game/items';
 import { BulletKind, Tile, Wall } from '../src/game/types';
 import { loadSpecial } from '../src/game/pickups';
 import { auroraWidth } from '../src/game/weapons';
@@ -216,6 +216,16 @@ describe('upgraded cannon', () => {
 		expect([t.charger, t.money]).toEqual([3, 0]);
 		run(game, 30, { mx: 4 });
 		expect([t.charger, t.money]).toEqual([3, TUNE.DUPLICATE_REFUND]);
+	});
+
+	it('doubles only the final growth interval and previews the fired radius', () => {
+		expect([1, 2, 3].map(cannonChargeLimit)).toEqual([28, 76, 172]);
+		const { game, t } = upgraded(open);
+		t.charger = 3;
+		run(game, 124);
+		expect(giantRadius(t.charge)).toBeCloseTo(1.49);
+		run(game, 1, fire);
+		expect(game.fullState.bullets[0]!.radius).toBeCloseTo(1.49);
 	});
 
 	it('limits each charge level and grows to five cells without raising piercing damage', () => {

@@ -949,5 +949,9 @@
   "Keep one gun and sell the rest": "Keep one gun and sell the rest",
   "Keep one set of tyres and sell the rest": "Keep one set of tyres and sell the rest",
   "Unlocked": "Unlocked",
-  "Level {{n}} cannon": "Level {{n}} cannon"
+  "Level {{n}} cannon": "Level {{n}} cannon",
+  "Campaign shot guidance": "Campaign shot guidance",
+  "Campaign shots steer toward the nearest enemy within five tiles. 0 turns assistance off.": "Campaign shots steer toward the nearest enemy within five tiles. 0 turns assistance off.",
+  "Campaign reinforcements": "Campaign reinforcements",
+  "Normal and Hard add extra waves. Easy keeps the original enemies.": "Normal and Hard add extra waves. Easy keeps the original enemies."
 }

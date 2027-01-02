@@ -469,7 +469,7 @@ describe('playing a stage together', () => {
 		const game = new TanksGame({ ...config, seed: 'together' });
 		const spots = game.fullState.tanks.slice(0, n).map((t) => `${t.x},${t.y}`);
 		expect(new Set(spots).size).toBe(n);
-		expect(campaignStages()[0]!.foes.length).toBe(config.players.length - n);
+		expect(config.players.length - n).toBeGreaterThan(campaignStages()[0]!.foes.length);
 	});
 
 	it('is won by the team while one player is still standing', () => {

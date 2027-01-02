@@ -47,6 +47,18 @@ describe('a stage hands the next the gear that was on', () => {
 describe('difficulty', () => {
 	const foesOf = (d: Difficulty) => campaignConfig(5, [SOLO_CONTROLLER], [{ money: 0 }], d).players.slice(1);
 
+	it('keeps authored foes on Easy and adds twice as many reserves on Hard as Normal', () => {
+		for (const [i, level] of campaignStages().entries()) {
+			const count = Math.ceil(level.foes.length / 5);
+			const sizes = (['easy', 'normal', 'hard'] as const).map(d =>
+				campaignConfig(i, [0], [], d).players.length - 1 - level.foes.length);
+			expect(sizes).toEqual([0, count, 2 * count]);
+			const off = campaignConfig(i, [0], [], 'hard', false, { reinforcements: false, guidance: 0 });
+			expect(off.players).toHaveLength(1 + level.foes.length);
+			expect(off.guidance).toBe(0);
+		}
+	});
+
 	it('scales every enemy of a stage, the bosses included: 70% on easy, as written on normal, 125% on hard', () => {
 		expect([enemyStrength('easy'), enemyStrength('normal'), enemyStrength('hard')]).toEqual([
 			TUNE.EASY_POWER,
@@ -56,7 +68,7 @@ describe('difficulty', () => {
 		const normal = foesOf('normal');
 		for (const d of ['easy', 'hard'] as const) {
 			const k = enemyStrength(d);
-			foesOf(d).forEach((p, i) => {
+			foesOf(d).slice(0, campaignStages()[5]!.foes.length).forEach((p, i) => {
 				expect(p.hp).toBeCloseTo(normal[i]!.hp! * k, 9);
 				expect(p.armor).toBeCloseTo(normal[i]!.armor! * k, 9);
 				expect(p.power).toBeCloseTo(normal[i]!.power! * k, 9);

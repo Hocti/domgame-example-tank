@@ -14,10 +14,10 @@ describe('match setup', () => {
 	it('allies every campaign CPU against the one player, who may use any controller', () => {
 		const config = campaignConfig(3);
 		expect(config.players[0]).toMatchObject({ controllerIndex: SOLO_CONTROLLER, cpu: 0, team: 0 });
-		expect(config.players.slice(1).map((p) => [p.cpu, p.hp, p.after])).toEqual(
+		expect(config.players.slice(1, 1 + campaignStages()[3]!.foes.length).map((p) => [p.cpu, p.hp, p.after])).toEqual(
 			campaignStages()[3]!.foes.map((f) => [f.level, f.hp, f.after])
 		);
-		expect(config.players.slice(1).map((p) => [p.armor, p.power])).toEqual(
+		expect(config.players.slice(1, 1 + campaignStages()[3]!.foes.length).map((p) => [p.armor, p.power])).toEqual(
 			campaignStages()[3]!.foes.map((f) => [foeGrade(f.level).armor, foeGrade(f.level).power])
 		);
 		expect(config.solo).toBe(true);

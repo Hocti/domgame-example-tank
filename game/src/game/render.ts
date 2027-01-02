@@ -43,7 +43,7 @@ import {
 	whirlDuration,
 } from './robot';
 import { bossResource, iconTexture } from './iconTextures';
-import { cannonGrowth, CHARGED_SHOTS, ITEMS, Item, TIRES, Tire, WEAPONS, Weapon, gearKind, isTool, type GearKind } from './items';
+import { giantRadius, CHARGED_SHOTS, ITEMS, Item, TIRES, Tire, WEAPONS, Weapon, gearKind, isTool, type GearKind } from './items';
 import { SEAT_COLORS } from './palette';
 import { DRIFT_ANGLE } from './movement';
 import { DIRS, DIR_X, DIR_Y, dirDelta, dirOf, wrapDir } from './tables';
@@ -404,6 +404,7 @@ export class TanksRenderer {
 	private numbers: DamageNumber[] = [];
 	private money: MoneyFloat[] = [];
 	private rings: Ring[] = [];
+	private discharges: { x: number; y: number; radius: number; color: number; age: number }[] = [];
 	private zapCells: number[] = [];
 	private flash = new Graphics();
 	private flashAlpha = 0;
@@ -1665,6 +1666,14 @@ export class TanksRenderer {
 					this.ring(mx, my, e.x2 ? 1.2 : 0.6, e.x2 ? 0xf783ac : 0xffe066, 16, e.x2 ? 8 : 5);
 					this.burst(mx, my, e.x2 ? 0xf783ac : 0xffe066, e.x2 ? 16 : 8, 0.07);
 				}
+			} else if (e.k === 'discharge') {
+				const color = e.n > 0.4 ? 0xf783ac : 0xffe066;
+				const size = Math.max(0.5, e.n);
+				this.discharges.push({ x: e.x, y: e.y, radius: e.n, color, age: 0 });
+				this.ring(e.x, e.y, size * 1.3, color, 24, 8 + size * 3);
+				this.ring(e.x, e.y, size, 0xffffff, 13, 5);
+				this.burst(e.x, e.y, color, 12 + Math.round(size * 8), 0.08 + size * 0.06);
+				this.burst(e.x, e.y, 0xfff3bf, 8, 0.06);
 			} else if (e.k === 'spent') {
 				this.popup('fx-smoke', e.x, e.y - 0.4, 0.7);
 				this.burst(e.x, e.y, 0xb197fc, 12, 0.06);
@@ -2218,14 +2227,27 @@ export class TanksRenderer {
 			}
 			if (t.charge > 0 && t.charger) {
 				const full = CHARGED_SHOTS[0]!.frames;
-				const second = t.charge >= full;
-				const p = second ? Math.min(1, (t.charge - full) / (CHARGED_SHOTS[1]!.frames - full)) : Math.min(1, t.charge / full);
-				const r = (second ? 10 + p * 12 + cannonGrowth(t.charge) * 20 : 3 + p * 8) * (1 + 0.15 * Math.sin(state.tick * 0.6));
-				const mx = (t.x + ux * 0.55) * PX;
-				const my = (t.y + uy * 0.55) * PX;
-				const color = second ? 0xf783ac : 0xffe066;
-				this.gBeams.circle(mx, my, r + 6).fill({ color, alpha: 0.3 });
-				this.gBeams.circle(mx, my, r).fill({ color: second && p >= 1 ? 0xffffff : color });
+				const giant = t.charge >= CHARGED_SHOTS[1]!.frames;
+				const mx = (t.x + ux * 0.3) * PX;
+				const my = (t.y + uy * 0.3) * PX;
+				const color = giant ? 0xf783ac : 0xffe066;
+				const r = giant ? giantRadius(t.charge) * PX : Math.min(9, 9 * t.charge / full);
+				const pulse = Math.sin(state.tick * 0.35);
+				if (giant) {
+					// Keep the exact rim readable over terrain without hiding incoming fire.
+					this.gBeams.circle(mx, my, r).fill({ color, alpha: 0.09 })
+						.stroke({ color, width: 3, alpha: 0.65 + 0.2 * pulse });
+					for (let k = 0; k < 6; k++) {
+						const angle = state.tick * 0.04 + k * Math.PI / 3;
+						this.gBeams
+							.moveTo(mx + Math.cos(angle) * (r - 5), my + Math.sin(angle) * (r - 5))
+							.arc(mx, my, r - 5, angle, angle + 0.38)
+							.stroke({ color: 0xfff0f6, width: 3, alpha: 0.8 });
+					}
+				}
+				const core = Math.min(r, 14) + pulse;
+				this.gBeams.circle(mx, my, core + 6).fill({ color, alpha: 0.32 });
+				this.gBeams.circle(mx, my, Math.max(1, core)).fill({ color: giant ? 0xffffff : color });
 			}
 			// Nothing hurts a tank behind a barrier, or one riding the cart.
 			if (t.riding || (t.shield > 0 && (t.shield > 40 || state.tick % 8 < 5))) {
@@ -2539,6 +2561,13 @@ export class TanksRenderer {
 			if (d.life > 0) return true;
 			d.text.destroy();
 			return false;
+		});
+		this.discharges = this.discharges.filter((d) => {
+			const p = d.age++ / 18;
+			this.gParticles.circle(d.x * PX, d.y * PX, d.radius * PX * (1 + 0.35 * p))
+				.fill({ color: d.color, alpha: 0.45 * (1 - p) ** 2 })
+				.stroke({ color: 0xffffff, width: 5 * (1 - p), alpha: 0.85 * (1 - p) });
+			return d.age < 18;
 		});
 		this.rings = this.rings.filter((r) => {
 			r.life--;

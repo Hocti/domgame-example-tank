@@ -100,13 +100,13 @@ describe('the campaign files', () => {
 			if (!key) return;
 			const id = itemOfKey(key);
 			expect(id).toBeGreaterThan(0);
-			if (gearKind(id) && !(stageKind(level).bosses && ['hpUp', 'mpUp', 'armorUp', 'regenUp'].includes(key)))
+			if (gearKind(id) && key !== 'hpUp' && !(stageKind(level).bosses && ['hpUp', 'mpUp', 'armorUp', 'regenUp'].includes(key)))
 				expect(['@', '$']).toContain(cells[cell]);
 			if (cells[cell] === '@') expect(ITEMS[id]!.weapon).toBeDefined();
 			if (cells[cell] === '$') expect(ITEMS[id]!.price).toBeGreaterThan(0);
 		});
 		expect(cells.filter((ch) => ch === '$').length).toBeGreaterThanOrEqual(2);
-		for (const key of ['heart', 'battery', 'power'])
+		for (const key of ['heart', 'battery', 'power', 'hpUp'])
 			expect(level.items.filter((k) => k === key).length).toBeGreaterThanOrEqual(2);
 		if (stageKind(level).bosses)
 			cells.forEach((ch, k) => {

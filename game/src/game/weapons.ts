@@ -1,6 +1,6 @@
 // Pulling the trigger, and everything that flies afterwards.
 import { FPS, FRAGILE_R, MAX_SHELL_SPEED, SHELL_R, TILE_PX, TANK_HIT_R, TUNE } from './constants';
-import { cannonChargeLimit, cannonGrowth, CHARGED_SHOTS, ITEMS, Item, WEAPONS, Weapon, isTool, type WeaponDef } from './items';
+import { cannonChargeLimit, giantRadius, GIANT_R, CHARGED_SHOTS, ITEMS, Item, WEAPONS, Weapon, isTool, type WeaponDef } from './items';
 import { frameDraw } from './random';
 import {
 	blast,
@@ -33,7 +33,7 @@ import {
 const FLAME_CONE = 22;
 /** Weapons that act every frame the trigger is held, rather than once per shot. */
 const HELD = new Set(['beam', 'flame', 'drill']);
-const GIANT_R = 0.48;
+
 
 export function fireWeapon(s: TanksState, c: TanksConst, i: number, fire: boolean, recovered: number): void {
 	const t = s.tanks[i]!;
@@ -199,7 +199,7 @@ function chargeCannon(s: TanksState, c: TanksConst, i: number, fire: boolean, re
 		if (t.cooldown > 0 && !tool) t.charge = 0;
 		return;
 	}
-	const growth = cannonGrowth(t.charge);
+	const radius = giantRadius(t.charge);
 	t.charge = 0;
 	const giant = stage === CHARGED_SHOTS.length - 1;
 	for (const ahead of gunFan(t)) {
@@ -220,7 +220,7 @@ function chargeCannon(s: TanksState, c: TanksConst, i: number, fire: boolean, re
 			shot.damage
 		);
 		b.pierce = shot.pierce;
-		if (giant) b.radius = GIANT_R + growth * (2.5 - GIANT_R);
+		if (giant) b.radius = radius;
 	}
 	t.cooldown = WEAPONS[Weapon.cannon]!.cooldown;
 	t.stun = Math.max(t.stun, shot.stun);
@@ -1112,6 +1112,8 @@ export function stepBullet(s: TanksState, c: TanksConst, b: Bullet): boolean {
 	const flight = WEAPONS[b.weapon]!;
 	if (flight.homing) steerMissile(s, c, b);
 	if (flight.accel) speedUp(b, flight.accel);
+	if (!flight.homing && c.config.stage !== undefined && c.config.guidance && b.owner >= 0 && !c.config.players[b.owner]!.cpu)
+		guideShot(s, c, b, c.config.guidance);
 
 	const px = b.x;
 	const py = b.y;
@@ -1183,6 +1185,10 @@ function tileDamage(b: Bullet): readonly [number, number, number] {
 
 /** What a shell does where it stops: a splash shell blows up. */
 function impact(s: TanksState, c: TanksConst, b: Bullet, x: number, y: number): void {
+	if (b.kind === BulletKind.charged || b.kind === BulletKind.giant) {
+		ev(s, 'discharge', x, y, b.radius ?? 9 / TILE_PX);
+		return;
+	}
 	if (b.kind !== BulletKind.shell || (b.owner < 0 && b.fixedTurret === undefined && b.weapon !== Weapon.nuke)) return;
 	const def = WEAPONS[b.weapon]!;
 	if (b.weapon === Weapon.nuke) {
@@ -1226,8 +1232,36 @@ function bounce(s: TanksState, c: TanksConst, b: Bullet, px: number, py: number)
 	const blockedY = stops(px, b.y);
 	if (blockedX || !blockedY) b.vx = -b.vx;
 	if (blockedY || !blockedX) b.vy = -b.vy;
+	b.dir = dirOf(b.vx, b.vy);
 	b.x = px;
 	b.y = py;
+}
+
+/** Keep the correction relative to launch (or the last bounce), never compound it.
+ * At five the maximum slope is 1:5. A shell cannot turn back towards a passed target. */
+function guideShot(s: TanksState, c: TanksConst, b: Bullet, level: number): void {
+	const ux = DIR_X[b.dir]!;
+	const uy = DIR_Y[b.dir]!;
+	let nearest = Infinity;
+	let slope = 0;
+	for (let j = 0; j < s.tanks.length; j++) {
+		const t = s.tanks[j]!;
+		if (!t.alive || t.air > 0 || teamOf(c, j) === b.team) continue;
+		const x = t.x - b.x;
+		const y = t.y - b.y;
+		const d2 = x * x + y * y;
+		if (d2 > 25 || d2 >= nearest) continue;
+		const forward = x * ux + y * uy;
+		if (forward <= 0) continue;
+		nearest = d2;
+		slope = (y * ux - x * uy) / forward;
+	}
+	if (nearest === Infinity) return;
+	const limit = Math.min(5, Math.max(0, level)) / 25;
+	const side = Math.max(-limit, Math.min(limit, slope));
+	const scale = Math.sqrt((b.vx * b.vx + b.vy * b.vy) / ((1 + side * side) * (ux * ux + uy * uy)));
+	b.vx = (ux - uy * side) * scale;
+	b.vy = (uy + ux * side) * scale;
 }
 
 function speedUp(b: Bullet, accel: number): void {

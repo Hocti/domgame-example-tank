@@ -29,9 +29,8 @@ import { hiddenNow } from '../clock';
 import { t } from '../i18n';
 import { icon } from '../icons';
 import { nav } from '../app';
-import { MAX_TANKS, campaignConfig, scoreRules, versusConfig, versusProblem, versusSeats, versusTeam, versusTeamProblem } from '../game/matchSetup';
-import { stageStarts } from '../store/campaign';
-import { settings } from '../store/settings';
+import { MAX_TANKS, scoreRules, versusConfig, versusProblem, versusSeats, versusTeam, versusTeamProblem } from '../game/matchSetup';
+import { campaignMatch } from '../store/campaign';
 import { SEAT_COLORS, seatCss } from '../game/palette';
 import { SOLO_CONTROLLER } from '../game/types';
 import { touchControlsOn } from '../components/TouchControls';
@@ -758,7 +757,7 @@ export class JoinScreen extends AnimScreen {
 	private startCoop({ stage, asBoss, shop }: CoopSetup): void {
 		const seats = [...this.roster.joined];
 		if (shop) return nav.toShop({ stage, seats });
-		const config = campaignConfig(stage, seats, stageStarts(stage, seats.length), settings.get().difficulty, asBoss);
+		const config = campaignMatch(stage, seats, asBoss);
 		this.roster.joined.forEach((c, k) => {
 			if (config.players[k]) config.players[k]!.name = profileName(c);
 		});

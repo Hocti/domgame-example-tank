@@ -7,13 +7,11 @@ import { icon } from '../icons';
 import { nav } from '../app';
 import { campaignStages } from '../game/stages';
 import { playAsBoss } from '../cheats';
-import { campaignConfig } from '../game/matchSetup';
 import { TIRES, WEAPONS } from '../game/items';
 import { seatCss } from '../game/palette';
 import { teamScores } from '../game/score';
 import type { MatchConfig, TanksState } from '../game/types';
-import { settings } from '../store/settings';
-import { campaignComplete, stageStarts } from '../store/campaign';
+import { campaignComplete, campaignMatch } from '../store/campaign';
 import { isTeamVersus, outcomeOf, seatLabel, strengthLabel, teamLabel } from './labels';
 import { PANEL_STYLE } from './panelStyle';
 import { AnimPanel } from './transitions';
@@ -81,11 +79,11 @@ export class ResultPanel extends AnimPanel {
 	}
 
 	private again = () => {
-		const { stage, players, difficulty } = this.config;
+		const { stage, players } = this.config;
 		if (stage === undefined) return nav.toGame({ ...this.config, seed: randomSeed() });
 		const humans = players.filter(p => !p.cpu);
 		const seats = humans.map(p => p.controllerIndex);
-		const config = campaignConfig(stage, seats, stageStarts(stage, seats.length), difficulty, !!humans[0]!.boss);
+		const config = campaignMatch(stage, seats, !!humans[0]!.boss);
 		humans.forEach((p, i) => {
 			if (p.name) config.players[i]!.name = p.name;
 		});
@@ -106,7 +104,7 @@ export class ResultPanel extends AnimPanel {
 			nav.toShop({ stage, seats, kills });
 			return;
 		}
-		const config = campaignConfig(stage, seats, stageStarts(stage), settings.get().difficulty, true);
+		const config = campaignMatch(stage, seats, true);
 		humans.forEach((p, k) => {
 			if (p.name && config.players[k]) config.players[k]!.name = p.name;
 		});

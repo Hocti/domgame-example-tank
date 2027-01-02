@@ -331,7 +331,16 @@ describe('every control is reachable on a pad', () => {
 			await expectNoIslands(pause, 7);
 			expect(pause.querySelector('[name=stage-select]')?.textContent?.trim()).toBe('Stage select');
 			const panel = await show('panel', 'app-settings', { inMatch: true });
-			await expectNoIslands(panel, 6);
+			await expectNoIslands(panel, 8);
+			const previous = settings.get().campaign;
+			const guidance = panel.querySelector('[name=guidance]')!;
+			const waves = panel.querySelector('[name=reinforcements]')!;
+			expect(guidance.querySelectorAll('button:disabled')).toHaveLength(2);
+			expect(waves.querySelector('button:disabled')).toBeTruthy();
+			Object.assign(guidance, { value: '5' });
+			guidance.dispatchEvent(new Event('callback'));
+			waves.dispatchEvent(new CustomEvent('callback', { detail: !previous.reinforcements }));
+			expect(settings.get().campaign).toEqual(previous);
 			const row = panel.querySelector('[name=difficulty]')!;
 			expect(row.hasAttribute('lock')).toBe(true);
 			expect(row.querySelectorAll('button:disabled')).toHaveLength(2);
@@ -433,7 +442,7 @@ describe('every control is reachable on a pad', () => {
 	});
 
 	it('settings', async () => {
-		await expectNoIslands(await show('panel', 'app-settings'), 6);
+		await expectNoIslands(await show('panel', 'app-settings'), 8);
 	});
 
 	it('controls', async () => {

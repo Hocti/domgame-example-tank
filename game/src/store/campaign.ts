@@ -11,7 +11,7 @@ import {
 	type TireKey,
 	type WeaponKey,
 } from '../game/items';
-import type { StageStart } from '../game/matchSetup';
+import { campaignConfig, type StageStart } from '../game/matchSetup';
 import { maxHpOf, sellPrice, SHOP_UPGRADES } from '../game/shop';
 import type { Kit, MatchConfig, TankState, TanksState, Ups } from '../game/types';
 import { settings, type SavedKit, type SavedSeat } from './settings';
@@ -82,6 +82,12 @@ export function stageStarts(stage: number, count = 1): StageStart[] {
 	const seats = stageSeats(stage);
 	while (seats.length < count) seats.push(freshSeat());
 	return seats.map((seat) => ({ money: seat.money, kit: kitOf(seat) }));
+}
+
+/** Snapshot the campaign settings once for every route, including shop and retry. */
+export function campaignMatch(stage: number, seats: readonly number[], asBoss = false): MatchConfig {
+	const { difficulty, campaign } = settings.get();
+	return campaignConfig(stage, seats, stageStarts(stage, seats.length), difficulty, asBoss, campaign);
 }
 
 /** Keep absent co-op seats intact. Collapse legacy snapshots on the first write. */

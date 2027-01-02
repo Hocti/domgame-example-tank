@@ -18,7 +18,6 @@ import {
 } from '../game/items';
 import { levelRules } from '../game/levels';
 import { profileName } from './controlProfileMenu';
-import { campaignConfig } from '../game/matchSetup';
 import { campaignStages } from '../game/stages';
 import {
 	SHOP_UPGRADES,
@@ -36,8 +35,8 @@ import {
 } from '../game/shop';
 import { SOLO_CONTROLLER, type Ups } from '../game/types';
 import { TUNE } from '../game/constants';
-import { freshSeat, saveStageSeats, stageSeats, stageStarts } from '../store/campaign';
-import { settings, type SavedSeat } from '../store/settings';
+import { freshSeat, saveStageSeats, stageSeats, campaignMatch } from '../store/campaign';
+import type { SavedSeat } from '../store/settings';
 import { seatName } from './labels';
 import { AnimScreen } from './transitions';
 import '../components';
@@ -89,7 +88,7 @@ export class ShopScreen extends AnimScreen {
 		this.left = true;
 		saveStageSeats(this.visit.stage, this.seats);
 		const { stage, seats } = this.visit;
-		const config = campaignConfig(stage, seats, stageStarts(stage), settings.get().difficulty);
+		const config = campaignMatch(stage, seats);
 		seats.forEach((controller, k) => {
 			if (controller !== SOLO_CONTROLLER && config.players[k]) config.players[k]!.name = profileName(controller);
 		});

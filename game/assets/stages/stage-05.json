@@ -25,25 +25,25 @@
 		"......................."
 	],
 	"items": [
-		"battery", "heart", "power", "battery", "haste", "heart", "tripleShot", "battery", "power", "heart", "twinShot", "barrier", "hpUp", "mpUp", "armorUp", "regenUp", "heart", "battery", "power", "tripleShot", "heart", "haste", "battery",
+		"battery", "heart", "power", "battery", "haste", "heart", "tripleShot", "battery", "power", "heart", "twinShot", "barrier", "hpUp", "mpUp", "armorUp", "regenUp", "heart", "battery", "power", "tripleShot", "heart", "haste", "heart",
 		"heart", "tripleShot", "battery", "power", "heart", "twinShot", "barrier", "hpUp", "mpUp", "armorUp", "regenUp", "power", "battery", "power", "tripleShot", "heart", "haste", "battery", "heart", "power", "battery", "haste", "heart",
-		"twinShot", "barrier", "hpUp", "mpUp", "armorUp", "regenUp", "heart", "battery", "power", "tripleShot", "heart", "haste", "battery", "heart", "power", "battery", "haste", "heart", "tripleShot", "battery", "power", "heart", "twinShot",
-		"heart", "battery", "power", "tripleShot", "heart", "haste", "battery", "heart", "power", "battery", "haste", "heart", "tripleShot", "battery", "power", "heart", "twinShot", "barrier", "hpUp", "mpUp", "armorUp", "regenUp", "heart",
+		"twinShot", "barrier", "hpUp", "mpUp", "armorUp", "regenUp", "heart", "battery", "power", "tripleShot", "heart", "haste", "heart", "heart", "power", "battery", "haste", "heart", "tripleShot", "battery", "power", "heart", "twinShot",
+		"heart", "heart", "power", "tripleShot", "heart", "haste", "battery", "heart", "power", "battery", "haste", "heart", "tripleShot", "battery", "power", "heart", "twinShot", "barrier", "hpUp", "mpUp", "armorUp", "regenUp", "heart",
 		"haste", "battery", "heart", "power", "gem", "haste", "heart", "tripleShot", "battery", "power", "heart", "twinShot", "barrier", "hpUp", "mpUp", "armorUp", "regenUp", "heart", "gem", "heart", "tripleShot", "heart", "haste",
 		"haste", "heart", "tripleShot", "battery", "power", "", "", "barrier", "hpUp", "mpUp", "armorUp", "regenUp", "heart", "battery", "power", "tripleShot", "", "", "battery", "heart", "power", "battery", "haste",
 		"twinShot", "barrier", "hpUp", "mpUp", "armorUp", "", "", "battery", "power", "tripleShot", "heart", "haste", "battery", "heart", "power", "battery", "", "", "tripleShot", "battery", "power", "heart", "twinShot",
 		"regenUp", "heart", "battery", "power", "tripleShot", "heart", "haste", "battery", "heart", "power", "battery", "haste", "heart", "tripleShot", "battery", "power", "heart", "twinShot", "barrier", "hpUp", "mpUp", "armorUp", "regenUp",
 		"heart", "haste", "battery", "heart", "power", "battery", "haste", "heart", "tripleShot", "battery", "power", "heart", "twinShot", "barrier", "hpUp", "mpUp", "armorUp", "regenUp", "heart", "battery", "power", "tripleShot", "heart",
 		"haste", "haste", "tripleShot", "battery", "power", "heart", "twinShot", "barrier", "hpUp", "mpUp", "armorUp", "", "heart", "battery", "power", "tripleShot", "heart", "haste", "battery", "heart", "power", "haste", "haste",
-		"heart", "twinShot", "barrier", "hpUp", "mpUp", "armorUp", "regenUp", "heart", "battery", "power", "tripleShot", "heart", "haste", "battery", "heart", "power", "battery", "haste", "heart", "tripleShot", "battery", "power", "heart",
+		"heart", "twinShot", "barrier", "hpUp", "mpUp", "armorUp", "regenUp", "heart", "battery", "power", "tripleShot", "heart", "haste", "battery", "heart", "power", "barrier", "haste", "heart", "tripleShot", "battery", "power", "heart",
 		"armorUp", "regenUp", "heart", "battery", "power", "tripleShot", "heart", "haste", "battery", "heart", "power", "battery", "haste", "heart", "tripleShot", "battery", "power", "heart", "twinShot", "barrier", "hpUp", "mpUp", "armorUp",
 		"heart", "haste", "battery", "heart", "power", "", "", "heart", "tripleShot", "battery", "power", "heart", "twinShot", "barrier", "hpUp", "mpUp", "", "", "heart", "battery", "power", "tripleShot", "heart",
 		"battery", "haste", "heart", "tripleShot", "battery", "", "", "twinShot", "barrier", "hpUp", "mpUp", "armorUp", "regenUp", "heart", "battery", "power", "", "", "haste", "battery", "heart", "power", "battery",
-		"power", "heart", "battery", "barrier", "gem", "mpUp", "armorUp", "regenUp", "heart", "battery", "power", "tripleShot", "heart", "haste", "battery", "heart", "power", "battery", "gem", "battery", "tripleShot", "battery", "power",
+		"hpUp", "heart", "battery", "barrier", "gem", "mpUp", "armorUp", "regenUp", "heart", "battery", "power", "tripleShot", "heart", "haste", "battery", "heart", "power", "battery", "gem", "battery", "tripleShot", "battery", "power",
 		"armorUp", "regenUp", "heart", "battery", "power", "tripleShot", "heart", "w.gatling", "battery", "heart", "power", "battery", "w.rockets", "heart", "tripleShot", "battery", "power", "heart", "twinShot", "barrier", "hpUp", "mpUp", "armorUp",
 		"tripleShot", "heart", "haste", "battery", "heart", "power", "battery", "gem", "heart", "tripleShot", "", "", "gem", "twinShot", "barrier", "hpUp", "mpUp", "armorUp", "regenUp", "heart", "battery", "power", "tripleShot",
-		"power", "battery", "haste", "heart", "tripleShot", "battery", "power", "heart", "twinShot", "barrier", "", "", "armorUp", "regenUp", "heart", "battery", "power", "tripleShot", "heart", "haste", "battery", "heart", "power",
-		"power", "heart", "twinShot", "barrier", "hpUp", "mpUp", "armorUp", "regenUp", "heart", "battery", "power", "tripleShot", "heart", "haste", "battery", "heart", "power", "battery", "haste", "heart", "tripleShot", "battery", "power"
+		"power", "battery", "haste", "heart", "tripleShot", "battery", "power", "heart", "twinShot", "barrier", "", "", "armorUp", "regenUp", "heart", "battery", "power", "tripleShot", "heart", "haste", "battery", "heart", "heart",
+		"power", "heart", "twinShot", "barrier", "hpUp", "mpUp", "armorUp", "regenUp", "heart", "hpUp", "power", "tripleShot", "heart", "haste", "battery", "heart", "power", "battery", "haste", "heart", "tripleShot", "battery", "power"
 	],
 	"walls": [
 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,

@@ -334,11 +334,18 @@ export type ChargedShot = {
 };
 export const CHARGED_SHOTS: ChargedShot[] = [];
 
-/** Level three grows for one more piercing charge interval, without raising damage. */
+/** Only the final growth phase takes two piercing intervals. */
 export function cannonChargeLimit(level: number): number {
 	const first = CHARGED_SHOTS[0]!.frames;
 	const second = CHARGED_SHOTS[1]!.frames;
-	return level === 1 ? first : level === 2 ? second : second + (second - first);
+	return level === 1 ? first : level === 2 ? second : second + 2 * (second - first);
+}
+
+export const GIANT_R = 0.48;
+
+/** The muzzle preview and the fired projectile share the same radius. */
+export function giantRadius(frames: number): number {
+	return GIANT_R + cannonGrowth(frames) * (2.5 - GIANT_R);
 }
 
 export function cannonGrowth(frames: number): number {

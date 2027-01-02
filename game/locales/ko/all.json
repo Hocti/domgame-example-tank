@@ -949,5 +949,9 @@
   "Keep one gun and sell the rest": "주포 하나만 남기고 나머지 판매",
   "Keep one set of tyres and sell the rest": "타이어 한 세트만 남기고 나머지 판매",
   "Unlocked": "잠금 해제",
-  "Level {{n}} cannon": "{{n}}레벨 주포"
+  "Level {{n}} cannon": "{{n}}레벨 주포",
+  "Campaign shot guidance": "캠페인 탄도 보정",
+  "Campaign shots steer toward the nearest enemy within five tiles. 0 turns assistance off.": "전방 5칸 이내에서 가장 가까운 적을 향해 탄도를 보정합니다. 0은 꺼짐입니다.",
+  "Campaign reinforcements": "캠페인 적 증원",
+  "Normal and Hard add extra waves. Easy keeps the original enemies.": "보통과 어려움에서는 적 증원이 도착합니다. 쉬움은 기존 적 수를 유지합니다."
 }

@@ -80,7 +80,8 @@ describe('the boss stage', () => {
 		const stage = ONE_BOSS;
 		const game = new TanksGame({ ...campaignConfig(stage), seed: 'boss' });
 		const { fullState: s, fullConst: c } = game;
-		expect(c.config.players).toHaveLength(2);
+		expect(s.tanks.filter(t => t.alive)).toHaveLength(2);
+		expect(c.config.players[2]).toMatchObject({ target: false, delaySec: 5 });
 		expect(s.bosses.map((b) => b.tank)).toEqual([1]);
 		const it = s.tanks[1]!;
 		expect([it.x, it.y]).toEqual([Math.floor(c.w / 2) + 0.5, Math.floor(c.h / 2) + 0.5]);

@@ -66,7 +66,7 @@ export type GameSettings = {
 	 * `cleared`: how many campaign stages have been beaten; stage `cleared` is the next one to play.
 	 * `runs`: one shared roster. Older saves may still have one roster per stage. `coop`: the stages are played by several players at this machine.
 	 */
-	campaign: { cleared: number; runs: (SavedSeat[] | null)[]; coop: boolean };
+	campaign: { cleared: number; runs: (SavedSeat[] | null)[]; coop: boolean; guidance: number; reinforcements: boolean };
 	/** How a campaign stage or a drawn level plays: the enemies' strength and how well the CPUs play. */
 	difficulty: Difficulty;
 	/** `cpus` CPU tanks of level `cpuLevel` fill the corners the players who joined leave free. */
@@ -130,7 +130,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
 	version: 1,
 	language: '',
 	audio: { se: 75 },
-	campaign: { cleared: 0, runs: [], coop: false },
+	campaign: { cleared: 0, runs: [], coop: false, guidance: 2, reinforcements: true },
 	difficulty: 'normal',
 	versus: {
 		mapId: 'river',

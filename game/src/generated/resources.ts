@@ -955,7 +955,11 @@ export const resources: Resources = {
 		"Keep one gun and sell the rest": "Keep one gun and sell the rest",
 		"Keep one set of tyres and sell the rest": "Keep one set of tyres and sell the rest",
 		"Unlocked": "Unlocked",
-		"Level {{n}} cannon": "Level {{n}} cannon"
+		"Level {{n}} cannon": "Level {{n}} cannon",
+		"Campaign shot guidance": "Campaign shot guidance",
+		"Campaign shots steer toward the nearest enemy within five tiles. 0 turns assistance off.": "Campaign shots steer toward the nearest enemy within five tiles. 0 turns assistance off.",
+		"Campaign reinforcements": "Campaign reinforcements",
+		"Normal and Hard add extra waves. Easy keeps the original enemies.": "Normal and Hard add extra waves. Easy keeps the original enemies."
 	},
 	"tc": {
 		"{{n}} frames": "{{n}} 影格",
@@ -1908,7 +1912,11 @@ export const resources: Resources = {
 		"Keep one gun and sell the rest": "保留一門炮，立即賣掉其餘的炮",
 		"Keep one set of tyres and sell the rest": "保留一組輪胎，立即賣掉其餘的輪胎",
 		"Unlocked": "已解鎖",
-		"Level {{n}} cannon": "{{n}} 級基本炮"
+		"Level {{n}} cannon": "{{n}} 級基本炮",
+		"Campaign shot guidance": "戰役子彈微誘導",
+		"Campaign shots steer toward the nearest enemy within five tiles. 0 turns assistance off.": "我方子彈會微調方向，追蹤前方五格內最近的敵人。設為 0 即可關閉。",
+		"Campaign reinforcements": "戰役敵軍增援",
+		"Normal and Hard add extra waves. Easy keeps the original enemies.": "普通和困難會增加敵方增援。簡單維持原有敵人數量。"
 	},
 	"sc": {
 		"{{n}} frames": "{{n}} 影格",
@@ -2861,7 +2869,11 @@ export const resources: Resources = {
 		"Keep one gun and sell the rest": "保留一门炮，立即卖掉其余的炮",
 		"Keep one set of tyres and sell the rest": "保留一组轮胎，立即卖掉其余的轮胎",
 		"Unlocked": "已解锁",
-		"Level {{n}} cannon": "{{n}} 级基本炮"
+		"Level {{n}} cannon": "{{n}} 级基本炮",
+		"Campaign shot guidance": "战役子弹微制导",
+		"Campaign shots steer toward the nearest enemy within five tiles. 0 turns assistance off.": "我方子弹会微调方向，追踪前方五格内最近的敌人。设为 0 即可关闭。",
+		"Campaign reinforcements": "战役敌军增援",
+		"Normal and Hard add extra waves. Easy keeps the original enemies.": "普通和困难会增加敌方增援。简单维持原有敌人数量。"
 	},
 	"ja": {
 		"{{n}} frames": "{{n}} フレーム",
@@ -3814,7 +3826,11 @@ export const resources: Resources = {
 		"Keep one gun and sell the rest": "主砲を一つ残して他を売却",
 		"Keep one set of tyres and sell the rest": "タイヤを一組残して他を売却",
 		"Unlocked": "解放しました",
-		"Level {{n}} cannon": "レベル{{n}}の主砲"
+		"Level {{n}} cannon": "レベル{{n}}の主砲",
+		"Campaign shot guidance": "キャンペーンの弾道補正",
+		"Campaign shots steer toward the nearest enemy within five tiles. 0 turns assistance off.": "前方5マス以内の最も近い敵に弾道を補正します。0で無効。",
+		"Campaign reinforcements": "キャンペーンの敵増援",
+		"Normal and Hard add extra waves. Easy keeps the original enemies.": "ノーマルとハードで敵の増援が出現します。イージーは元の敵数のままです。"
 	},
 	"ko": {
 		"{{n}} frames": "{{n}} 제품정보",
@@ -4767,6 +4783,10 @@ export const resources: Resources = {
 		"Keep one gun and sell the rest": "주포 하나만 남기고 나머지 판매",
 		"Keep one set of tyres and sell the rest": "타이어 한 세트만 남기고 나머지 판매",
 		"Unlocked": "잠금 해제",
-		"Level {{n}} cannon": "{{n}}레벨 주포"
+		"Level {{n}} cannon": "{{n}}레벨 주포",
+		"Campaign shot guidance": "캠페인 탄도 보정",
+		"Campaign shots steer toward the nearest enemy within five tiles. 0 turns assistance off.": "전방 5칸 이내에서 가장 가까운 적을 향해 탄도를 보정합니다. 0은 꺼짐입니다.",
+		"Campaign reinforcements": "캠페인 적 증원",
+		"Normal and Hard add extra waves. Easy keeps the original enemies.": "보통과 어려움에서는 적 증원이 도착합니다. 쉬움은 기존 적 수를 유지합니다."
 	}
 };

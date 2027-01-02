@@ -949,5 +949,9 @@
   "Keep one gun and sell the rest": "保留一门炮，立即卖掉其余的炮",
   "Keep one set of tyres and sell the rest": "保留一组轮胎，立即卖掉其余的轮胎",
   "Unlocked": "已解锁",
-  "Level {{n}} cannon": "{{n}} 级基本炮"
+  "Level {{n}} cannon": "{{n}} 级基本炮",
+  "Campaign shot guidance": "战役子弹微制导",
+  "Campaign shots steer toward the nearest enemy within five tiles. 0 turns assistance off.": "我方子弹会微调方向，追踪前方五格内最近的敌人。设为 0 即可关闭。",
+  "Campaign reinforcements": "战役敌军增援",
+  "Normal and Hard add extra waves. Easy keeps the original enemies.": "普通和困难会增加敌方增援。简单维持原有敌人数量。"
 }

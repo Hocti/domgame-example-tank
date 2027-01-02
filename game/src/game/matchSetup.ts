@@ -129,6 +129,22 @@ function levelPlayers(
 	return [...humanSeats(seats, starts, asBoss), ...foes.map((f, k) => enemySeat(f, k, bosses, strength, sandbag))];
 }
 
+/** Stagger ordinary escorts at quiet enemy markers. Boss and target kills still end their stages. */
+export function extraWaves(level: LevelDef, difficulty: Difficulty): Foe[] {
+	if (difficulty === 'easy') return [];
+	const boss = level.foes.some((f) => f.boss || f.robot);
+	const optional = boss || levelRules(level).win === 'targets';
+	const count = Math.ceil(level.foes.length / 5) * (difficulty === 'hard' ? 2 : 1);
+	return Array.from({ length: count }, (_, k) => ({
+		level: 1,
+		hp: 18,
+		after: 0,
+		delaySec: 5 + k * 3,
+		sight: 'circle',
+		...(optional ? { target: false } : {}),
+	}));
+}
+
 /**
  * Stage `stage` of the campaign for the players on `seats`, each starting with what the stage
  * before left them — or, `asBoss`, as bosses against the stage's own enemies.
@@ -138,14 +154,22 @@ export function campaignConfig(
 	seats: readonly number[] = [SOLO_CONTROLLER],
 	starts: readonly StageStart[] = [],
 	difficulty: Difficulty = 'normal',
-	asBoss = false
+	asBoss = false,
+	options: { guidance: number; reinforcements: boolean } = { guidance: 2, reinforcements: true }
 ): MatchConfig {
 	const level = campaignStages()[stage]!;
 	const rules = levelRules(level);
+	const strength = enemyStrength(difficulty);
+	const players = levelPlayers(level, seats, starts, strength, false, asBoss);
+	if (options.reinforcements) {
+		for (const [k, foe] of extraWaves(level, difficulty).entries())
+			players.push(enemySeat(foe, level.foes.length + k, 0, strength, false));
+	}
 	return {
 		mapId: '',
 		level,
-		players: levelPlayers(level, seats, starts, enemyStrength(difficulty), false, asBoss),
+		players,
+		guidance: options.guidance,
 		timeLimitSec: rules.timeLimitSec,
 		seed: randomSeed(),
 		stage,

@@ -949,5 +949,9 @@
   "Keep one gun and sell the rest": "主砲を一つ残して他を売却",
   "Keep one set of tyres and sell the rest": "タイヤを一組残して他を売却",
   "Unlocked": "解放しました",
-  "Level {{n}} cannon": "レベル{{n}}の主砲"
+  "Level {{n}} cannon": "レベル{{n}}の主砲",
+  "Campaign shot guidance": "キャンペーンの弾道補正",
+  "Campaign shots steer toward the nearest enemy within five tiles. 0 turns assistance off.": "前方5マス以内の最も近い敵に弾道を補正します。0で無効。",
+  "Campaign reinforcements": "キャンペーンの敵増援",
+  "Normal and Hard add extra waves. Easy keeps the original enemies.": "ノーマルとハードで敵の増援が出現します。イージーは元の敵数のままです。"
 }

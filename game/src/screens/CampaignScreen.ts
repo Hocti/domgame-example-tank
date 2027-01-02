@@ -9,12 +9,12 @@ import { nav } from '../app';
 import { isMobileDevice } from 'platform_env';
 import { bossHold, playAsBoss } from '../cheats';
 import { levelRules } from '../game/levels';
-import { campaignConfig, levelConfig } from '../game/matchSetup';
+import { extraWaves, levelConfig } from '../game/matchSetup';
 import { campaignStages, stageKind } from '../game/stages';
 import { SOLO_CONTROLLER } from '../game/types';
 import { myLevels } from '../store/levels';
 import { settings } from '../store/settings';
-import { campaignComplete, chargeUnlocks, campaignCoins, stageStarts } from '../store/campaign';
+import { campaignComplete, chargeUnlocks, campaignCoins, campaignMatch } from '../store/campaign';
 import { ChoicePanel } from './ChoicePanel';
 import { AnimScreen } from './transitions';
 import '../components';
@@ -88,7 +88,7 @@ export class CampaignScreen extends AnimScreen {
 		if (this.coop()) nav.toCoopJoin({ stage: i, asBoss, shop });
 		else if (shop) nav.toShop({ stage: i, seats: [SOLO_CONTROLLER] });
 		else
-			nav.toGame(campaignConfig(i, [SOLO_CONTROLLER], stageStarts(i), settings.get().difficulty, asBoss), {
+			nav.toGame(campaignMatch(i, [SOLO_CONTROLLER], asBoss), {
 				kind: 'campaign',
 			});
 	}
@@ -97,6 +97,7 @@ export class CampaignScreen extends AnimScreen {
 		const cleared = settings.get().campaign.cleared;
 		return campaignStages().map((stage, i) => {
 			const kind = stageKind(stage);
+			const count = settings.get().campaign.reinforcements ? extraWaves(stage, settings.get().difficulty).length : 0;
 			const note =
 				stage.meta?.note ||
 				(levelRules(stage).win === 'targets'
@@ -127,7 +128,7 @@ export class CampaignScreen extends AnimScreen {
 					<span>${t('Stage {{n}}', { n: i + 1 })}</span>
 					<span class="flex-1 text-left opacity-80">${t(stage.name)} · ${stage.w}×${stage.h}</span>
 					<span
-						>${kind.bosses ? html`${icon('ui-boss')}×${kind.bosses}` : html`${icon('ui-enemy')}×${stage.foes.length}`}</span
+						>${kind.bosses ? html`${icon('ui-boss')}×${kind.bosses}${count ? html` + ${icon('ui-enemy')}×${count}` : ''}` : html`${icon('ui-enemy')}×${stage.foes.length + count}`}</span
 					>
 					<span class="w-8">${i < cleared ? icon('ui-check') : i > cleared ? icon('ui-lock') : ''}</span>
 				</span>
